@@ -87,10 +87,15 @@ def run_round(env, sm, period: float):
     start = {n: (env.scene[n].data.root_pos_w - origins).clone() for n in OBJECTS}
     max_z = {n: start[n][:, 2].clone() for n in OBJECTS}
     fell = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+    # Random grasp-yaw jitter (rad) the state machine drew for each block, captured while that block is handled.
+    yaw_jitter = {n: torch.full((env.num_envs,), float("nan"), device=env.device) for n in OBJECTS}
     while not sm.is_episode_done and simulation_app.is_running():
         tick = time.time()
         sm.pre_step(env)
         env.step(sm.get_action(env))
+        obj = OBJECTS[min(sm._current_object_idx, len(OBJECTS) - 1)]
+        if sm._gripper_down_yaw_offset_w is not None:
+            yaw_jitter[obj] = sm._gripper_down_yaw_offset_w.clone()
         sm.advance()
         for n in OBJECTS:
             z = env.scene[n].data.root_pos_w[:, 2] - origins[:, 2]
@@ -99,7 +104,7 @@ def run_round(env, sm, period: float):
         if period:
             time.sleep(max(0.0, period - (time.time() - tick)))
     final = {n: in_box(env, n) for n in OBJECTS}
-    return start, max_z, fell, final
+    return start, max_z, fell, final, yaw_jitter
 
 
 def main():
@@ -127,7 +132,7 @@ def main():
 
     for rnd in range(rounds):
         t0 = time.time()
-        start, max_z, fell, final = run_round(env, sm, period)
+        start, max_z, fell, final, yaw_jitter = run_round(env, sm, period)
         for e in range(env.num_envs):
             rec = {"type": "episode", "episode": rnd * env.num_envs + e, "env": e,
                    "success": all(bool(final[n][e]) for n in OBJECTS), "fell": bool(fell[e]),
@@ -135,6 +140,7 @@ def main():
             for n in OBJECTS:
                 lift = float(max_z[n][e] - start[n][e, 2])
                 rec["objects"][n] = {"start_xyz": [round(float(v), 4) for v in start[n][e]],
+                                     "yaw_jitter": round(float(yaw_jitter[n][e]), 4),
                                      "lift_m": round(lift, 3), "lifted": lift > args_cli.lift_threshold,
                                      "in_box": bool(final[n][e])}
             records.append(rec)
