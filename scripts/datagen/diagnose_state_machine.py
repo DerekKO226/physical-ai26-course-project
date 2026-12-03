@@ -1,0 +1,166 @@
+"""Measure the toy-blocks state machine's success rate and where it fails (no recording).
+
+Runs --num_episodes episodes of the scripted state machine and writes one JSON line per
+episode to --out: the start position of every block, how high each block was lifted, and
+whether each block ended inside the storage box. The summary separates the two failure
+modes per block:
+
+- missed:  the block was never lifted (grasp missed or slipped right away);
+- dropped: the block was lifted but did not end in the box (lost during transport or placing).
+
+State machine constants can be overridden for A/B runs without editing the file, e.g.
+    --sm_const _GRIPPER_DOWN_YAW_OFFSET_RANGE="(0.0, 0.0)" --sm_const _PHASE_DURATIONS_PER_OBJECT="(250, 100, 60, 100, 250, 50, 30)"
+Keep --seed and --num_envs fixed when comparing runs: together they fix the episode sequence.
+
+Usage:
+    python scripts/datagen/diagnose_state_machine.py --num_episodes 30 --seed 1 \
+        --device cuda --enable_cameras --step_hz 0
+"""
+
+import multiprocessing
+
+if multiprocessing.get_start_method() != "spawn":
+    multiprocessing.set_start_method("spawn", force=True)
+
+import argparse
+import ast
+import json
+import os
+import time
+
+from isaaclab.app import AppLauncher
+
+parser = argparse.ArgumentParser(description="Diagnose the toy-blocks state machine.")
+parser.add_argument("--task", type=str, default="HCIS-ToyBlocksCollection-SingleArm-v0")
+parser.add_argument("--num_envs", type=int, default=1)
+parser.add_argument("--num_episodes", type=int, default=20, help="Episodes over all envs (rounded up to whole rounds).")
+parser.add_argument("--seed", type=int, default=1)
+parser.add_argument("--step_hz", type=int, default=0, help="Stepping rate limit in Hz; 0 runs as fast as possible.")
+parser.add_argument("--lift_threshold", type=float, default=0.05, help="Lift (m) above the start height that counts as grasped.")
+parser.add_argument("--sm_const", action="append", default=[], metavar="NAME=VALUE",
+                    help="Override a module constant of the state machine (Python literal). Repeatable.")
+parser.add_argument("--out", type=str, default=None, help="JSONL output (default: outputs/diagnose/<timestamp>.jsonl).")
+AppLauncher.add_app_launcher_args(parser)
+args_cli = parser.parse_args()
+
+simulation_app = AppLauncher(vars(args_cli)).app
+
+import gymnasium as gym  # noqa: E402
+import simulator.tasks  # noqa: E402,F401
+import torch  # noqa: E402
+from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
+
+from simulator.datagen.state_machine import toy_blocks_collection as sm_module  # noqa: E402
+
+OBJECTS = sm_module._OBJECT_NAMES
+BOX = sm_module._STORAGE_BOX_NAME
+
+
+def apply_overrides(overrides: list[str]) -> dict:
+    applied = {}
+    for item in overrides:
+        name, _, value = item.partition("=")
+        name = name.strip()
+        if not hasattr(sm_module, name):
+            raise ValueError(f"Unknown state machine constant: {name}")
+        setattr(sm_module, name, ast.literal_eval(value.strip()))
+        applied[name] = getattr(sm_module, name)
+    return applied
+
+
+def in_box(env, name: str) -> torch.Tensor:
+    """(num_envs,) bool: the block is inside the state machine's success ranges around the box."""
+    box = env.scene[BOX].data.root_pos_w
+    off = env.scene[name].data.root_pos_w - box
+    ok = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+    for axis, (low, high) in enumerate((sm_module._SUCCESS_X_RANGE, sm_module._SUCCESS_Y_RANGE, sm_module._SUCCESS_Z_RANGE)):
+        ok &= (off[:, axis] > low) & (off[:, axis] < high)
+    return ok
+
+
+@torch.inference_mode()  # as generate.py: reset and steps all run in inference mode
+def run_round(env, sm, period: float):
+    """Run one episode in every env; return start positions, max heights, fell flags, and final in-box flags."""
+    env.reset()
+    sm.reset()
+    origins = env.scene.env_origins
+    start = {n: (env.scene[n].data.root_pos_w - origins).clone() for n in OBJECTS}
+    max_z = {n: start[n][:, 2].clone() for n in OBJECTS}
+    fell = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+    while not sm.is_episode_done and simulation_app.is_running():
+        tick = time.time()
+        sm.pre_step(env)
+        env.step(sm.get_action(env))
+        sm.advance()
+        for n in OBJECTS:
+            z = env.scene[n].data.root_pos_w[:, 2] - origins[:, 2]
+            max_z[n] = torch.maximum(max_z[n], z)
+            fell |= env.scene[n].data.root_pos_w[:, 2] < 0.0
+        if period:
+            time.sleep(max(0.0, period - (time.time() - tick)))
+    final = {n: in_box(env, n) for n in OBJECTS}
+    return start, max_z, fell, final
+
+
+def main():
+    overrides = apply_overrides(args_cli.sm_const)
+
+    env_cfg = parse_env_cfg(args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs)
+    env_cfg.use_teleop_device("keyboard")  # same action space as generate.py and rollout.py
+    env_cfg.seed = args_cli.seed
+    env_cfg.terminations.time_out = None
+    env_cfg.terminations.success = None
+    env_cfg.recorders = None
+    env = gym.make(args_cli.task, cfg=env_cfg).unwrapped
+
+    out_path = args_cli.out or os.path.join("outputs", "diagnose", time.strftime("%Y%m%d_%H%M%S") + ".jsonl")
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    out = open(out_path, "w", encoding="utf-8")
+    out.write(json.dumps({"type": "header", "task": args_cli.task, "seed": args_cli.seed,
+                          "num_envs": args_cli.num_envs, "overrides": {k: repr(v) for k, v in overrides.items()}}) + "\n")
+
+    sm = sm_module.ToyBlocksCollectionStateMachine()
+    sm.setup(env)
+    period = 1.0 / args_cli.step_hz if args_cli.step_hz > 0 else 0.0
+    rounds = -(-args_cli.num_episodes // env.num_envs)
+    records = []
+
+    for rnd in range(rounds):
+        t0 = time.time()
+        start, max_z, fell, final = run_round(env, sm, period)
+        for e in range(env.num_envs):
+            rec = {"type": "episode", "episode": rnd * env.num_envs + e, "env": e,
+                   "success": all(bool(final[n][e]) for n in OBJECTS), "fell": bool(fell[e]),
+                   "wall_s": round(time.time() - t0, 1), "objects": {}}
+            for n in OBJECTS:
+                lift = float(max_z[n][e] - start[n][e, 2])
+                rec["objects"][n] = {"start_xyz": [round(float(v), 4) for v in start[n][e]],
+                                     "lift_m": round(lift, 3), "lifted": lift > args_cli.lift_threshold,
+                                     "in_box": bool(final[n][e])}
+            records.append(rec)
+            out.write(json.dumps(rec) + "\n")
+            out.flush()
+            status = "success" if rec["success"] else "FAIL " + ",".join(
+                f"{n}({'dropped' if o['lifted'] else 'missed'})" for n, o in rec["objects"].items() if not o["in_box"])
+            print(f"[diagnose] episode {rec['episode']}: {status}  ({rec['wall_s']} s)", flush=True)
+
+    n = len(records)
+    print(f"\n[diagnose] success {sum(r['success'] for r in records)}/{n}  overrides={overrides}", flush=True)
+    for name in OBJECTS:
+        missed = sum((not r["objects"][name]["in_box"]) and not r["objects"][name]["lifted"] for r in records)
+        dropped = sum((not r["objects"][name]["in_box"]) and r["objects"][name]["lifted"] for r in records)
+        print(f"[diagnose] {name:12s} missed {missed:3d}  dropped {dropped:3d}", flush=True)
+    print(f"[diagnose] log: {out_path}", flush=True)
+    out.close()
+    env.close()
+    simulation_app.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+
+        traceback.print_exc()
+        os._exit(1)
