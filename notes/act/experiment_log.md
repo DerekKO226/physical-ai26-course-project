@@ -191,3 +191,70 @@ commit `4210a5e`：`packages/simulator/src/simulator/datagen/state_machine/toy_b
 - ACT 正式訓練 (100k steps) 與 rollout (50 rounds，seed 42)，loss 曲線與成功率
 - ACT 相關的消融：`chunk_size` / `n_action_steps`、temporal ensembling、資料量
 - rollout 結果與資料覆蓋率比較 (`scripts/store.py compare`)
+
+---
+
+## 6. v0 / v1 對照實驗：錄製分布對 ACT 的影響 (2026-12-04 起)
+
+### 6.1 設計
+
+報告的 evaluation feedback 主軸：先用作業預設的錄製分布 (v0) 收資料、訓練、評估，再依評估與資料驗證的結果修正錄製分布 (v1)，比較兩者。
+兩組只差在錄製分布，其餘相同：
+
+| | v0 (baseline) | v1 (依評估修正) |
+|---|---|---|
+| 錄製分布 | 作業預設 (§2.1 表格「錄製」欄) | 方塊中心 = 評估中心，範圍仍 ±5 cm (比評估 ±3 cm 寬，因應 leaderboard 的未公開設定)；光照 = 評估範圍 2500-8000 / 3000-6500 K |
+| 程式版本 | commit `dbf9814` | commit `61d47df` |
+| 資料集 | `local/toyblocks_v0_default` | `local/toyblocks_v1_evalcenter` |
+| 錄製 | 50 episodes，`--seed 1 --num_envs 1` | 同左 |
+| 訓練 | ACT 預設 (chunk_size 100、batch 8、lr 1e-5)，100k steps | 同左 |
+| 評估 | rollout 50 rounds，`--seed 42` | 同左 |
+
+### 6.2 資料驗證 spec (v0、v1 共用)
+
+spec 代表「資料應該覆蓋的範圍」，設成**評估會測的範圍**，用來檢查資料是否涵蓋評估條件 (檔案：`my_specs/`)：
+
+| 軸 | 範圍 | 網格 | 每格最少 |
+|---|---|---|---|
+| Object Poses (`object_pose.ttl`) | 每個方塊：評估中心 ±3 cm | 2x2 (每格 3 cm) | 1 episode |
+| Image Augmentations (`image_augmentation.ttl`) | 強度 2500-8000、色溫 3000-6500 K | 3x3 | 2 episodes |
+
+網格刻意設得較粗：v1 的錄製範圍是 ±5 cm，只有約 (6/10)^2 = 36% 的 episode 會落在 ±3 cm 內 (約 18 個)，格子切太細時 v1 也會因為抽樣誤差出現空格。
+Object Properties 軸不檢查：ACT 不讀任務文字 (§2.2)。
+
+### 6.3 v0 錄製結果
+
+- 50/50 成功 (state machine 修正後，預設分布上 100%，與 §4.3 D5 一致)
+- 121,250 frames，每個 episode 固定 2425 frames (約 40 s，state machine 每個階段時間固定)；資料集 804 MB
+- 錄製時間 06:05-08:39 UTC，約 2.5 小時 (約 3 分鐘/episode，含影片編碼)
+- 初始條件的實際範圍：
+
+| | x | y |
+|---|---|---|
+| green_block | 3.204 - 3.299 | 0.901 - 0.993 |
+| blue_block | 3.356 - 3.450 | 0.751 - 0.845 |
+| red_block | 3.451 - 3.546 | 0.851 - 0.947 |
+| 光照 (強度 / 色溫) | 4508 - 5499 | 5323 - 5900 K |
+
+- log：`raw/record/record_v0.log`
+
+### 6.4 v0 資料驗證結果
+
+| 軸 | 結果 |
+|---|---|
+| Object Poses | green 0/4、blue 0/4、red 0/4 格有資料：**三個方塊在評估範圍內完全沒有資料** |
+| Image Augmentations | 1/9 格 (只有中間強度、高色溫那格) |
+
+結論：資料驗證在訓練前就能指出 v0 與評估條件的落差。圖：`raw/verify/v0/*.png`。
+
+### 6.5 v1 分布上的 state machine 成功率
+
+錄 v1 前先確認 state machine 在新分布 (方塊移到評估中心附近、彼此較近) 上仍可靠：
+`diagnose_state_machine.py --num_episodes 32 --num_envs 4 --seed 1` (commit `61d47df`)。
+
+| 實驗 | 分布 | 成功率 | 綠/藍/紅 missed+dropped | 原始資料 |
+|---|---|---|---|---|
+| D6 | v1 (評估中心 ±5 cm、評估光照) | **32/32 (100%)** | 0 / 0 / 0 | `raw/diagnose/v1dist_seed1_x4.jsonl` |
+
+§4 的綠色方塊角度修正在新位置上同樣有效，不需要再調 state machine。
+(這次與 ACT 訓練同時共用 GPU，一輪 4 個 episode 約 240 s，單獨執行時約 111-115 s。)
