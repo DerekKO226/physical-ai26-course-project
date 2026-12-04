@@ -14,7 +14,7 @@
 正在做 **v0 vs v1 對照實驗** 與 **ACT 推論設定消融** (設計與結果見 experiment_log.md §6)。
 - v0：資料 50 eps (評估範圍覆蓋 0%)，`act_v0` 已訓練；rollout 進行到 46/50 時 0 成功
 - v1：資料 47 eps (覆蓋 100%)，`act_v1` 已訓練 (loss 0.029)
-- **使用者睡覺期間自動執行 (2026-12-05 19:10 UTC 起，到台灣時間中午)**：`/c/pai/overnight.sh` (log `/c/pai/overnight.log`)
+- **使用者睡覺期間自動執行 (2026-12-04 19:10 UTC 起，到台灣時間 12-05 中午)**：`/c/pai/overnight.sh` (log `/c/pai/overnight.log`)
   依序：等 v0 rollout 結束 → rollout `act_v1` → `act_v1_te` (temporal ensembling coeff 0.01、n_action_steps 1；checkpoint 是 act_v1 的複製改 config.json) → `act_v1` + `--policy_action_horizon=50`。
   每個 log 在 `C:\pai\rollout_<name>.log`，jsonl 路徑寫在 log 的 `per-episode log:` 那行。
 - 每個 rollout 結束後：jsonl 複製到 `notes/act/raw/rollout/`，跑 `store.py compare`，寫進 experiment_log §6
