@@ -304,3 +304,21 @@ Object Properties 軸不檢查：ACT 不讀任務文字 (§2.2)。
 
   兩者曲線幾乎相同：v1 的光照與位置變化較大，訓練 loss 稍高是合理的；**訓練 loss 無法反映評估表現的差異** (見 rollout 結果)。
 - 完整紀錄 `raw/train/act_v1_loss.txt`
+
+### 6.9 act_v0 rollout 與 compare
+
+- 指令：見 HANDOFF；`--eval_rounds=50 --seed 42 --num_envs 1`，episode 60 s
+- 2026-12-04 14:24-19:33 UTC (約 6 分鐘/round，全程與 act_v1 訓練共用 GPU)
+- **結果：0/50 (0%)**，50 個全部 timeout (failed)
+- rollout log 只記成功/失敗，不記放進盒子的方塊數，所以沒有部分成功的數據
+- `store.py compare` (spec 同 §6.2)：
+
+| 軸 | rollout 中被資料覆蓋的 run | 覆蓋內成功 | 覆蓋外成功 |
+|---|---|---|---|
+| Object Poses (三個方塊) | 0/50 (每個方塊 4 格全部未覆蓋) | 0/0 | 0/50 |
+| Image Augmentations | 4/50 (8%) | 0/4 | 0/46 |
+
+  compare 直接給出「該在哪裡補錄」的清單 (例如 blue_block cell (3.315, 0.805)：17 次 rollout 從這裡開始，17 次失敗，資料 0 筆)，
+  對應 spec 的 evaluation feedback 流程：評估結果 + 資料覆蓋分析 → 下一輪資料該怎麼收。v1 的錄製分布 (§6.1) 就是依這個方向修正的。
+- 注意：光照有 4 個 run 落在 v0 有覆蓋的格子內也都失敗，因為位置完全沒覆蓋。單看 v0 無法分開位置與光照各自的影響。
+- 原始資料：`raw/rollout/act_v0_rollout_20261204-222403.jsonl`、`raw/rollout/act_v0_compare.txt`、`raw/rollout/figures/*act_v0*`
