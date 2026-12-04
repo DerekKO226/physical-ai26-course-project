@@ -5,18 +5,19 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-04 14:40 UTC (第 2 次對話進行中)
+最後更新：2026-12-04 19:15 UTC (第 2 次對話進行中)
 
 ---
 
 ## 1. 一句話現況
 
-正在做 **v0 vs v1 對照實驗** (報告的 evaluation feedback 主軸，設計與已有結果見 experiment_log.md §6)。
-- v0：資料 50 eps (評估範圍覆蓋 0%)，`act_v0` 已訓練完 (loss 0.026)，checkpoint 已複製到 Windows clone
-- v1：資料 47 eps (50 次嘗試 3 次失敗；評估範圍覆蓋 100%，spec met)
-- **進行中 (2026-12-04 14:24 UTC 起，同時跑)**：
-  - Windows：`act_v0` rollout 50 rounds `--seed 42`，log `C:\pai\rollout_v0.log`，per-episode jsonl `C:\pai\physical-ai26-course-project\outputs\rollout\20261204-222403.jsonl`；約 6 分鐘/round (與訓練共用 GPU)，預計 19:45 UTC 完成
-  - WSL：`act_v1` 訓練，log `outputs/train_act_v1.log`，約 7 steps/s，預計 18:30 UTC 完成
+正在做 **v0 vs v1 對照實驗** 與 **ACT 推論設定消融** (設計與結果見 experiment_log.md §6)。
+- v0：資料 50 eps (評估範圍覆蓋 0%)，`act_v0` 已訓練；rollout 進行到 46/50 時 0 成功
+- v1：資料 47 eps (覆蓋 100%)，`act_v1` 已訓練 (loss 0.029)
+- **使用者睡覺期間自動執行 (2026-12-05 19:10 UTC 起，到台灣時間中午)**：`/c/pai/overnight.sh` (log `/c/pai/overnight.log`)
+  依序：等 v0 rollout 結束 → rollout `act_v1` → `act_v1_te` (temporal ensembling coeff 0.01、n_action_steps 1；checkpoint 是 act_v1 的複製改 config.json) → `act_v1` + `--policy_action_horizon=50`。
+  每個 log 在 `C:\pai\rollout_<name>.log`，jsonl 路徑寫在 log 的 `per-episode log:` 那行。
+- 每個 rollout 結束後：jsonl 複製到 `notes/act/raw/rollout/`，跑 `store.py compare`，寫進 experiment_log §6
 
 ## 2. 背景
 

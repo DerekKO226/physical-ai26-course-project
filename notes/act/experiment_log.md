@@ -290,3 +290,17 @@ Object Properties 軸不檢查：ACT 不讀任務文字 (§2.2)。
 | 結果 | NOT met | **met** |
 
 - 圖：`raw/verify/v1/*.png`；log：`raw/record/record_v1.log`
+
+### 6.8 act_v1 訓練
+
+- 指令同 act_v0，資料集換 `local/toyblocks_v1_evalcenter`；設定 `raw/train/act_v1_train_config.json`
+- 100k steps，2026-12-04 14:24 - 19:00 UTC (4 小時 36 分；全程與 act_v0 rollout 共用 GPU，約 6.6-7 steps/s)，約 7.0 epochs (資料少 3 個 episode，epoch 數略多)
+- loss 與 act_v0 對照：
+
+| step | 5K | 10K | 20K | 30K | 50K | 75K | 100K |
+|---|---|---|---|---|---|---|---|
+| act_v0 | 0.288 | 0.115 | 0.062 | 0.047 | 0.037 | 0.030 | 0.026 |
+| act_v1 | 0.293 | 0.123 | 0.067 | 0.051 | 0.040 | 0.034 | 0.029 |
+
+  兩者曲線幾乎相同：v1 的光照與位置變化較大，訓練 loss 稍高是合理的；**訓練 loss 無法反映評估表現的差異** (見 rollout 結果)。
+- 完整紀錄 `raw/train/act_v1_loss.txt`
