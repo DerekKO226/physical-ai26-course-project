@@ -1,0 +1,193 @@
+# ACT x Toy Blocks 實驗紀錄 (報告素材)
+
+本檔是寫期末報告用的原始紀錄：每個實驗的目的、設定、結果、結論，以及原始資料的位置。
+只增不改：新實驗往後加一節；舊結論若被推翻，在原處加註「後續修正」並指向新的一節，不刪掉舊內容。
+進度與接手方式請看 [HANDOFF.md](HANDOFF.md)。
+
+- 負責模型：ACT (Action Chunking Transformer)
+- 任務：Toy Blocks Collection (`HCIS-ToyBlocksCollection-SingleArm-v0`，評估檔 `eval/toy_blocks_collection_eval.py`)
+- 分支：本地 `act` (未推到 GitHub)
+- 原始資料：`notes/act/raw/` (本檔中引用的 jsonl、log、圖片都在這裡)
+
+## 報告章節對照
+
+對照作業說明 §6.3 的報告結構，本檔哪幾節可以拿來用：
+
+| 報告章節 | 素材 |
+|---|---|
+| 1. Task Description | §2 任務分析 (錄製設定與評估設定的差異) |
+| 2. Data Collection | §4 state machine 診斷與修正 (含 A/B 數據)、§3.1 錄製設定 |
+| 3. Policy Training | §3.2 ACT 設定與 loss (目前只有流程測試，正式訓練待補) |
+| 4. Experimental Results | §3.3 rollout (待正式實驗)、§4 的表格可作為資料品質分析的一部分 |
+| 5. Discussion (challenges / lessons learned) | §1 平台問題與解法 |
+| 7. Resources | 尚未上傳 HF；上傳後補 dataset / checkpoint 連結與 commit hash |
+
+---
+
+## 1. 平台與環境 (2026-12-03 ~ 12-04)
+
+### 1.1 硬體
+
+| 項目 | 規格 |
+|---|---|
+| OS | Windows 11 Enterprise (build 26300) + WSL2 Ubuntu 24.04 |
+| CPU / RAM | AMD Ryzen 7 7800X3D (8C/16T) / 32 GB (WSL 可用 23 GB) |
+| GPU | NVIDIA RTX 5070 Ti 16 GB (Blackwell, sm_120)，driver 621.47 |
+
+### 1.2 遇到的問題與解法 (Discussion 素材)
+
+| # | 問題 | 證據 | 解法 |
+|---|---|---|---|
+| E1 | WSL2 無法執行 Isaac Sim | WSL 內 `vulkaninfo` 只有 `llvmpipe` (CPU)；NVIDIA 只把 CUDA 的 `.so` 放進 `/usr/lib/wsl`，沒有 Linux Vulkan ICD；NVIDIA 論壇也表示 Isaac Sim 不支援 WSL2 | 模擬 (錄製、rollout) 改在 **Windows 原生**跑，訓練留在 WSL2 (CUDA 可用) |
+| E2 | 訓練環境的 `torch==2.7.0` (PyPI 版為 cu126) 無法在 RTX 5070 Ti 執行 | `torch.cuda.get_arch_list()` 只到 `sm_90`；矩陣乘法報 `no kernel image is available` | `pyproject.toml` 指定 torch/torchvision 從 PyTorch cu128 index 安裝 (commit `ae111b7`)；`make test` 136 passed |
+| E3 | Windows 上照 Linux 鎖定清單安裝失敗 | `isaacsim-kernel` 要 `psutil==5.9.8` 但清單是 7.2.2；`lerobot 0.4.4` 經 `rerun-sdk` 要 `numpy>=2`，與 Isaac Sim 的 1.26 衝突 | 跟 Linux 腳本一樣用 `--no-deps` 照清單安裝；排除 Linux 專用套件 (flash_attn、egl_probe、triton、nvidia-*、evdev、python-xlib、pinocchio 相關的 cmeel*/eigenpy/hpp-fcl 等) |
+| E4 | Isaac Sim 啟動後 `isaaclab_tasks` 載入失敗：`DLL load failed while importing _errors` | Isaac Sim 的 `isaacsim.sensors.rtx` 自帶 `hdf5.dll` 1.14.6 並先載入；`h5py 3.16.0` 內建的是 HDF5 2.0.0 | Windows 改用 `h5py==3.14.0` (內建 HDF5 1.14.6) |
+| E5 | Windows 上 `--headless` 必定崩潰 | `rtx.scenedb.plugin.dll` access violation，發生在建立 RTX hydra engine 時；不錄製也一樣 (重現 2 次) | 一律開 GUI 執行 (不影響結果；錄製本來就以 60 Hz 實時限速) |
+| E6 | 程式結束時 stdout 遺失 (看不到 Episode success/failed) | 輸出被導到檔案時 Python 會緩衝，`simulation_app.close()` 結束時沒寫出 | 啟動腳本設 `PYTHONUNBUFFERED=1` |
+| E7 | 錄製時只有約 18 steps/s (正常 60) | 約 15 秒只寫出 268 張 front 影像 | 尚未處理 (每步寫兩張 640x480 PNG 是瓶頸)；不影響資料內容，只影響收集時間 |
+
+另外兩個觀察：
+- 4 個環境平行 (`--num_envs 4`) 跑 state machine 診斷時，一輪 (4 個 episode) 約 111-115 秒；單環境一個 episode 約 96-103 秒。平行化的吞吐量接近 4 倍。
+- 同一個 `--seed` 下結果可完全重現：錄製與不錄製、以及三次重跑 baseline 的結果逐回合相同 (見 §4)。
+
+---
+
+## 2. 任務分析
+
+### 2.1 錄製設定與評估設定的差異
+
+錄製用 `packages/simulator/src/simulator/tasks/toy_blocks_collection/toy_blocks_collection_env_cfg.py`；
+評估 (rollout) 只用 `eval/toy_blocks_collection_eval.py`。兩者預設值不同 (作業刻意設計的分布偏移)：
+
+| 設定 | 錄製 (預設) | 評估 |
+|---|---|---|
+| green_block (bridge) 起點 | (3.25, 0.95) ±5 cm | (3.45, 0.82) ±3 cm |
+| blue_block (cylinder) 起點 | (3.40, 0.80) ±5 cm | (3.33, 0.82) ±3 cm |
+| red_block (triangle) 起點 | (3.50, 0.90) ±5 cm | (3.39, 0.72) ±3 cm |
+| 光照強度 / 色溫 | 4500-5500 / 5300-5900 K | 2500-8000 / 3000-6500 K |
+| 任務文字 name:color | 0.99 : 0.01 | 0.5 : 0.5 |
+| episode 長度 | (state machine 自己決定，約 40 s) | 60 s |
+
+重點：green_block 的錄製中心與評估中心差了約 20 cm。用預設設定錄的資料，評估時大部分位置不在訓練分布內。
+另外，leaderboard 用的是未公開的測試設定，所以錄製範圍應比評估範圍再寬一些。
+
+### 2.2 對 ACT 的意義
+
+- ACT 不讀任務文字，因此 Object Properties 軸 (S-PROP，用顏色稱呼物體) 不會影響 ACT 的表現；報告中可以把它當成對照組來討論。
+- 任務是三段連續 pick-and-place，一個 episode 約 2400 frames (60 fps)。ACT 預設 `chunk_size=100` 只涵蓋約 1.7 秒。
+
+---
+
+## 3. 流程打通 (smoke test，2026-12-04)
+
+目的：確認「錄製 (Windows) → 訓練 (WSL) → rollout (Windows)」每個環節都能接上，不追求成功率。
+
+### 3.1 錄製
+
+```
+sim.cmd scripts\datagen\generate.py --task HCIS-ToyBlocksCollection-SingleArm-v0 --num_demos 5 \
+  --device cuda --enable_cameras --record --use_lerobot_recorder \
+  --lerobot_dataset_repo_id local/toyblocks_smoke --seed 1
+```
+
+- 結果：5 次嘗試存下 2 個成功 episode (當時的 state machine 尚未修正，見 §4)
+- 資料集 `local/toyblocks_smoke`：2 episodes、4850 frames、60 fps、33 MB；欄位符合 rollout contract
+  (`observation.state` 9 維、`observation.images.front/wrist` 3x480x640、`action` 8 維，另有 object_position / lighting / object_color / task_index)
+- 畫面：`raw/images/smoke_record_{front,wrist}_{start,end}.png` (end 的 wrist 畫面可看到三個方塊都在盒內)
+
+### 3.2 ACT 訓練 (流程測試)
+
+| 超參數 | 值 |
+|---|---|
+| policy | `act` (lerobot 0.4.4 預設架構，ResNet18 backbone) |
+| 參數量 | 51.6 M (52M learnable) |
+| chunk_size / n_action_steps | 100 / 100 |
+| batch_size | 8 |
+| steps | 2000 (正式訓練預設 100k) |
+| lr | 1e-5 |
+| 速度 | 約 7 steps/s (同時有 Windows 模擬器佔 GPU)，GPU 記憶體約 7.5 GB |
+
+loss：7.317 (step 200) → 2.894 (400) → 1.900 (1000) → 1.156 (2000)。完整紀錄 `raw/train/act_smoke_loss.txt`，設定 `raw/train/act_smoke_train_config.json`。
+依此速度，100k steps 約需 4 小時。
+
+### 3.3 Rollout
+
+```
+sim.cmd scripts\rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-act \
+  --policy_checkpoint_path=outputs/train/act_smoke/pretrained_model --device=cuda --enable_cameras --eval_rounds=2
+```
+
+- 結果：0/2 (預期中，只用 2 筆資料訓練 2000 步)；seed 42、episode 60 s
+- 確認：checkpoint 能被 rollout 載入並控制手臂，per-episode log 正常寫出 (`raw/rollout/act_smoke_rollout_20261204-001355.jsonl`)
+
+---
+
+## 4. State machine 診斷與修正 (Data Collection 章節主要素材)
+
+### 4.1 動機
+
+錄製時 state machine 前 3 回合連續失敗。肉眼觀察：手臂以為夾到綠色方塊 (bridge)，實際沒夾住，最後綠色方塊留在桌上。
+只有成功的 episode 會被存下，所以失敗不會汙染資料，但會浪費收集時間 (錄製約 18 steps/s，一個 episode 2 分多鐘)。
+
+### 4.2 方法
+
+新增 `scripts/datagen/diagnose_state_machine.py` (commit `ae111b7`、`e4a15f0`、`5d93677`)：
+不錄製，跑 N 個 episode，每個 episode 每個方塊記錄：
+- 起始位置、被抬起的最大高度 (超過 5 cm 視為有夾起)、結束時是否在盒內
+- state machine 抽到的隨機夾取角度偏移 (yaw jitter，範圍 ±0.15 rad)
+- 下降階段結束時、夾取階段結束時，手 (panda_hand) 相對方塊的位置
+- 夾取結束、抬起結束時的夾爪寬度 (兩指關節和，m；接近 0 代表合到底沒夾到東西)
+
+失敗分兩類：missed (從未被抬起) 與 dropped (抬起後沒進盒)。
+可用 `--sm_const NAME=VALUE` 覆寫 state machine 常數做 A/B，不需改原始檔。
+所有實驗固定 `--seed 1 --num_envs 4 --num_episodes 32`，因此每組實驗遇到的 32 組初始條件 (方塊位置、光照) 相同。
+
+### 4.3 結果
+
+| 實驗 | 設定 | 成功率 | 綠 missed / dropped | 藍 | 紅 | 原始資料 |
+|---|---|---|---|---|---|---|
+| D1 baseline | 原始 state machine (綠色夾取角度 0.378 rad) | **20/32 (62.5%)** | 12 / 0 | 0 / 0 | 0 / 0 | `raw/diagnose/baseline_seed1_x4.jsonl` |
+| D2 baseline 重跑 (加記 yaw jitter) | 同 D1 | 20/32 | 12 / 0 | 0 / 0 | 0 / 0 | `raw/diagnose/baseline_seed1_x4_yaw.jsonl` |
+| D3 baseline 重跑 (加記夾取細節) | 同 D1 | 20/32 | 12 / 0 | 0 / 0 | 0 / 0 | `raw/diagnose/baseline_seed1_x4_detail.jsonl` |
+| D4 綠色角度 0 | `_GRASP_YAW_OFFSET_PER_OBJECT` green = 0.0 | **3/32 (9%)** | 29 / 0 | 0 / 0 | 0 / 0 | `raw/diagnose/yaw0_seed1_x4.jsonl` |
+| D5 綠色角度 π/2 | green = π/2 (與 blue 相同) | **32/32 (100%)** | 0 / 0 | 0 / 0 | 0 / 0 | `raw/diagnose/yawpi2_seed1_x4.jsonl` |
+
+D1-D3 逐回合結果相同，證明模擬在固定 seed 下可重現，且加入紀錄不影響行為。
+
+### 4.4 分析過程 (排除與定位)
+
+1. **失敗全部集中在綠色方塊，且全是 missed** (抬起高度都是 0.0 m)。藍、紅 32 次全成功。
+2. **不是位置問題**：失敗與成功的綠色方塊起始位置互相交錯，看不出區域性 (D1)。
+3. **不是被鄰近方塊擋住**：綠色方塊與最近方塊的距離最小 15 cm (D2)。
+4. **不是隨機角度偏移本身**：把 32 回合依 yaw jitter 排序，失敗散布在 -0.144 ~ +0.080 之間，成功也遍布整個範圍 (D2)。
+5. **不是下降不到位**：下降結束時手相對方塊的位置，成功組與失敗組幾乎一樣 (約 (-3.6, -8.0, +100) mm) (D3)。
+6. **問題在夾爪閉合的 0.5 秒 (30 steps)** (D3)：
+
+| | 夾取結束時手相對方塊 (x, y) | 夾爪寬度 (夾取後 / 抬起後) |
+|---|---|---|
+| 成功 (20) | 約 (+0.5, -6.5) mm，方塊幾乎沒動 | 約 31 mm / 31 mm (有夾住) |
+| 失敗 (12) | 方塊被推開 2-3 cm：yaw jitter 為正時約 (+22, -12) mm，為負時約 (-11, -25) mm | 0.2 mm / 0.2 mm (合到底) |
+
+   推論：綠色方塊的基準夾取角度 0.378 rad (約 22°) 是斜角，手指先碰到 bridge 的角落，閉合時產生扭力把方塊推走。
+7. **A/B 驗證** (D4、D5)：改成 0 變差 (9%)，改成 π/2 變成 100%，而且整個 ±0.15 rad jitter 範圍都成功，代表 π/2 對角度誤差不敏感。
+   程式中的註解本來就寫「π/2 because the gripper's fingers open along the EE local Y axis」，藍色方塊也用 π/2；綠色的 0.378 看起來是調參時偏掉的值。
+
+### 4.5 修正
+
+commit `4210a5e`：`packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py`
+的 `_GRASP_YAW_OFFSET_PER_OBJECT["green_block"]` 由 `0.378` 改為 `math.pi / 2.0`。
+
+影響：在錄製預設位置分布上，state machine 成功率 62.5% → 100%，收集同樣數量的有效 demo 所需時間約減少 4 成。
+注意：此結果是在**錄製預設的位置範圍**上量的；改成涵蓋評估位置後需重新量測 (見 HANDOFF 的下一步)。
+
+補充：Bridge USD 的外框約 4.75 x 4.79 x 6.43 (USD 標示 metersPerUnit=0.01，數值看起來是公尺)；成功時夾爪寬度約 31 mm，表示手指夾的是橋的一部分而非整個外框。
+
+---
+
+## 5. 待補的實驗 (之後完成時在下面新增章節)
+
+- 錄製設定改為涵蓋評估分布 (位置、光照) 後，重測 state machine 成功率
+- 正式收集資料 (第一版建議 50 episodes)、資料驗證 (`scripts/store.py verify`，至少一個 generalization axis)
+- ACT 正式訓練 (100k steps) 與 rollout (50 rounds，seed 42)，loss 曲線與成功率
+- ACT 相關的消融：`chunk_size` / `n_action_steps`、temporal ensembling、資料量
+- rollout 結果與資料覆蓋率比較 (`scripts/store.py compare`)

@@ -1,0 +1,11 @@
+# lerobot-train log lines, ACT smoke run (outputs/train/act_smoke), recovered from the session transcript
+step:200 smpl:2K ep:1 epch:0.33 loss:7.317 grdn:166.340 lr:1.0e-05 updt_s:0.221 data_s:0.022
+step:400 smpl:3K ep:1 epch:0.66 loss:2.894 grdn:88.616 lr:1.0e-05 updt_s:0.137 data_s:0.005
+step:600 smpl:5K ep:2 epch:0.99 loss:2.408 grdn:75.715 lr:1.0e-05 updt_s:0.138 data_s:0.005
+step:800 smpl:6K ep:3 epch:1.32 loss:2.151 grdn:71.758 lr:1.0e-05 updt_s:0.138 data_s:0.008
+step:1000 smpl:8K ep:3 epch:1.65 loss:1.900 grdn:68.964 lr:1.0e-05 updt_s:0.131 data_s:0.005
+step:1200 smpl:10K ep:4 epch:1.98 loss:1.712 grdn:64.574 lr:1.0e-05 updt_s:0.131 data_s:0.005
+step:1400 smpl:11K ep:5 epch:2.31 loss:1.539 grdn:61.166 lr:1.0e-05 updt_s:0.129 data_s:0.008
+step:1600 smpl:13K ep:5 epch:2.64 loss:1.399 grdn:57.935 lr:1.0e-05 updt_s:0.128 data_s:0.004
+step:1800 smpl:14K ep:6 epch:2.97 loss:1.272 grdn:55.217 lr:1.0e-05 updt_s:0.130 data_s:0.005
+step:2000 smpl:16K ep:7 epch:3.30 loss:1.156 grdn:52.262 lr:1.0e-05 updt_s:0.130 data_s:0.008

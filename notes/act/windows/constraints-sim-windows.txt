@@ -1,0 +1,12 @@
+av==15.1.0
+datasets==4.8.5
+gymnasium==1.2.1
+huggingface-hub==0.35.3
+lerobot==0.4.4
+numpy==1.26.0
+onnx==1.23.2
+pillow==11.3.0
+torch==2.7.0+cu128
+torchvision==0.22.0+cu128
+transformers==4.57.6
+warp-lang==1.18.0
