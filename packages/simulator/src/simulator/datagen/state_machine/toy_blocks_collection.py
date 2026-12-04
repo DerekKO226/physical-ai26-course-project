@@ -52,7 +52,9 @@ _GRIPPER_DOWN_YAW_OFFSET_RANGE = (-0.15, 0.15)
 # lives in env_cfg's ``per_object_yaw_offset``.
 #_GRASP_YAW_OFFSET: float = math.pi / 2.0
 _GRASP_YAW_OFFSET_PER_OBJECT: dict[str, float] = {
-    "green_block": 0.378,
+    # Was 0.378: the closing fingers pushed the bridge 2-3 cm aside and missed it in 12/32
+    # episodes (seed 1, 4 envs). π/2 grasped it in 32/32 (scripts/datagen/diagnose_state_machine.py).
+    "green_block": math.pi / 2.0,
     "blue_block": math.pi / 2.0,
     "red_block": 0.0,
 }
