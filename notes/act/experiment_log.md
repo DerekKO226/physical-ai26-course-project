@@ -258,3 +258,35 @@ Object Properties 軸不檢查：ACT 不讀任務文字 (§2.2)。
 
 §4 的綠色方塊角度修正在新位置上同樣有效，不需要再調 state machine。
 (這次與 ACT 訓練同時共用 GPU，一輪 4 個 episode 約 240 s，單獨執行時約 111-115 s。)
+
+### 6.6 act_v0 訓練
+
+- 指令：見 HANDOFF §5 步驟 2；設定 `raw/train/act_v0_train_config.json`
+- 100k steps，2026-12-04 08:40-12:56 UTC (4 小時 16 分；中途與 Isaac Sim 共用 GPU，約 7-9 steps/s)，batch 8，約 6.6 epochs
+- loss (每 5K)：0.288 (5K) → 0.115 (10K) → 0.062 (20K) → 0.047 (30K) → 0.037 (50K) → 0.030 (75K) → 0.026 (100K)；完整紀錄 `raw/train/act_v0_loss.txt`
+- checkpoint：WSL `outputs/train/act_v0/checkpoints/{020000,...,100000,last}`
+
+### 6.7 v1 錄製與驗證結果
+
+- 50 次嘗試，**47 成功、3 失敗** (第 40、41、47 次嘗試)；資料集 47 episodes、113,975 frames (每個 2425 frames)、763 MB
+  - 與 D6 診斷 (32/32) 不同：錄製腳本不記錄失敗原因，失敗的 episode 也不會被存下，原因未查
+  - 因此 v1 比 v0 少 3 個 episode (47 vs 50)。資料量差異對 v1 不利，若 v1 仍較好，結論只會更保守
+- 錄製時間 09:15-14:20 UTC (約 5 小時；有一半時間與 act_v0 訓練共用 GPU)
+- 初始條件的實際範圍：
+
+| | x | y |
+|---|---|---|
+| green_block | 3.406 - 3.499 | 0.771 - 0.863 |
+| blue_block | 3.282 - 3.380 | 0.777 - 0.865 |
+| red_block | 3.341 - 3.437 | 0.674 - 0.767 |
+| 光照 (強度 / 色溫) | 2541 - 7996 | 3137 - 6498 K |
+
+- 資料驗證 (同 §6.2 spec)：
+
+| 軸 | v0 | v1 |
+|---|---|---|
+| Object Poses (每個方塊 2x2 格) | green 0/4、blue 0/4、red 0/4 | **4/4、4/4、4/4** |
+| Image Augmentations (3x3 格) | 1/9 | **9/9** |
+| 結果 | NOT met | **met** |
+
+- 圖：`raw/verify/v1/*.png`；log：`raw/record/record_v1.log`

@@ -5,17 +5,18 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-04 09:20 UTC (第 2 次對話進行中)
+最後更新：2026-12-04 14:40 UTC (第 2 次對話進行中)
 
 ---
 
 ## 1. 一句話現況
 
-正在做 **v0 vs v1 對照實驗** (報告的 evaluation feedback 主軸，設計見 experiment_log.md §6)。
-- v0 資料 `local/toyblocks_v0_default` 已錄好 (50/50) 並驗證 (評估範圍內覆蓋 0%)，已同步到 WSL
-- **`act_v0` 訓練中** (WSL 背景，log `outputs/train_act_v0.log`，2026-12-04 08:40 UTC 開始，約 9 steps/s，100k steps)
-- v1 設定已 commit (`61d47df`) 並同步 Windows；新分布上 state machine 32/32
-- **v1 錄製中** (Windows 背景，log `C:\pai\record_v1.log`，資料集 `local/toyblocks_v1_evalcenter`，09:15 UTC 開始)
+正在做 **v0 vs v1 對照實驗** (報告的 evaluation feedback 主軸，設計與已有結果見 experiment_log.md §6)。
+- v0：資料 50 eps (評估範圍覆蓋 0%)，`act_v0` 已訓練完 (loss 0.026)，checkpoint 已複製到 Windows clone
+- v1：資料 47 eps (50 次嘗試 3 次失敗；評估範圍覆蓋 100%，spec met)
+- **進行中 (2026-12-04 14:24 UTC 起，同時跑)**：
+  - Windows：`act_v0` rollout 50 rounds `--seed 42`，log `C:\pai\rollout_v0.log`，per-episode jsonl `C:\pai\physical-ai26-course-project\outputs\rollout\20261204-222403.jsonl`；約 6 分鐘/round (與訓練共用 GPU)，預計 19:45 UTC 完成
+  - WSL：`act_v1` 訓練，log `outputs/train_act_v1.log`，約 7 steps/s，預計 18:30 UTC 完成
 
 ## 2. 背景
 
@@ -71,13 +72,13 @@
 - 「只改位置」的第三組先不做，等 v0/v1 結果再決定
 
 步驟：
-1. [完成] 錄 v0、`store.py ingest/verify` (spec 在 `my_specs/`，評估範圍，v0/v1 共用)
-2. [進行中] 訓練 `act_v0`：`uv run lerobot-train --dataset.repo_id=local/toyblocks_v0_default --dataset.root=datasets/local/toyblocks_v0_default --policy.type=act --policy.device=cuda --output_dir=outputs/train/act_v0 --job_name=act_v0 --steps=100000 --wandb.enable=false --policy.push_to_hub=false`
-3. [完成] v1 設定 commit + 診斷 32/32
-4. [進行中] 錄 v1 (`--seed 1 --num_envs 1 --num_demos 50`) → rsync 到 WSL → ingest/verify → 訓練 `act_v1` (同 2 的指令換名字)
-5. `act_v0` 訓練完：checkpoint (`outputs/train/act_v0/checkpoints/last/pretrained_model`) 複製到 Windows clone `outputs/train/act_v0/pretrained_model` → rollout 50 rounds `--seed 42` (指令見 experiment_log §3.3，加 `--eval_rounds=50`)
-6. 兩組 rollout 後跑 `store.py compare --rollout-log <jsonl>`，結果寫進 experiment_log §6
-7. 之後的 ACT 實驗方向：`chunk_size` / `n_action_steps`、temporal ensembling、資料量；「只改位置」的第三組視結果決定
+1. [完成] v0 錄製 + verify；`act_v0` 訓練 (`uv run lerobot-train --dataset.repo_id=local/toyblocks_v0_default --dataset.root=datasets/local/toyblocks_v0_default --policy.type=act --policy.device=cuda --output_dir=outputs/train/act_v0 --job_name=act_v0 --steps=100000 --wandb.enable=false --policy.push_to_hub=false`)
+2. [完成] v1 設定 commit (`61d47df`) + 診斷 32/32 + 錄製 47/50 + verify
+3. [進行中] `act_v0` rollout：`sim.cmd scripts\rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-act --policy_checkpoint_path=outputs/train/act_v0/pretrained_model --device=cuda --enable_cameras --eval_rounds=50 --seed 42`
+4. [進行中] `act_v1` 訓練 (同 1 的指令換 v1 資料集與名字)
+5. `act_v1` 訓練完：`rsync -a outputs/train/act_v1/checkpoints/last/pretrained_model /c/pai/physical-ai26-course-project/outputs/train/act_v1/` → rollout 同 3 (換路徑)
+6. 兩組 rollout jsonl 複製到 `notes/act/raw/rollout/`，跑 `store.py compare --store stores/<v0 或 v1> --spec my_specs/object_pose.ttl my_specs/image_augmentation.ttl --rollout-log <jsonl>`，結果寫進 experiment_log §6
+7. 之後：v1 錄製的 3 次失敗原因 (未查)；ACT 實驗方向 `chunk_size` / `n_action_steps`、temporal ensembling、資料量；「只改位置」的第三組視結果決定
 
 ## 6. 已知問題 / 注意事項
 
