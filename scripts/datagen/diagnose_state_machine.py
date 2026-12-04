@@ -89,6 +89,15 @@ def run_round(env, sm, period: float):
     fell = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
     # Random grasp-yaw jitter (rad) the state machine drew for each block, captured while that block is handled.
     yaw_jitter = {n: torch.full((env.num_envs,), float("nan"), device=env.device) for n in OBJECTS}
+    # Grasp details per block, each the value at the last step of its phase:
+    # hand (panda_hand) minus block position at the end of approach and of grasp, finger width
+    # (sum of both finger joints, m) at the end of grasp and of lift. A width near 0 means the fingers closed on nothing.
+    nan3 = lambda: torch.full((env.num_envs, 3), float("nan"), device=env.device)  # noqa: E731
+    nan1 = lambda: torch.full((env.num_envs,), float("nan"), device=env.device)  # noqa: E731
+    detail = {n: {"hand_minus_obj_approach": nan3(), "hand_minus_obj_grasp": nan3(),
+                  "width_grasp": nan1(), "width_lift": nan1()} for n in OBJECTS}
+    robot = env.scene["robot"]
+    finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
     while not sm.is_episode_done and simulation_app.is_running():
         tick = time.time()
         sm.pre_step(env)
@@ -96,6 +105,16 @@ def run_round(env, sm, period: float):
         obj = OBJECTS[min(sm._current_object_idx, len(OBJECTS) - 1)]
         if sm._gripper_down_yaw_offset_w is not None:
             yaw_jitter[obj] = sm._gripper_down_yaw_offset_w.clone()
+        phase = sm._event % sm_module._PHASES_PER_OBJECT
+        hand_rel = robot.data.body_pos_w[:, sm._ee_body_idx] - env.scene[obj].data.root_pos_w
+        width = robot.data.joint_pos[:, finger_ids].sum(dim=-1)
+        if phase == 1:
+            detail[obj]["hand_minus_obj_approach"] = hand_rel.clone()
+        elif phase == 2:
+            detail[obj]["hand_minus_obj_grasp"] = hand_rel.clone()
+            detail[obj]["width_grasp"] = width.clone()
+        elif phase == 3:
+            detail[obj]["width_lift"] = width.clone()
         sm.advance()
         for n in OBJECTS:
             z = env.scene[n].data.root_pos_w[:, 2] - origins[:, 2]
@@ -104,7 +123,7 @@ def run_round(env, sm, period: float):
         if period:
             time.sleep(max(0.0, period - (time.time() - tick)))
     final = {n: in_box(env, n) for n in OBJECTS}
-    return start, max_z, fell, final, yaw_jitter
+    return start, max_z, fell, final, yaw_jitter, detail
 
 
 def main():
@@ -132,7 +151,7 @@ def main():
 
     for rnd in range(rounds):
         t0 = time.time()
-        start, max_z, fell, final, yaw_jitter = run_round(env, sm, period)
+        start, max_z, fell, final, yaw_jitter, detail = run_round(env, sm, period)
         for e in range(env.num_envs):
             rec = {"type": "episode", "episode": rnd * env.num_envs + e, "env": e,
                    "success": all(bool(final[n][e]) for n in OBJECTS), "fell": bool(fell[e]),
@@ -143,6 +162,9 @@ def main():
                                      "yaw_jitter": round(float(yaw_jitter[n][e]), 4),
                                      "lift_m": round(lift, 3), "lifted": lift > args_cli.lift_threshold,
                                      "in_box": bool(final[n][e])}
+                for key, val in detail[n].items():
+                    v = val[e]
+                    rec["objects"][n][key] = [round(float(x), 4) for x in v] if v.dim() else round(float(v), 4)
             records.append(rec)
             out.write(json.dumps(rec) + "\n")
             out.flush()
