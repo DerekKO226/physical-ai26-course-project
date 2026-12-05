@@ -436,4 +436,6 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
   太短 (25) 時每次重新推論看到的都是同樣的畫面，可能一直預測「繼續等」或在兩種動作間來回 (卡住)。
   temporal ensembling 雖然每步推論，但平均了過去 100 步內做出的預測，保留了時間上下文，所以不受影響。
   這正是 ACT 論文用 action chunking 處理 pauses 的論點。待驗證：觀看 rollout 畫面，確認 nas25 是否卡在原地。
+- 使用者觀察 (2026-12-05 約 08:50 UTC，看 Isaac Sim 畫面，當時跑的是 nas10)：「停住不動或來回抖動很常見，但應該每個版本都有」。
+  → 卡住現象確實存在，但肉眼觀察無法分辨 nas25 是否比 nas50 / te 卡得更嚴重；上面的假設**未被證實也未被推翻**。要分辨需要量化 (例如每個 episode 手臂靜止的時間比例、放進盒子的方塊數)。
 - 原始資料：`raw/rollout/act_v1_nas25_rollout_20261205-134817.jsonl`、`raw/rollout/act_v1_nas25_compare.txt`
