@@ -126,6 +126,17 @@ _PREGRASP_Z_OFFSET = 0.17
 _PREGRASP_DESCENT_SPEED = 0.001
 _PREGRASP_ALIGN_STEPS = 0
 _PREGRASP_DESCENT_STEPS = 0
+# World-frame xy shift (m) of the approach / align / descend target when the pre-grasp alignment is on. The
+# alignment brings the hand to its target before it descends, whereas the direct approach lags and drifts on the
+# way down and closes elsewhere. Hand minus block just before closing (cm, diagnose seed 1, 4 envs, runs v1dist
+# and v3align without this shift): green (+0.32, +0.60) direct vs (-0.50, -0.48) aligned, blue (-2.52, -0.53) vs
+# (-4.14, -1.02), red (+0.75, +1.03) vs (+0.03, -0.03). Unshifted, the fingers landed on the green Bridge in 20/32
+# episodes. The shift makes the hand close where it does in the v0-v2 demos; the grasp phase keeps its target.
+_PREGRASP_XY_SHIFT_PER_OBJECT: dict[str, tuple[float, float]] = {
+    "green_block": (0.008, 0.011),
+    "blue_block": (0.016, 0.005),
+    "red_block": (0.007, 0.010),
+}
 
 
 def _phase_plan() -> list[tuple[str, int]]:
@@ -230,6 +241,7 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         self._event: int = 0
         plan = _phase_plan()
         self._phase_names: list[str] = [name for name, _ in plan]
+        self._pregrasp_align: bool = "align" in self._phase_names or "descend" in self._phase_names
         self._events_dt: list[int] = [steps for _, steps in plan] * len(_OBJECT_NAMES)
 
     # ------------------------------------------------------------------
@@ -349,6 +361,12 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         grasp_anchor_w[:, 0] += grasp_dx
         grasp_anchor_w[:, 1] += grasp_dy
 
+        pregrasp_anchor_w = grasp_anchor_w.clone()
+        if self._pregrasp_align:
+            shift_dx, shift_dy = _PREGRASP_XY_SHIFT_PER_OBJECT.get(obj_name, (0.0, 0.0))
+            pregrasp_anchor_w[:, 0] += shift_dx
+            pregrasp_anchor_w[:, 1] += shift_dy
+
         drop_dx, drop_dy = _DROP_XY_OFFSET_PER_OBJECT.get(obj_name, (0.0, 0.0))
         drop_pos_w = box_pos_w.clone()
         drop_pos_w[:, 0] += drop_dx
@@ -357,12 +375,12 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         if phase == "hover":
             target_pos_w, gripper_cmd = self._phase_move_above_object(obj_pos_w, num_envs, device)
         elif phase == "approach":
-            target_pos_w, gripper_cmd = self._phase_approach_object(grasp_anchor_w, num_envs, device)
+            target_pos_w, gripper_cmd = self._phase_approach_object(pregrasp_anchor_w, num_envs, device)
         elif phase == "align":
-            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, drop=0.0)
+            target_pos_w, gripper_cmd = self._phase_pregrasp(pregrasp_anchor_w, num_envs, device, drop=0.0)
         elif phase == "descend":
             drop = _PREGRASP_DESCENT_SPEED * (self._step_count + 1)
-            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, drop=drop)
+            target_pos_w, gripper_cmd = self._phase_pregrasp(pregrasp_anchor_w, num_envs, device, drop=drop)
         elif phase == "grasp":
             target_pos_w, gripper_cmd = self._phase_grasp(
                 grasp_anchor_w,
@@ -396,7 +414,7 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
 
     def _phase_approach_object(self, obj_pos_w, num_envs, device):
         target = obj_pos_w.clone()
-        if "align" in self._phase_names or "descend" in self._phase_names:
+        if self._pregrasp_align:
             target[:, 2] += _PREGRASP_Z_OFFSET
         else:
             target[:, 2] += _GRASP_Z_OFFSET
