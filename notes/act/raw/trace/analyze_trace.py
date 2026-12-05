@@ -57,6 +57,61 @@ def quat_rotate_inverse(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v + w * t + np.cross(xyz, t)
 
 
+def release_events(grip, obj_pos, names, box_pos, box_quat, box_ranges, dt):
+    """Gripper open commands while a block is held: block, over the box, hover time above the box, release height."""
+    start_z = obj_pos[0, :, 2]
+    opens = np.where((grip[1:] > 0) & (grip[:-1] <= 0))[0] + 1
+    out = []
+    for t in opens:
+        lifted = obj_pos[t, :, 2] - start_z
+        held = [k for k in range(len(names)) if lifted[k] > HELD]
+        if not held:
+            continue
+        k = max(held, key=lambda k: lifted[k])
+        inside = lambda p: _over_box(p, box_pos, box_quat, box_ranges)  # noqa: E731
+        # Steps the block was held above the box (gripper closed, block lifted) right before this release.
+        hover = 0
+        while t - hover - 1 >= 0:
+            s = t - hover - 1
+            if grip[s] > 0 or obj_pos[s, k, 2] - start_z[k] <= HELD or not inside(obj_pos[s, k]):
+                break
+            hover += 1
+        out.append({"t": t * dt, "block": names[k], "over_box": inside(obj_pos[t, k]), "hover_s": hover * dt,
+                    "height": float(lifted[k])})
+    return out
+
+
+def _over_box(p, box_pos, box_quat, r) -> bool:
+    off = quat_rotate_inverse(box_quat, p - box_pos)
+    return r["x_range"][0] < off[0] < r["x_range"][1] and r["y_range"][0] < off[1] < r["y_range"][1]
+
+
+def demo_releases(root: str, names: list[str], box_pos, box_quat, box_ranges, dt: float) -> list[dict]:
+    import pandas as pd
+
+    out = []
+    cols = ["action", "episode_index"] + [f"object_position.{n}" for n in names]
+    for f in sorted(glob.glob(os.path.join(root, "data", "*", "*.parquet"))):
+        df = pd.read_parquet(f, columns=cols)
+        for _, e in df.groupby("episode_index"):
+            grip = np.stack(e["action"].values)[:, 7]
+            obj = np.stack([np.stack(e[f"object_position.{n}"].values) for n in names], axis=1)
+            out += release_events(grip, obj, names, box_pos, box_quat, box_ranges, dt)
+    return out
+
+
+def print_releases(label: str, rel: list[dict]) -> None:
+    inbox = [x for x in rel if x["over_box"]]
+    if not inbox:
+        print(f"  {label}: {len(rel)} releases of a held block, none over the box")
+        return
+    h = [x["hover_s"] for x in inbox]
+    z = [x["height"] * 100 for x in inbox]
+    print(f"  {label}: {len(rel)} releases of a held block, {len(inbox)} over the box; held above the box before "
+          f"release median {np.median(h):.1f} s (p90 {np.percentile(h, 90):.1f}, max {max(h):.1f}); "
+          f"block height at release median {np.median(z):.0f} cm (p90 {np.percentile(z, 90):.0f})")
+
+
 def episodes(trace_dir: str):
     meta = json.load(open(os.path.join(trace_dir, "meta.json")))
     for f in sorted(glob.glob(os.path.join(trace_dir, "round_*.npz"))):
@@ -85,19 +140,11 @@ def episodes(trace_dir: str):
             yield meta, ep
 
 
-def over_box(meta, ep, p: np.ndarray) -> bool:
-    r = meta["box_ranges"]
-    off = quat_rotate_inverse(ep["box_quat"], p - ep["box_pos"])
-    return r["x_range"][0] < off[0] < r["x_range"][1] and r["y_range"][0] < off[1] < r["y_range"][1]
-
-
 def analyze_episode(meta, ep, dt):
     names = meta["object_names"]
     grip = ep["action"][:, 7]
     closes = np.where((grip[1:] <= 0) & (grip[:-1] > 0))[0] + 1
-    opens = np.where((grip[1:] > 0) & (grip[:-1] <= 0))[0] + 1
-    start_z = ep["obj_pos"][0, :, 2]
-    grasps, releases = [], []
+    grasps = []
     for t in closes:
         d = np.linalg.norm(ep["obj_pos"][t] - ep["ee_pos"][t], axis=1)
         k = int(np.argmin(d))
@@ -108,21 +155,7 @@ def analyze_episode(meta, ep, dt):
             "width_after": float(ep["width"][min(t + CHECK_WIDTH_AFTER, ep["n"] - 1)]),
             "lifted": bool(later.max() - ep["obj_pos"][t, k, 2] > LIFT),
         })
-    for t in opens:
-        lifted = ep["obj_pos"][t, :, 2] - start_z
-        held = [k for k in range(len(names)) if lifted[k] > HELD]
-        if not held:
-            continue
-        k = max(held, key=lambda k: lifted[k])
-        # Steps the block was held above the box (gripper closed, block lifted) right before this release.
-        hover = 0
-        while t - hover - 1 >= 0:
-            s = t - hover - 1
-            if grip[s] > 0 or ep["obj_pos"][s, k, 2] - start_z[k] <= HELD or not over_box(meta, ep, ep["obj_pos"][s, k]):
-                break
-            hover += 1
-        releases.append({"t": t * dt, "block": names[k], "over_box": over_box(meta, ep, ep["obj_pos"][t, k]),
-                         "hover_s": hover * dt})
+    releases = release_events(grip, ep["obj_pos"], names, ep["box_pos"], ep["box_quat"], meta["box_ranges"], dt)
     a = ep["action"][:, :7]
     jump = np.r_[0.0, np.linalg.norm(np.diff(a, axis=0), axis=1)]
     nc = ep["new_chunk"].copy()
@@ -198,6 +231,10 @@ def main():
         d = demo_reversals(args.demo, dt)
         print(f"== demonstrations ({len(d)} episodes): joint velocity reversals {np.median(d):.2f}/s median "
               f"(p10 {np.percentile(d, 10):.2f}, p90 {np.percentile(d, 90):.2f})")
+        # The storage box is fixed; take its pose and the success ranges from the first trace.
+        meta, ep = next(episodes(args.traces[0]))
+        print_releases("demo releases", demo_releases(args.demo, meta["object_names"], ep["box_pos"], ep["box_quat"],
+                                                      meta["box_ranges"], dt))
     for trace in args.traces:
         name = os.path.basename(os.path.normpath(trace))
         rows = []
@@ -242,14 +279,11 @@ def main():
             print(f"  close commands per (episode, block): {dict(sorted(Counter(tries).items()))}")
         rel = [x for _, r in rows for x in r["releases"]]
         if rel:
-            inbox = [x for x in rel if x["over_box"]]
-            print(f"  releases of a held block: {len(rel)}, over the box {len(inbox)}; held above the box before "
-                  f"release: median {np.median([x['hover_s'] for x in inbox] or [np.nan]):.1f} s, "
-                  f"max {max([x['hover_s'] for x in inbox] or [np.nan]):.1f} s")
+            print_releases("policy releases", rel)
         for ep, r in rows:
             g = "; ".join(f"{x['t']:.1f}s {x['block'][0]} {'L' if x['lifted'] else '-'} {x['dxy'] * 100:.1f}cm"
                           for x in r["grasps"])
-            rl = "; ".join(f"{x['t']:.1f}s {x['block'][0]} {'box' if x['over_box'] else 'out'} hover {x['hover_s']:.1f}s"
+            rl = "; ".join(f"{x['t']:.1f}s {x['block'][0]} {'box' if x['over_box'] else 'out'} hover {x['hover_s']:.1f}s h {x['height'] * 100:.0f}cm"
                            for x in r["releases"])
             print(f"   ep{ep['episode']:02d} {'OK  ' if ep['succeeded'] else 'FAIL'} {ep['n'] * dt:4.1f}s rev {r['reversals_per_s']:.1f}/s"
                   f" | grasps: {g or '-'} | releases: {rl or '-'}")
