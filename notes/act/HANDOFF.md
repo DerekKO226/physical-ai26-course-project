@@ -5,7 +5,7 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md (只增不改)。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-05 11:10 UTC (第 2 次對話結束時)
+最後更新：2026-12-05 11:25 UTC (第 3 次對話進行中)
 
 ---
 
@@ -29,9 +29,11 @@
 - **暗光較差**：強度 2500-4333 成功 26%，其他 44-47%；色溫無影響 (§7.7，三組合併，僅供參考)
 - v1 錄製設定與評估檔逐行比對：除位置範圍 (±5 vs ±3 cm，刻意) 與任務文字比例 (ACT 不讀) 外完全相同 → **目前的失敗不是分布差異**
 
-**對話結束時仍在跑** (Windows，`/c/pai/chain3.sh`，log `/c/pai/chain3.log`)：
-act_v1 用 4 env (`--num_envs 4`) 跑 te → nas25 → nas100，各 50 episodes，用新版 rollout (有 `progress` 欄位)。
-nas50 已完成 (20/50)。預計 2026-12-05 約 14:00 UTC 全部完成。**接手後第一件事：處理這三組結果** (見 §5 步驟 0)。
+**正在跑** (背景，依序)：
+1. `/c/pai/chain3.sh` (log `/c/pai/chain3.log`)：act_v1 4 env 的 te → nas25，各 50 eps。nas50 已完成 (20/50)
+2. `/c/pai/chain4.sh` (log `/c/pai/chain4.log`，副本 `notes/act/raw/rollout/chain4.sh`)：等 nas25 結束就停掉 chain3 (**取消 nas100**)，接著跑
+   `x4_v1_nas50_lift` (act_v1 nas50，帶 lift 紀錄，約 65 分鐘)，然後在 WSL 訓練 `act_v1_aug` (約 3-3.5 小時)
+- 預估：nas25 約 13:30 UTC 結束、nas50_lift 約 14:40、act_v1_aug 訓練約 18:00 UTC 完成 (log `outputs/train_act_v1_aug.log`)
 
 ## 2. 背景
 
@@ -78,45 +80,40 @@ nas50 已完成 (20/50)。預計 2026-12-05 約 14:00 UTC 全部完成。**接�
 | 資料集 v1 (評估中心 ±5 cm + 評估光照，47 eps，錄製 seed 1) | `datasets/local/toyblocks_v1_evalcenter`；store `stores/toyblocks_v1_evalcenter` |
 | checkpoint | WSL `outputs/train/act_v0`、`act_v1` (各有 20k/40k/60k/80k/100k)；Windows `outputs/train/{act_v0,act_v1,act_v1_te}/pretrained_model` (`act_v1_te` = act_v1 改 config.json 的 temporal ensembling 版) |
 | 驗證 spec (評估範圍，v0/v1 共用) | `my_specs/object_pose.ttl` (評估中心 ±3 cm，2x2，每格 ≥1)、`my_specs/image_augmentation.ttl` (2500-8000 / 3000-6500 K，3x3，每格 ≥2) |
-| rollout 工具修改 | commit `28b2cca`：`scripts/rollout.py` 的 `EpisodeProgress`，jsonl 每個 episode 多 `progress` (各方塊是否在盒內、首次進盒時間、手臂靜止比例/最長靜止)。成功判定與評估檔未改 |
+| rollout 工具修改 | commit `28b2cca`、`41ed2d0`：`scripts/rollout.py` 的 `EpisodeProgress`，jsonl 每個 episode 多 `progress` (各方塊是否在盒內、首次進盒時間、手臂靜止比例/最長靜止、各方塊抬起高度 `lift_m`)。成功判定與評估檔未改 |
 | 報告素材 | `notes/act/experiment_log.md` (§1 平台問題、§2 任務分析、§4 state machine 修正、§6 v0/v1、§7 推論消融) + `notes/act/raw/` |
 
 重要 commits (由舊到新)：`ae111b7` torch cu128 + 診斷腳本、`4210a5e` 綠色方塊夾取角度修正、`61d47df` v1 錄製設定 + specs、`28b2cca` rollout progress 紀錄。
 
 ## 5. 下一步
 
-**步驟 0 (接手後先做)**：chain3 結束後 (看 `/c/pai/chain3.log` 有沒有 `all done`)，對 te / nas25 / nas100 三組：
+**步驟 0**：chain4 log 出現 `end x4_v1_nas50_lift` 後，對 te / nas25 / nas50_lift 三組：
 jsonl (路徑在 `C:\pai\rollout_x4_v1_<name>.log` 的 `per-episode log:` 那行，te 是 `outputs/rollout/20261205-184609.jsonl`) 複製到 `notes/act/raw/rollout/act_v1_<name>_x4_rollout_<時間>.jsonl`，
-跑 `compare` 與 `progress_summary.py`，寫進 experiment_log §7 (新的一節)。特別看：nas25 失敗時是否也卡在 bridge、還是失敗模式不同 (可能解釋 nas25 為何 0%)。
+跑 `compare` 與 `progress_summary.py`，寫進 experiment_log §8 (新的一節)。特別看：nas25 失敗時是否也卡在 bridge、還是失敗模式不同 (可能解釋 nas25 為何 0%)；nas50_lift 的 bridge 失敗是 missed 還是 dropped (B1，決定 B2 對策)。nas25 與 nas50_lift 有 `lift_m`，te 沒有。
 
-**使用者決定 (2026-12-05)：以下兩個方向都做**。開始前先跟使用者確認標「待確認」的細節。
+**使用者決定 (2026-12-05)：以下兩個方向都做**。細節已在第 3 次對話確認 (experiment_log §8)。
 
 ### A. 讓 policy 學得更穩
 
-A1. **訓練時影像 augmentation** (`act_v1_aug`)
-- 同 v1 資料、同其他設定，加 `--dataset.image_transforms.enable=true` (LeRobot 預設：每張圖隨機取最多 3 種，brightness 0.8-1.2、contrast 0.8-1.2、saturation 0.5-1.5、hue ±0.05、sharpness 0.5-1.5、affine ±5° / 平移 5%)
-- 目的：改善暗光 (§7.7) 與 leaderboard 未公開光照的穩健度
-- 評估：nas50、4 env、50 eps；與 act_v1 nas50 (38-40%) 比較，並看暗光那段的成功率
-- 待確認：affine (平移/旋轉) 可能干擾精確夾取，要不要關掉只留顏色類變換
-- 約 4.5 小時訓練 + 1 小時 rollout
+A1. **訓練時影像 augmentation** (`act_v1_aug`)：設定已定 (只留顏色類、brightness 0.5-1.5、無 affine，§8.1)，由 chain4 自動訓練。
+- 訓練完：checkpoint rsync 到 Windows，nas50、4 env、50 eps rollout；與 act_v1 nas50 (38-40%) 比較，並看暗光段 (強度 2500-4333) 成功率
 
-A2. **增加資料量與密度** (`v2`)
-- 錄更多 v1 分布的資料 (例如再 50 eps，合計約 100)
-- **錄製一定要換 seed** (例如 `--seed 2`)：v1 用 `--seed 1`，同 seed 會重複同樣的初始條件
-- 待確認：(a) 範圍維持 ±5 cm 還是改 ±3 cm (評估區域密度 ×3，但對未公開設定較弱)；(b) 錄進新資料集，還是用 `--resume` 接在 v1 的副本後面 (`--resume` 與 LeRobot recorder 的搭配還沒測過)；(c) 數量
-- 加速：state machine 錄製支援 `--num_envs N` 平行錄 (`docs/data_collection.md` §2，只存成功的 env)，**還沒測過**；先用小量 (例如 `--num_demos 8 --num_envs 4`) 確認資料正確 (`store.py ingest` 後看 episode 數、影像) 再大量錄
+A2. **增加資料量** (`v2`)：已定 **維持 ±5 cm、錄進新資料集 `toyblocks_v2_extra`、再錄 50 eps、`--seed 2`**；訓練前與 v1 合併 (約 97 eps)
+- 先測多 env 錄製小量 (例如 `--num_demos 8 --num_envs 4`，`docs/data_collection.md` §2，還沒測過)，`store.py ingest` 後確認 episode 數與影像，再大量錄
+- 合併兩個 LeRobot 資料集的方法還沒查 (LeRobot 有 `merge_datasets` 類工具，用 Context7 確認)
 - 錄完：verify → 訓練 → nas50 rollout，與 act_v1 比較
+- **GPU 限制**：Isaac Sim 錄製/rollout 與訓練不要同時跑 (§8.2)，錄製要排在 act_v1_aug 訓練之後或之前
 
 ### B. 針對 bridge 的夾取
 
-B1. 先量化 bridge 失敗的型態：在 `EpisodeProgress` 加每個方塊的最大抬起高度 (類似 `diagnose_state_machine.py` 的 lift，> 5 cm 視為夾起)，分辨 **沒夾到 (missed)** 與 **夾起後掉落 (dropped)**；需要再跑一次 nas50 rollout (4 env, 50 eps)
+B1. 量化 bridge 失敗型態：**程式已完成** (commit `41ed2d0`，§8.3)；資料來自 chain4 的 `x4_v1_nas50_lift`
 B2. 依結果決定對策 (待與使用者討論)，候選：多錄資料 (A2 本身就會增加 bridge 示範)、提高 bridge 示範比例、或檢查 state machine 在 bridge 階段的示範品質 (例如夾取時手臂是否過快)
 
-### 建議順序 (GPU 排程)
-1. 步驟 0 (分析，不佔 GPU)
-2. 同時：WSL 訓練 A1 (`act_v1_aug`)；Windows 先測 A2 的多 env 錄製小量，OK 就大量錄 v2 (兩者共用 GPU 會各慢約 30%，可接受)
-3. 加入 B1 的高度紀錄 (改 code + `make test` + 同步 Windows)，A1 訓練完用新版 rollout 評估 act_v1_aug，同時取得 bridge 失敗型態
-4. v2 錄完 → 訓練 → rollout
+### 建議順序 (GPU 一次只做一件事)
+1. 步驟 0 分析 (不佔 GPU)；可同時查 A2 的資料集合併方法
+2. act_v1_aug 訓練中 (約 18:00 UTC 完成) → rollout 評估
+3. A2 多 env 錄製小量測試 → 大量錄 v2 → 訓練 → rollout
+4. 依 B1 結果與使用者討論 B2
 
 ### 其他候選 (未排程)
 - 中間 checkpoint (20k/40k/60k) 的成功率 → 判斷要不要訓練到 100k (可省訓練時間)
@@ -127,6 +124,7 @@ B2. 依結果決定對策 (待與使用者討論)，候選：多錄資料 (A2 �
 ## 6. 已知問題 / 注意事項
 
 - **rollout 不可逐回合重現** (§7.4)；`--num_envs` 不同時初始條件序列也不同。比較設定只看成功率 + Wilson 95% CI。
+- **4 env rollout 期間不能同時訓練** (VRAM 溢出，訓練掉到 0.15 steps/s，§8.2)。
 - 4 env rollout 每輪要等最慢的 episode (失敗通常是 60 s timeout)，實際只比單環境快約 1.5-2.7 倍；50 eps 約 65 分鐘。
 - 錄製單環境約 18 steps/s (寫 PNG 是瓶頸)，約 3 分鐘/episode；與訓練共用 GPU 時約 6 分鐘/episode。
 - 訓練 100k steps 約 4-4.5 小時；資料讀取不是瓶頸 (data_s 0.009 vs updt_s 0.19)。
