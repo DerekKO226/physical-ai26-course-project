@@ -5,19 +5,18 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-04 19:15 UTC (第 2 次對話進行中)
+最後更新：2026-12-05 05:35 UTC (第 2 次對話進行中)
 
 ---
 
 ## 1. 一句話現況
 
-正在做 **v0 vs v1 對照實驗** 與 **ACT 推論設定消融** (設計與結果見 experiment_log.md §6)。
-- v0：資料 50 eps (評估範圍覆蓋 0%)，`act_v0` 已訓練；rollout 進行到 46/50 時 0 成功
-- v1：資料 47 eps (覆蓋 100%)，`act_v1` 已訓練 (loss 0.029)
-- **使用者睡覺期間自動執行 (2026-12-04 19:10 UTC 起，到台灣時間 12-05 中午)**：`/c/pai/overnight.sh` (log `/c/pai/overnight.log`)
-  依序：等 v0 rollout 結束 → rollout `act_v1` → `act_v1_te` (temporal ensembling coeff 0.01、n_action_steps 1；checkpoint 是 act_v1 的複製改 config.json) → `act_v1` + `--policy_action_horizon=50`。
-  每個 log 在 `C:\pai\rollout_<name>.log`，jsonl 路徑寫在 log 的 `per-episode log:` 那行。
-- 每個 rollout 結束後：jsonl 複製到 `notes/act/raw/rollout/`，跑 `store.py compare`，寫進 experiment_log §6
+主要結果 (細節 experiment_log.md §6、§7)：
+- v0 (預設錄製分布) 0/50；v1 (依評估修正分布) 5/50；覆蓋分析在訓練前就能預測 v0 的失敗
+- act_v1 推論消融：temporal ensembling 17/50 (34%)、n_action_steps 50 19/50 (38%)：**重新規劃頻率是目前最大的改善來源**
+
+**進行中 (2026-12-05 05:30 UTC 起)**：`/c/pai/chain2.sh` (log `/c/pai/chain2.log`)，依序
+nas50 重跑 10 rounds (檢查結果是否可重現) → nas25 50 rounds → nas10 50 rounds，預計約 4-5 小時。
 
 ## 2. 背景
 
@@ -73,13 +72,16 @@
 - 「只改位置」的第三組先不做，等 v0/v1 結果再決定
 
 步驟：
-1. [完成] v0 錄製 + verify；`act_v0` 訓練 (`uv run lerobot-train --dataset.repo_id=local/toyblocks_v0_default --dataset.root=datasets/local/toyblocks_v0_default --policy.type=act --policy.device=cuda --output_dir=outputs/train/act_v0 --job_name=act_v0 --steps=100000 --wandb.enable=false --policy.push_to_hub=false`)
-2. [完成] v1 設定 commit (`61d47df`) + 診斷 32/32 + 錄製 47/50 + verify
-3. [進行中] `act_v0` rollout：`sim.cmd scripts\rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-act --policy_checkpoint_path=outputs/train/act_v0/pretrained_model --device=cuda --enable_cameras --eval_rounds=50 --seed 42`
-4. [進行中] `act_v1` 訓練 (同 1 的指令換 v1 資料集與名字)
-5. `act_v1` 訓練完：`rsync -a outputs/train/act_v1/checkpoints/last/pretrained_model /c/pai/physical-ai26-course-project/outputs/train/act_v1/` → rollout 同 3 (換路徑)
-6. 兩組 rollout jsonl 複製到 `notes/act/raw/rollout/`，跑 `store.py compare --store stores/<v0 或 v1> --spec my_specs/object_pose.ttl my_specs/image_augmentation.ttl --rollout-log <jsonl>`，結果寫進 experiment_log §6
-7. 之後：v1 錄製的 3 次失敗原因 (未查)；ACT 實驗方向 `chunk_size` / `n_action_steps`、temporal ensembling、資料量；「只改位置」的第三組視結果決定
+1. [完成] v0/v1 錄製、verify、訓練、rollout、compare (§6)
+2. [完成] act_v1 推論消融：te、nas50 (§7)；執行腳本 `/c/pai/overnight.sh` (副本 `notes/act/raw/rollout/overnight.sh`)
+3. [進行中] chain2：nas50 重跑 10 rounds、nas25、nas10。每個 rollout 結束後：jsonl (路徑在 `C:\pai\rollout_<name>.log` 的 `per-episode log:` 那行) 複製到 `notes/act/raw/rollout/`，
+   `store.py compare --store stores/toyblocks_v1_evalcenter --spec my_specs/object_pose.ttl my_specs/image_augmentation.ttl --rollout-log <jsonl>`，結果寫進 experiment_log §7
+4. 之後的候選 (需與使用者討論)：
+   - 資料量 (錄更多 v1 資料，例如 100 eps) — §6.11 認為剩下的失敗是能力問題
+   - 訓練端：chunk_size (例如 50)、更多 steps
+   - v1 錄製 3 次失敗的原因 (未查)
+   - rollout 只記成功/失敗，若要部分進度 (放進幾個方塊) 需改 rollout 工具，要先問使用者
+   - 「只改位置」第三組 (分開位置/光照影響)
 
 ## 6. 已知問題 / 注意事項
 
