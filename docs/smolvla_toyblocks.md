@@ -4,7 +4,11 @@ SmolVLA fine-tuned from `lerobot/smolvla_base` to put the three toy blocks into 
 Our best version is **v5**: **24/50 successes (48%)** with a mean of **2.02 / 3 blocks** in the box on the
 evaluation task (`eval/toy_blocks_collection_eval.py`, 1 env, seed 42).
 
-The checkpoint (906 MB) is not stored in git.
+The v5 checkpoint is on Hugging Face: [daniel1688/smolvla-toyblocks-v5](https://huggingface.co/daniel1688/smolvla-toyblocks-v5).
+
+```bash
+hf download daniel1688/smolvla-toyblocks-v5 --local-dir outputs/train/smolvla_toyblocks_v5/checkpoints/last/pretrained_model
+```
 
 ## Reproduce
 
