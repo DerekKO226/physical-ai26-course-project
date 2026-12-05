@@ -442,3 +442,32 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
   低於 0.02 rad/s 的 frame 只有 4.5%；夾爪閉合 (30 步) 等階段手臂也仍在動。也就是**示範裡幾乎沒有「原地停頓」**，
   「靜止畫面讓 policy 不知道等了多久」這個解釋站不住。nas25 為何 0% 仍未知，改用量化指標分析 (§7.6)。
 - 原始資料：`raw/rollout/act_v1_nas25_rollout_20261205-134817.jsonl`、`raw/rollout/act_v1_nas25_compare.txt`
+
+### 7.6 加入 progress 紀錄 + 4 個平行環境 (2026-12-05 09:40 UTC 起)
+
+**rollout 工具修改** (commit `28b2cca`，使用者同意)：`scripts/rollout.py` 的 `EpisodeProgress`，jsonl 每個 episode 多一個 `progress` 欄位 (`store.py compare` 不讀它)：
+- `objects_in_box`、`num_in_box`：episode 結束前最後一步，各方塊是否在盒內 (與成功判定相同的範圍)；`first_in_box_s`：各方塊第一次進盒的時間
+- `idle_fraction`、`max_idle_s`：手臂 7 軸關節速度範數 < 0.02 rad/s 的步數比例、最長連續時間 (示範資料中只有 4.5% 的 frame 低於此值)
+- 成功判定、評估檔都沒改；`make test` 136 passed
+- 摘要腳本：`raw/rollout/progress_summary.py <jsonl>`
+
+**加速** (使用者決定)：rollout 改 `--num_envs 4`。因為 rollout 本來就無法逐回合重現 (§7.4)，只比較成功率，不需要與單環境逐回合對照。
+同 seed 下 4 env 的初始條件序列與單環境不同。實際速度：50 episodes 約 65 分鐘 (單環境 nas50 約 95 分鐘、全失敗時約 175 分鐘)；4 個環境同步前進，每輪要等最慢的 episode，所以只快約 1.5-2.7 倍。
+
+**驗證 4 env 與單環境一致**：
+
+| 設定 | 單環境 (§7.2) | 4 env |
+|---|---|---|
+| act_v1 nas50 | 19/50 (38%) [26%, 52%] | **20/50 (40%)** [28%, 54%] |
+
+**progress 分析 (act_v1 nas50, 4 env)**：
+
+| 放進盒子的方塊數 | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| episodes | **23** | 3 | 4 | 20 |
+
+- 各方塊最終在盒內：green 27/50 → blue 24/50 → red 20/50；首次進盒時間中位數 11.6 s / 27.6 s / 41.7 s (與示範的 state machine 順序、節奏一致)
+- 條件成功率：green 54%；blue | green 89% (24/27)；red | blue 83% (20/24)
+- 30 個失敗中 23 個**連第一個 (綠色 bridge) 都沒放進去**：**主要瓶頸是 bridge 的夾取/搬運**。與 §4 state machine 的問題是同一個物體 (bridge 形狀難夾，對角度敏感)
+- 失敗 episode 的 idle_fraction 平均 0.001、max_idle_s 最大 0.17 s：**手臂幾乎沒有完全靜止**。使用者看到的「停住/抖動」應是原地附近小幅來回移動 (速度 > 0.02 rad/s)，不是靜止
+- 原始資料：`raw/rollout/act_v1_nas50_x4_rollout_20261205-174036.jsonl`
