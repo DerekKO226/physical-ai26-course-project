@@ -92,7 +92,10 @@ parser.add_argument(
     help="Task Gym id, evaluation .py file, or module:Class reference.",
 )
 parser.add_argument(
-    "--step_hz", type=int, default=60, help="Environment stepping rate in Hz."
+    "--step_hz",
+    type=int,
+    default=60,
+    help="Upper limit of the environment stepping rate in Hz; 0 = no limit (simulated time does not depend on it).",
 )
 parser.add_argument(
     "--seed",
@@ -171,6 +174,26 @@ parser.add_argument(
     type=int,
     default=0,
     help="With --trace_dir: also store the policy's camera images every N steps, downsampled (0 = no images).",
+)
+parser.add_argument(
+    "--render_on_demand",
+    type=int,
+    default=0,
+    help=(
+        "Speed option, off by default (0): render the cameras only in the last N env steps before each policy"
+        " inference instead of every step. Needs an action queue (not temporal ensembling), --step_hz 0 and no trace"
+        " images. Images come from N consecutive rendered frames, as with every-step rendering; check with --render_check."
+    ),
+)
+parser.add_argument(
+    "--render_check",
+    type=int,
+    default=0,
+    help=(
+        "Image check for --render_on_demand: at the first N inferences, render the unchanged scene 8 more times and"
+        " print how far the camera images move from the image the policy got (0 = off). The extra renders change"
+        " later frames' render history, so use it in a short check run, not an evaluation."
+    ),
 )
 parser.add_argument(
     "--profile_steps",
@@ -266,6 +289,27 @@ def setup_dual_viewports():
                 print(f"Second docking attempt failed: {str(e2)}")
     else:
         print("Error: Could not find one or both viewport windows for docking.")
+
+
+def render_check(env, step: int, cameras: dict) -> None:
+    """--render_check: render the unchanged scene 8 more times; print each camera's change from the current image.
+
+    The change after the extra renders shows how much a camera image depends on the frames rendered before it
+    (temporal anti-aliasing and denoising history) rather than on the scene state alone.
+    """
+    first = {name: cam.data.output["rgb"][..., :3].float().clone() for name, cam in cameras.items()}
+    diffs = {name: [] for name in cameras}
+    for _ in range(8):
+        env.sim.render()
+        for name, cam in cameras.items():
+            cam.update(0.0, force_recompute=True)
+            diffs[name].append((cam.data.output["rgb"][..., :3].float() - first[name]).abs())
+    for name in cameras:
+        means = " ".join(f"{d.mean().item():.2f}" for d in diffs[name])
+        last = diffs[name][-1]
+        print(f"[render_check] step {step} {name:6s} mean |diff| after 1..8 extra renders: {means}"
+              f" | after 8: max {last.max().item():.0f}, pixels >8: {(last.amax(dim=-1) > 8).float().mean().item() * 100:.2f}%",
+              flush=True)
 
 
 class StepProfiler:
@@ -497,17 +541,18 @@ class LeRobotSyncPolicy:
         return features
 
     def _build_raw_observation(
-        self, observation_dict: dict, env_index: int
+        self, cpu_observation: dict, env_index: int
     ) -> dict[str, Any]:
+        """One env's raw observation from the batch already copied to the CPU (see ``get_action``)."""
         raw_observation = {
-            key: observation_dict[key].cpu().numpy().astype(np.uint8)[env_index]
+            key: cpu_observation[key][env_index].astype(np.uint8)
             for key in self.camera_keys
         }
-        task = observation_dict["task_description"]
+        task = cpu_observation["task_description"]
         # One text for every env, or one per env (the colors named in the text differ between envs).
         raw_observation["task"] = task[env_index] if isinstance(task, list) else task
 
-        joint_pos = observation_dict["joint_pos"].cpu().numpy()
+        joint_pos = cpu_observation["joint_pos"]
 
         for joint_index, joint_name in enumerate(self.state_joint_names):
             raw_observation[f"{joint_name}.pos"] = joint_pos[env_index, joint_index].item()
@@ -574,11 +619,32 @@ class LeRobotSyncPolicy:
             raise ValueError(f"Expected {self.action_dim} action values, got {actions.shape[-1]}.")
         return actions
 
+    @property
+    def queued_actions(self) -> int | None:
+        """Actions left in the policy's queue before its next inference; None without a queue (or with ensembling)."""
+        queue = getattr(self.policy, "_action_queue", None)
+        if queue is None or getattr(self.policy.config, "temporal_ensemble_coeff", None) is not None:
+            return None
+        return len(queue)
+
     def get_action(self, observation_dict: dict) -> torch.Tensor:
+        if self.queued_actions:
+            # ACT's select_action pops the next queued action without reading the observation, so skip building
+            # it: the same action, without copying and preprocessing every camera image on every step.
+            self.last_new_chunk = False
+            with torch.inference_mode():
+                action_tensor = self.postprocessor(self.policy.select_action({}))
+            return torch.from_numpy(self._convert_actions_to_leisaac(action_tensor))
+
         num_envs = observation_dict["joint_pos"].shape[0]
+        # Copy each GPU tensor to the CPU once for all envs, not once per env.
+        cpu_observation = {
+            key: observation_dict[key].cpu().numpy() for key in [*self.camera_keys, "joint_pos"]
+        }
+        cpu_observation["task_description"] = observation_dict["task_description"]
         obs_batch = []
         for env_index in range(num_envs):
-            raw_observation = self._build_raw_observation(observation_dict, env_index)
+            raw_observation = self._build_raw_observation(cpu_observation, env_index)
             if self.debug_policy_shapes and env_index == 0:
                 _print_mapping_shapes("[SyncPolicy] Raw observation (env 0):", raw_observation)
             obs_batch.append(self._prepare_observation(raw_observation))
@@ -920,7 +986,18 @@ def main():
         else None
     )
 
-    rate_limiter = RateLimiter(args_cli.step_hz)
+    rate_limiter = RateLimiter(args_cli.step_hz) if args_cli.step_hz > 0 else None
+    render_on_demand = args_cli.render_on_demand
+    if render_on_demand > 0:
+        if policy.queued_actions is None:
+            raise ValueError("--render_on_demand needs a policy with an action queue (not temporal ensembling).")
+        if rate_limiter is not None:
+            raise ValueError("--render_on_demand needs --step_hz 0: the rate limiter renders while it waits.")
+        if args_cli.trace_dir and args_cli.trace_image_every > 0:
+            raise ValueError("--render_on_demand cannot be combined with trace images (--trace_image_every).")
+    NO_RENDER_INTERVAL = 10**9  # env.step renders when its step counter is a multiple of render_interval
+    check_cameras = {key: sensor for key, sensor in env.scene.sensors.items() if isinstance(sensor, Camera)}
+    render_checks_left = args_cli.render_check
     profiler = StepProfiler(env, policy, args_cli.profile_steps) if args_cli.profile_steps > 0 else None
     controller = Controller()
     controller.reset()
@@ -978,10 +1055,17 @@ def main():
 
                 if profiler is not None:
                     profiler.begin_step()
+                if render_checks_left > 0 and policy.queued_actions == 0:
+                    render_check(env, int(env.episode_length_buf[0].item()), check_cameras)
+                    render_checks_left -= 1
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
                 actions = policy.get_action(policy_obs_dict).to(env.device)
+                if render_on_demand > 0:
+                    # The next inference reads the observation of the env.step that leaves the queue empty: render
+                    # that step and the render_on_demand - 1 steps before it.
+                    env.cfg.sim.render_interval = 1 if policy.queued_actions < render_on_demand else NO_RENDER_INTERVAL
                 if trace is not None:
                     trace.record(~done_mask, policy.last_new_chunk, actions, policy_obs_dict)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
@@ -1001,6 +1085,11 @@ def main():
                     if profiler.done:
                         break
 
+        if render_on_demand > 0:
+            # Every-step rendering leaves the round's last frame in the cameras, and the next round's first
+            # observation reads it (the task does not re-render on reset): leave the same frame here.
+            with torch.inference_mode():
+                env.sim.render()
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
