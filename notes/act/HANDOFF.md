@@ -41,6 +41,7 @@
 - 本地分支 `act`，**不推到 GitHub**；不用 HF / W&B (訓練加 `--wandb.enable=false --policy.push_to_hub=false`)
 - Commit 訊息不要加 AI co-author
 - 使用者在意速度：長時間工作排成背景鏈 (`/c/pai/chain*.sh`)；隨時可能叫停，停了要確認 Windows 端 rollout 也停掉
+- **使用者授權 (2026-12-05 18:45 UTC，睡前)**：自動跑到開長跑為止，不用再問。(1) v3 正式錄製：診斷 32/32 無 missed/dropped、align/descend 高度符合、錄製縮圖檢查過就可以錄，GUI 目視之後補；(2) 若量測顯示渲染是瓶頸，可自行實作「只在 policy 需要時渲染」(預設關閉的選項) 並驗證影像一致，是否主要實驗改用由使用者決定；(3) bf16 訓練驗證通過 (act_v1 bf16 成功率在 43% 的 CI 內) 後，之後訓練一律 bf16 (`ACCELERATE_MIXED_PRECISION=bf16`；lerobot 0.4.4 的 `--policy.use_amp` 對訓練無效)
 - **使用者的方向 (2026-12-06)**：先專注提升「第一次就夾中」的整體成功率；夾空後補救 (DAgger 式修正) 之後再說。一次只改一個變因
 
 ## 3. 環境 (重要，別重新摸索)
