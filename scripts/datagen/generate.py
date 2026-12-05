@@ -26,6 +26,7 @@ if multiprocessing.get_start_method() != "spawn":
 import argparse
 import os
 import signal
+import sys
 import time
 
 from isaaclab.app import AppLauncher
@@ -50,6 +51,8 @@ parser.add_argument("--quality", action="store_true", help="Whether to enable qu
 parser.add_argument("--use_lerobot_recorder", action="store_true", help="Whether to use lerobot recorder.")
 parser.add_argument("--lerobot_dataset_repo_id", type=str, default=None, help="Lerobot Dataset repository ID.")
 parser.add_argument("--lerobot_dataset_fps", type=int, default=60, help="Lerobot Dataset frames per second (one frame per env.step at 60 Hz).")
+parser.add_argument("--sm_const", action="append", default=[], metavar="NAME=VALUE",
+                    help="Override a module constant of the task's state machine (Python literal). Repeatable.")
 
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
@@ -68,6 +71,7 @@ from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorder
 
 from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
+from simulator.datagen.state_machine.overrides import apply_constant_overrides
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
 
 # Maps gym task id → (StateMachineClass, device_type)
@@ -301,6 +305,9 @@ def main():
         env.initialize()
 
     # one-time state machine setup (e.g. FK calibration)
+    overrides = apply_constant_overrides(sys.modules[SMClass.__module__], args_cli.sm_const)
+    if overrides:
+        print(f"[generate] state machine overrides: {overrides}", flush=True)
     sm = SMClass()
     sm.setup(env)
     env.reset()

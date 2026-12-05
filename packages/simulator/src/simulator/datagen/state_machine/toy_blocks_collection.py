@@ -110,7 +110,25 @@ _FRANKA_REST_JOINT_POS = {
 
 # Per-object phase durations: hover, approach, grasp, lift, move_above_box, lower, release/retreat
 _PHASE_DURATIONS_PER_OBJECT = (250, 100, 30, 100, 250, 50, 30)
-_PHASES_PER_OBJECT = len(_PHASE_DURATIONS_PER_OBJECT)
+_PHASE_NAMES = ("hover", "approach", "grasp", "lift", "move_above_box", "lower", "release")
+
+# Optional low pre-grasp alignment (demo dataset v3). With both step counts at 0 (the
+# default, used for the v0-v2 datasets) the approach phase goes straight from the hover
+# pose to the grasp height. Otherwise the approach phase stops _PREGRASP_HEIGHT above the
+# grasp height, the arm holds there for _PREGRASP_ALIGN_STEPS ("align"), then descends to
+# the grasp height along a straight line over _PREGRASP_DESCENT_STEPS ("descend").
+_PREGRASP_HEIGHT = 0.06
+_PREGRASP_ALIGN_STEPS = 0
+_PREGRASP_DESCENT_STEPS = 0
+
+
+def _phase_plan() -> list[tuple[str, int]]:
+    """(name, steps) of each phase for one object, from the module constants at call time."""
+    plan = list(zip(_PHASE_NAMES, _PHASE_DURATIONS_PER_OBJECT, strict=True))
+    if _PREGRASP_ALIGN_STEPS > 0 or _PREGRASP_DESCENT_STEPS > 0:
+        at = _PHASE_NAMES.index("grasp")
+        plan[at:at] = [("align", _PREGRASP_ALIGN_STEPS), ("descend", _PREGRASP_DESCENT_STEPS)]
+    return [(name, steps) for name, steps in plan if steps > 0]
 
 
 def _constant_gripper(num_envs: int, device: torch.device, value: float) -> torch.Tensor:
@@ -180,6 +198,11 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
     5. Lower and release
     6. Retreat upward
 
+    With the pre-grasp alignment enabled (see ``_PREGRASP_ALIGN_STEPS``), the
+    approach stops above the object and two phases, align and descend, come
+    before the grasp. The plan is read from the module constants when the state
+    machine is constructed.
+
     The action vector is ``[panda_joint1, ..., panda_joint7, gripper]``.
     """
 
@@ -199,7 +222,9 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         self._gripper_down_yaw_offset_w: torch.Tensor | None = None
         self._current_object_idx: int = 0
         self._event: int = 0
-        self._events_dt: list[int] = list(_PHASE_DURATIONS_PER_OBJECT) * len(_OBJECT_NAMES)
+        plan = _phase_plan()
+        self._phase_names: list[str] = [name for name, _ in plan]
+        self._events_dt: list[int] = [steps for _, steps in plan] * len(_OBJECT_NAMES)
 
     # ------------------------------------------------------------------
     # StateMachineBase interface
@@ -298,7 +323,7 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         if self._step_count == 0 and self._event == 0:
             self._initial_ee_pos_w = self._ee_pos_w(robot).clone()
 
-        phase_in_cycle = self._event % _PHASES_PER_OBJECT
+        phase = self.phase_name
 
         target_quat_w = self._gripper_down_quat_w(
             obj_quat_w,
@@ -323,22 +348,27 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         drop_pos_w[:, 0] += drop_dx
         drop_pos_w[:, 1] += drop_dy
 
-        if phase_in_cycle == 0:
+        if phase == "hover":
             target_pos_w, gripper_cmd = self._phase_move_above_object(obj_pos_w, num_envs, device)
-        elif phase_in_cycle == 1:
+        elif phase == "approach":
             target_pos_w, gripper_cmd = self._phase_approach_object(grasp_anchor_w, num_envs, device)
-        elif phase_in_cycle == 2:
+        elif phase == "align":
+            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, alpha=0.0)
+        elif phase == "descend":
+            alpha = min(self._step_count / max(self._events_dt[self._event] - 1, 1), 1.0)
+            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, alpha=alpha)
+        elif phase == "grasp":
             target_pos_w, gripper_cmd = self._phase_grasp(
                 grasp_anchor_w,
                 num_envs,
                 device,
                 z_offset=_GRASP_Z_AT_CLOSE_PER_OBJECT.get(obj_name, 0.0),
             )
-        elif phase_in_cycle == 3:
+        elif phase == "lift":
             target_pos_w, gripper_cmd = self._phase_lift(obj_pos_w, num_envs, device)
-        elif phase_in_cycle == 4:
+        elif phase == "move_above_box":
             target_pos_w, gripper_cmd = self._phase_move_above_box(drop_pos_w, num_envs, device)
-        elif phase_in_cycle == 5:
+        elif phase == "lower":
             target_pos_w, gripper_cmd = self._phase_lower_to_release(drop_pos_w, num_envs, device)
         else:
             target_pos_w, gripper_cmd = self._phase_retreat(drop_pos_w, num_envs, device)
@@ -361,6 +391,14 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
     def _phase_approach_object(self, obj_pos_w, num_envs, device):
         target = obj_pos_w.clone()
         target[:, 2] += _GRASP_Z_OFFSET
+        if "align" in self._phase_names or "descend" in self._phase_names:
+            target[:, 2] += _PREGRASP_HEIGHT
+        return target, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
+
+    def _phase_pregrasp(self, obj_pos_w, num_envs, device, alpha: float):
+        """Open gripper at alpha of the way from the pre-grasp height down to the grasp height."""
+        target = obj_pos_w.clone()
+        target[:, 2] += _GRASP_Z_OFFSET + (1.0 - alpha) * _PREGRASP_HEIGHT
         return target, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
 
     def _phase_grasp(self, obj_pos_w, num_envs, device, z_offset: float):
@@ -407,7 +445,7 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
             self._episode_done = True
             return
 
-        new_obj_idx = self._event // _PHASES_PER_OBJECT
+        new_obj_idx = self._event // len(self._phase_names)
         if new_obj_idx != self._current_object_idx:
             self._current_object_idx = new_obj_idx
             self._initial_ee_pos_w = None
@@ -532,6 +570,11 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
     @property
     def step_count(self) -> int:
         return self._step_count
+
+    @property
+    def phase_name(self) -> str:
+        """Name of the current phase of the current object (see ``_phase_plan``)."""
+        return self._phase_names[self._event % len(self._phase_names)]
 
     @property
     def task_object_names(self) -> tuple[str, ...]:
