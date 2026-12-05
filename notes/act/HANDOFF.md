@@ -5,7 +5,7 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md (只增不改)。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-05 11:25 UTC (第 3 次對話進行中)
+最後更新：2026-12-05 14:20 UTC (第 3 次對話進行中)
 
 ---
 
@@ -30,10 +30,15 @@
 - v1 錄製設定與評估檔逐行比對：除位置範圍 (±5 vs ±3 cm，刻意) 與任務文字比例 (ACT 不讀) 外完全相同 → **目前的失敗不是分布差異**
 
 **正在跑** (背景，依序)：
-1. `/c/pai/chain3.sh` (log `/c/pai/chain3.log`)：act_v1 4 env 的 te → nas25，各 50 eps。nas50 已完成 (20/50)
-2. `/c/pai/chain4.sh` (log `/c/pai/chain4.log`，副本 `notes/act/raw/rollout/chain4.sh`)：等 nas25 結束就停掉 chain3 (**取消 nas100**)，接著跑
-   `x4_v1_nas50_lift` (act_v1 nas50，帶 lift 紀錄，約 65 分鐘)，然後在 WSL 訓練 `act_v1_aug` (約 3-3.5 小時)
-- 預估：nas25 約 13:30 UTC 結束、nas50_lift 約 14:40、act_v1_aug 訓練約 18:00 UTC 完成 (log `outputs/train_act_v1_aug.log`)
+1. `/c/pai/chain4.sh` (log `/c/pai/chain4.log`)：act_v1 nas50 帶 lift 紀錄 (`x4_v1_nas50_lift`，4 env，50 eps)，14:04 UTC 開始。chain3 已在 nas25 後停掉 (nas100 取消)
+2. `/c/pai/chain5.sh` (log `/c/pai/chain5.log`，副本 `notes/act/raw/rollout/chain5.sh`)：等 nas50_lift 結束就停掉 chain4 (不讓它訓練)，跑 4 組逐步 trace rollout
+   (act_v1 nas50 / nas25 / nas100、act_v1_te，各 8 eps，`--trace_dir=outputs/trace/trace_v1_<name> --trace_image_every=12`)，然後在 WSL 訓練 `act_v1_aug`
+- 預估：nas50_lift 約 15:00 UTC、trace 約 15:40、act_v1_aug 訓練約 19:30 UTC 完成 (log `outputs/train_act_v1_aug.log`)
+- 已完成：te 4 env 19/50 (§8.4)；nas25 4 env **1/50** (jsonl 已複製到 `raw/rollout/act_v1_nas25_x4_rollout_20261205-212002.jsonl`，尚未寫進 experiment_log)
+
+**為什麼加 trace**：使用者肉眼看到 policy 一直抖動、夾不準、在籃子上方卡很久不放。trace (commit `e566f1b`) 每步記錄動作、關節、手爪位置、夾爪寬度、方塊位置、是否新 chunk，並每 12 步存縮小的相機畫面。
+分析：`python3 notes/act/raw/trace/analyze_trace.py --demo datasets/local/toyblocks_v1_evalcenter <trace dirs> --figures notes/act/raw/trace/figures`
+(trace 目錄先從 `/c/pai/physical-ai26-course-project/outputs/trace/` 複製到 WSL；示範資料的關節速度反轉基準 0.64 次/s)。要回答的問題：抖動是否集中在換 chunk 的那一步 (可能解釋 nas25)、夾取時手與方塊的偏移、放開前在籃子上方停多久。
 
 ## 2. 背景
 
@@ -87,7 +92,7 @@
 
 ## 5. 下一步
 
-**步驟 0**：chain4 log 出現 `end x4_v1_nas50_lift` 後，對 te / nas25 / nas50_lift 三組：
+**步驟 0**：nas50_lift 結束後，對 nas25 / nas50_lift 兩組 (te 已完成)：
 jsonl (路徑在 `C:\pai\rollout_x4_v1_<name>.log` 的 `per-episode log:` 那行，te 是 `outputs/rollout/20261205-184609.jsonl`) 複製到 `notes/act/raw/rollout/act_v1_<name>_x4_rollout_<時間>.jsonl`，
 跑 `compare` 與 `progress_summary.py`，寫進 experiment_log §8 (新的一節)。特別看：nas25 失敗時是否也卡在 bridge、還是失敗模式不同 (可能解釋 nas25 為何 0%)；nas50_lift 的 bridge 失敗是 missed 還是 dropped (B1，決定 B2 對策)。nas25 與 nas50_lift 有 `lift_m`，te 沒有。
 
