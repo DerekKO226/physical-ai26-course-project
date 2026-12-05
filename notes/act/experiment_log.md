@@ -677,3 +677,13 @@ lerobot 0.4.4 的 `--policy.use_amp` 不影響訓練 (Accelerator 沒有收到 m
 
 - **32/32 成功，無 missed/dropped** (同 seed、同 yaw 抽樣)
 - 閉合前手-方塊 xy 偏移 (cm，平均)：green 0.2 (基準 0.7)、blue 2.6 (2.6)、red 1.2 (1.3)；手高在閉合前 11.7 cm、align 時 17.0 cm，符合設計
+
+### 9.8 reset 後的舊畫面與 `--render_check` 失效原因 (2026-12-06 07:00 臺灣時間)
+
+- **`num_rerenders_on_reset = 0` 是 IsaacLab 預設值**：課程的 task / eval 設定沒有設定它 (IsaacLab 自己的相機任務設 1-3)。規格書說排行榜用私有測試設定、依「預設 rollout 合約」(§5.7) 評估，所以排行榜很可能也有這個行為 → 主要評估維持 0，修正版本當實驗 (使用者同意)
+- **訓練資料沒有這個問題**：v1 資料集 episode 1-3 的第 0 幀與上一個 episode 最後一幀的平均差 0.03 (front) / 0.29 (wrist)，與同 episode 第 4 幀只差 0.02 / 0.07 (像素 0-1 尺度) → 錄製的第一幀是新場景；只有 rollout 第一次推論看到舊畫面 (訓練/評估不一致；nas50 時前 50 步依舊畫面規劃)
+- 相機 `update_period = 1/30 s`、模擬 1/60 s：相機每 2 步才向渲染器讀一次，中間那步沿用上次的影像。reset 後的第 1 步也不讀 (時間戳歸零)，所以舊畫面一直用到第 2 步
+- **`--render_check` 失效原因**：`cam.update(0.0, force_recompute=True)` 只會重讀「過期」的相機，而時間步 0 不會讓 update_period > 0 的相機過期 → 一直讀同一個 buffer。修正：呼叫前把 `_is_outdated` 設為 True (commit `5c16fe9`)
+- 同一原因影響按需渲染：推論影像可能是前一步讀的，該步也必須有渲染。`--render_on_demand N` 現在要求 N ≥ update_period / step_dt (= 2)；nas50 時推論步剛好是讀取步，所以 §9.6 的 N=1 量測碰巧沒踩到，但奇數 nas 會錯
+- 新增 `--rerender_on_reset N` (預設沿用 task 值 0)；rollout log header 記錄 `num_rerenders_on_reset`、`render_on_demand`
+- 待跑 (chain10，錄製結束後)：A 每步渲染 render_check (影像是否依賴渲染歷史)、B on-demand 3 render_check (對照組應該要有差異)、C rerender 1 是否一次渲染就足夠、D act_v1 nas50 on-demand 3 50 eps、E act_v1 nas50 rerender 1 50 eps (都與 65/150 比較)
