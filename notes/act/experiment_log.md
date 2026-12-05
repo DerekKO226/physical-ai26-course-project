@@ -687,3 +687,25 @@ lerobot 0.4.4 的 `--policy.use_amp` 不影響訓練 (Accelerator 沒有收到 m
 - 同一原因影響按需渲染：推論影像可能是前一步讀的，該步也必須有渲染。`--render_on_demand N` 現在要求 N ≥ update_period / step_dt (= 2)；nas50 時推論步剛好是讀取步，所以 §9.6 的 N=1 量測碰巧沒踩到，但奇數 nas 會錯
 - 新增 `--rerender_on_reset N` (預設沿用 task 值 0)；rollout log header 記錄 `num_rerenders_on_reset`、`render_on_demand`
 - 待跑 (chain10，錄製結束後)：A 每步渲染 render_check (影像是否依賴渲染歷史)、B on-demand 3 render_check (對照組應該要有差異)、C rerender 1 是否一次渲染就足夠、D act_v1 nas50 on-demand 3 50 eps、E act_v1 nas50 rerender 1 50 eps (都與 65/150 比較)
+
+### 9.9 act_v1_aug nas50 trace 分析 + reset 舊畫面的實例 (2026-12-06 早上)
+
+輸出 `raw/trace/analysis_aug.txt` (與 trace_v1_nas50 並列)、圖 `raw/trace/figures/aug/`、`raw/trace/figures/stale_first_frame.png`
+
+**aug vs v1 (各 8 eps，都 6/8)**：
+
+| | v1 nas50 | aug nas50 |
+|---|---|---|
+| 抖動 (速度反轉/s 中位數) | 1.60 | 1.37 |
+| 夾取 xy 偏移中位數 green/blue/red (cm) | 1.6 / 3.8 / 1.6 | 1.5 / 3.2 / 1.5 |
+| 閉合次數 (夾空 = 閉合但沒抬起) | 29 (夾空 10) | 26 (夾空 5) |
+
+- 夾取定位與 v1 相同 → 與 §9.3 一致，augmentation 沒有改善定位
+- aug 的 2 個失敗：ep04 第一次夾 green 偏移僅 1.5-2.1 cm 卻夾空，之後 4 次重試偏移 4-6 cm、都沒修正 (已知模式)；ep07 **新的失敗模式「懸停卡住」**：每次都夾中，但在 blue 上方 (xy 1.0 cm、手高 68 cm、夾爪張開) 停 11 s、在 red 上方停 19 s 才下降，最後超時
+- 懸停量化 (方塊上方 xy < 3 cm、手高 > 60 cm、夾爪張開、連續 ≥ 0.5 s)：v1 nas50/nas25/nas100/te 共 93 次，都沒有超過 8 s (nas50 中位數 1.8 s、p90 2.9 s)；aug 24 次，其中 2 次超過 8 s (都在 ep07)。很少見 (40 個 trace episode 中 1 個)，但 v3 示範在低處多停 1 s，要留意 act_v3 是否變多 (示範中沒有變化的靜止段，影像與狀態幾乎不變，policy 難以判斷何時該離開)
+
+**reset 舊畫面的實例** (§9.8 的延伸)：
+- 3 份 trace 的第 2 輪 (ep04-07)，第一次推論的腕部影像與上一輪最後的 trace 影像平均差 2-20 (0-255 尺度)，與 12 步後的影像差 29-100 → 第一次推論看到的確實是上一輪的畫面
+- 而且上一輪最後的畫面**不是空場景**：先結束的 env 已被 IsaacLab 自動 reset 成新的隨機場景，policy 繼續對它動作直到整輪結束，所以舊畫面常是「夾爪下方就有方塊」
+- 兩個 episode 因此在 **0.3 s 就閉合夾爪**：v1 nas50 ep06 (舊腕部畫面中 green 就在夾爪正下方；實際最近方塊 8.9 cm 遠) → 錯過第一次夾取的時機，整個 episode 失敗；v1 nas100 ep04 (舊畫面有 green，實際偏 13.8 cm，閉合兩次) → 第一次正常夾取延到 10.7 s，最後在 54.9 s 才勉強成功。40 個 trace episode 中 2 個 (都是第 2 輪)
+- 50 eps 的 4 env 評估中，第 2-13 輪 (約 46 個 episode) 都受影響；chain10 E 會量化對成功率的影響
