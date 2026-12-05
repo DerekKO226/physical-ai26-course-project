@@ -5,7 +5,7 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md (只增不改)。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-06 17:10 UTC (第 3 次對話結束時)
+最後更新：2026-12-05 17:40 UTC (系統時鐘；第 4 次對話進行中。前一版寫的 12-06 日期應為 12-05)
 
 ---
 
@@ -29,8 +29,9 @@
 - **暗光較差**：強度 2500-4333 成功 26%，其他 44-47% (§7.7)
 - 文獻整理：`notes/act/literature.md` (ACT 慣例、資料量、修正示範、chunk 平滑、針對性補資料)
 
-**正在跑**：`/c/pai/chain6.sh` (log `/c/pai/chain6.log`) 在 WSL 訓練 `act_v1_aug` (只留顏色類 augmentation，brightness 0.5-1.5，§8.1)，
-16:54 UTC 開始，8.5 steps/s，**預計約 20:05 UTC 完成** (log `outputs/train_act_v1_aug.log`，完成時 chain6.log 有 `all done`)。訓練期間 GPU 不能跑 Isaac Sim (§8.2)。
+**正在跑**：
+1. `/c/pai/chain6.sh` (log `/c/pai/chain6.log`) 在 WSL 訓練 `act_v1_aug` (只留顏色類 augmentation，brightness 0.5-1.5，§8.1)，16:54 UTC 開始，**預計約 20:05 UTC 完成**。訓練期間 GPU 不能跑 Isaac Sim (§8.2)
+2. `/c/pai/chain7.sh` (log `/c/pai/chain7.log`，副本 `raw/rollout/chain7.sh`) 等 chain6 結束後依序跑：act_v1_aug checkpoint rsync → nas50 4 env 50 eps rollout (`/c/pai/rollout_x4_v1_aug_nas50.log`) → 8 eps trace (`outputs/trace/trace_v1_aug_nas50`) → v3 state machine 診斷 (`outputs/diagnose/v3align_seed1_x4.jsonl`) → v2 4 env 錄製小量測試 (`datasets/local/toyblocks_v2_test`)。預計約 22:30 UTC 全部完成 (`all done`)
 
 ## 2. 背景
 
@@ -91,11 +92,13 @@
 - `rsync` checkpoint 到 Windows → nas50、4 env、50 eps rollout (可順便加 8 eps trace)
 - 寫進 experiment_log §8 新的一節：與 act_v1 nas50 合併結果 (65/150) 比較，**特別看暗光段 (強度 2500-4333) 成功率** (act_v1 是 26%)
 
-**方法 2 (先做，不佔 GPU 的部分現在就能開始)：改善 state machine 示範的對準方式 → 資料 v3**
-- 動機 (§8.9)：示範在方塊上方 30 cm 對準 (hover 250 步)，之後 100 步直接下降、30 步就夾 (`packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` 的 `_PHASE_DURATIONS_PER_OBJECT = (250, 100, 30, 100, 250, 50, 30)`、`_HOVER_Z_OFFSET = 0.3`、`_MAX_CARTESIAN_DELTA = 0.018`)
-- 構想：下降途中在方塊上方約 5-8 cm 加一段停留對準，接近放慢，讓手腕相機能看清楚再夾
-- **實作前先跟使用者確認細節**：低處停留的高度與步數、接近速度、是否保留 yaw jitter；新版要做成可切換 (舊版 v1/v2 錄製要能重現)
-- 驗證：`scripts/datagen/diagnose_state_machine.py --num_episodes 32 --num_envs 4 --seed 1` (需 Isaac Sim，排 GPU 空檔)，確認成功率仍 100%、夾取偏移更小
+**方法 2：改善 state machine 示範的對準方式 → 資料 v3 (程式已完成，commit `cf641e4`、`61861fb`，等 sim 驗證)**
+- 使用者決定 (第 4 次對話)：低處停留約 6 cm、停 60 步、慢降；v3 不加 DART 式擾動 (之後另做 v3b)；保留 yaw jitter
+- 實作：`_PREGRASP_ALIGN_STEPS` / `_PREGRASP_DESCENT_STEPS` > 0 時啟用 (預設 0 = v0-v2 行為，已離線確認時間軸相同)。approach 停在手 (panda_hand) 高於方塊 0.17 m (手夾取時約停在 +0.11 m，所以約高 6 cm)，停 60 步，再以 1 mm/step 下降 60 步 (原本峰值約 3.5 mm/step)，接原本的 grasp 階段。每方塊 810 → 930 步
+- 錄製/診斷開啟方式：`--sm_const _PREGRASP_ALIGN_STEPS=60 --sm_const _PREGRASP_DESCENT_STEPS=60` (`generate.py` 與 `diagnose_state_machine.py` 都支援)
+- 診斷新增 `hand_minus_obj_align` (align 結束時手與方塊偏移)；`hand_minus_obj_approach` 在 v3 是 descend 結束時。對照基準 `outputs/diagnose/v1dist_seed1_x4.jsonl` (32/32，同 seed/num_envs)
+- 動機 (§8.9)：示範在方塊上方 30 cm 對準後 100 步直接下降、30 步就夾，手腕相機從高處看方塊很小
+- 驗證 (chain7 會跑)：確認成功率仍 100%、夾取偏移不變大、align 結束時手高約 +0.17 m、descend 結束時已到夾取高度。**也要開 GUI 目視一次**動作是否自然
 - v3 錄製量與 v2 合併後相同 (約 197 eps) 以公平比較
 
 **方法 1：v2 多錄 150 eps (舊 state machine)**
