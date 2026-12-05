@@ -419,3 +419,21 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
 - 對照：§4 的 state machine 診斷在固定 seed 下可完全重現。差別在於 state machine 不看影像，ACT 依影像決策。推測影像渲染 (或其與物理的時序) 有非確定性，未驗證。
 - 結論：**單一 episode 的成敗接近隨機事件，只有成功率有意義**；比較設定時必須看信賴區間 (50 rounds 的標準誤約 ±7%)。§7.2 中三組成功 episode 幾乎不重疊也是這個原因，而不是「不同設定擅長不同的初始條件」。
 - 原始資料：`raw/rollout/act_v1_nas50_repeat10_rollout_20261205-132537.jsonl`
+
+### 7.5 n_action_steps 25
+
+- `--policy_action_horizon=25`，50 rounds，`--seed 42` (2026-12-05 05:47-08:41 UTC，約 3.5 min/round，幾乎全是 60 s timeout)
+- **結果：0/50 (0%)**，Wilson 95% CI [0%, 7%]；log 無錯誤，與 nas50 的 log 除時間戳外相同；compare 50/50 被覆蓋
+- 目前的 n_action_steps 曲線 (同一 act_v1 checkpoint)：
+
+| n_action_steps | 100 | 50 | 25 | 1 + temporal ensembling |
+|---|---|---|---|---|
+| 成功率 | 10% | 38% | **0%** | 34% |
+
+- 非單調：50 最好，降到 25 反而完全失敗。**假設 (未驗證)**：state machine 的示範是固定時長的階段
+  (每個方塊 7 個階段：250, 100, 30, 100, 250, 50, 30 步)，手臂到位後會原地等到階段結束，其中夾爪閉合 30 步也是原地不動。
+  靜止時畫面幾乎不變，policy 無法從觀測得知「已經等了多久」(non-Markovian)。chunk 夠長 (50) 時一次就跨過等待；
+  太短 (25) 時每次重新推論看到的都是同樣的畫面，可能一直預測「繼續等」或在兩種動作間來回 (卡住)。
+  temporal ensembling 雖然每步推論，但平均了過去 100 步內做出的預測，保留了時間上下文，所以不受影響。
+  這正是 ACT 論文用 action chunking 處理 pauses 的論點。待驗證：觀看 rollout 畫面，確認 nas25 是否卡在原地。
+- 原始資料：`raw/rollout/act_v1_nas25_rollout_20261205-134817.jsonl`、`raw/rollout/act_v1_nas25_compare.txt`
