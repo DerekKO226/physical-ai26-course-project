@@ -632,3 +632,30 @@ lerobot 0.4.4 的 `--policy.use_amp` 不影響訓練 (Accelerator 沒有收到 m
 - `--render_check N`：前 N 次推論時，對同一狀態多渲染 8 次，量相機影像變化，檢查影像是否依賴先前的渲染歷史 (時間性抗鋸齒/降噪)
 
 **既有行為的發現**：task 的 `num_rerenders_on_reset` 是 0，reset 後不重新渲染，所以每個 round 第一次推論看到的是上一個 round 最後一幀的影像 (第 1 輪則是載入時的畫面)。過去所有評估都是如此；`--render_on_demand` 在 round 結束時補渲染一次以維持相同行為。是否修正 (會改變評估條件) 留給使用者決定。
+
+### 9.3 act_v1_aug (只留顏色類 augmentation，§8.1) 評估：沒有改善，暗光也沒有
+
+- 訓練 2026-12-05 16:54-20:13 UTC (100k steps，單獨跑約 8.5-9 steps/s)
+- rollout：nas50、4 env、50 eps、seed 42 (20:22-21:06 UTC)，log `raw/rollout/act_v1_aug_nas50_x4_rollout_20261206-042313.jsonl`
+- 對照 act_v1 nas50 4 env (§8.6，同 seed、同 num_envs：50 個 episode 的光照完全相同，方塊位置有些不同，§7.4)：
+
+| | 全部 | 暗 2500-4333 | 中 4333-6167 | 亮 6167-8000 | missed (green/blue/red) |
+|---|---|---|---|---|---|
+| act_v1 | 26/50 | 8/19 (42%) | 5/10 | 13/21 | 16/17/22 |
+| act_v1_aug | 23/50 (46%) | **4/19 (21%)** | 8/10 | 11/21 | 16/21/25 |
+
+- 逐 episode：兩者都成功 12、只有 aug 成功 11、只有 v1 成功 14 → 差異在雜訊內
+- **結論：亮度/顏色 augmentation 對整體與暗光都沒有幫助**。暗光較差 (§7.7) 不是亮度不變性的問題；與 §8.5-8.8 一致，主要瓶頸仍是夾取定位
+- 8 eps trace：`outputs/trace/trace_v1_aug_nas50` (6/8，Windows 端，尚未分析)
+
+### 9.4 v3 state machine 診斷：green (Bridge) 20/32 夾空 → 修正接近目標點
+
+- 第一版 (commit `61861fb`)：`diag_v3align` 32 eps (seed 1、4 env，與基準 v1dist 同一組初始條件與 yaw 抽樣)：**12/32 成功，green 20 次 missed**，blue/red 全成功
+- 失敗與 yaw jitter 有關：同一組 yaw 下，基準全部成功 (閉合前手高 12.5-13.2 cm)；v3 在 yaw < 約 +0.04 rad 時全部失敗，手停在 13.3-13.9 cm (高約 1 cm，手指落在 Bridge 上)，夾爪閉合到 0.02 cm (夾空)
+- 原因：原本的直接下降會落後、漂移，閉合前手相對方塊在 (+0.32, +0.60) cm，與名目夾取點 (-0.54, -0.99) cm 不同；v3 先精準停在名目點上方再垂直下降，閉合前在 (-0.50, -0.48) cm。夾取點偏移原本是配合舊的動態調出來的
+- 修正 (commit `87f4aca`)：開啟對準時，approach/align/descend 目標加每個方塊的 xy 偏移 (green +0.8/+1.1、blue +1.6/+0.5、red +0.7/+1.0 cm)，讓閉合前位置與 v0-v2 示範相同；grasp 階段目標不變 (閉合時的動作與原本一致)。待重新診斷
+
+### 9.5 v2 多 env 錄製小量測試 (`toyblocks_v2_test`，seed 2，4 env，8 次)
+
+- 8/8 成功全部存下；`check_record.py`：每個 2425 frames、關節最大跳動 0.024-0.039 rad/frame (v1 0.017-0.039)、無重複初始位置、影片可解碼，縮圖逐 episode 一致 (光照、場景)，結束時三個方塊都在盒內 → 多 env 錄製可用
+- 速度：16 分鐘 8 個 (約 2 分鐘/episode，單環境約 3)。150 eps 約 5 小時
