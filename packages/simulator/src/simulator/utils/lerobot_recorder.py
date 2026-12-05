@@ -146,6 +146,11 @@ def _make_recorder_manager_class():
             dataset = self._dataset_file_handler._lerobot_dataset
             # leisaac's handler raises NotImplementedError here; the collection scripts read it on resume.
             self._dataset_file_handler.get_num_episodes = lambda: dataset.meta.total_episodes
+            # leisaac creates the dataset without an image writer, so every camera frame would be
+            # PNG-compressed in the simulation loop (2 cameras x N envs per step). Write them in
+            # background threads instead, 4 per camera stream as LeRobot's own recording does.
+            camera_streams = sum(ft["dtype"] in ("image", "video") for ft in dataset.features.values()) * env.num_envs
+            dataset.start_image_writer(num_threads=4 * camera_streams)
             self._buffers = EpisodeBuffers(dataset)
 
         def record_post_step(self) -> None:
@@ -172,9 +177,13 @@ def _make_recorder_manager_class():
                 env_ids = list(range(self._env.num_envs))
             if isinstance(env_ids, torch.Tensor):
                 env_ids = env_ids.tolist()
+            # One call for all succeeded envs, so their videos are encoded together.
+            saved = self._buffers.save_many(
+                [env_id for env_id in env_ids if env_id in self._episodes and self._episodes[env_id].success]
+            )
             for env_id in env_ids:
                 if env_id in self._episodes:
-                    if self._episodes[env_id].success and self._buffers.save(env_id):
+                    if env_id in saved:
                         self._exported_successful_episode_count[env_id] = (
                             self._exported_successful_episode_count.get(env_id, 0) + 1
                         )
@@ -187,6 +196,7 @@ def _make_recorder_manager_class():
 
         def finalize(self):
             self._buffers.discard_all()  # episodes that never reached a reset
+            self._buffers.dataset.stop_image_writer()  # after the queued frames are written
             super().finalize()
 
     return LeRobotRecorderManager

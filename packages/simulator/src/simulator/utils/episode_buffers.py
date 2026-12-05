@@ -12,12 +12,19 @@ dataset's next index, moves its images there, and saves it; ``discard(env_id)``
 drops it with its images. Environments therefore finish and save in any
 order, and a failed episode in one environment leaves the others untouched.
 
+``save_many(env_ids)`` saves one round's episodes and encodes all their
+videos in parallel threads (LeRobot's parallel encoding uses processes, which
+would each start Isaac Sim again). Works with or without the dataset's async
+image writer: queued frames are waited for before an image directory moves.
+
 Only needs ``lerobot``; IsaacLab is not imported, so this is testable on the host.
 """
 
 from __future__ import annotations
 
 import shutil
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TEMP_EPISODE_INDEX = 1_000_000
@@ -61,27 +68,61 @@ class EpisodeBuffers:
 
     def save(self, env_id: int) -> bool:
         """Save ``env_id``'s episode as the dataset's next episode; False if it has no frame."""
-        buffer = self._buffers.pop(env_id, None)
-        if buffer is None or buffer["size"] == 0:
-            return False
+        return self.save_many([env_id]) == [env_id]
+
+    def save_many(self, env_ids: list[int]) -> list[int]:
+        """Save these envs' episodes as the dataset's next episodes, in this order; returns the envs saved.
+
+        An env without frames is skipped. The videos of all the episodes are encoded in parallel first.
+        """
+        saved = [(env_id, self._buffers.pop(env_id, None)) for env_id in env_ids]
+        saved = [(env_id, buffer) for env_id, buffer in saved if buffer is not None and buffer["size"] > 0]
+        if not saved:
+            return []
         dataset = self.dataset
-        temp, index = buffer["episode_index"], dataset.meta.total_episodes
-        if dataset.image_writer is not None:
-            dataset._wait_image_writer()
-        for key in self._camera_keys():
-            source, target = self._image_dir(temp, key), self._image_dir(index, key)
-            shutil.rmtree(target, ignore_errors=True)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            source.rename(target)
-            buffer[key] = [str(target / Path(p).name) for p in buffer[key]]
-        buffer["episode_index"] = index
-        dataset.episode_buffer = buffer
-        dataset.save_episode(parallel_encoding=False)
-        return True
+        dataset._wait_image_writer()  # no-op without an async image writer
+        for offset, (_, buffer) in enumerate(saved):
+            temp, index = buffer["episode_index"], dataset.meta.total_episodes + offset
+            for key in self._camera_keys():
+                source, target = self._image_dir(temp, key), self._image_dir(index, key)
+                shutil.rmtree(target, ignore_errors=True)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source.rename(target)
+                buffer[key] = [str(target / Path(p).name) for p in buffer[key]]
+            buffer["episode_index"] = index
+
+        indices = [buffer["episode_index"] for _, buffer in saved]  # save_episode turns it into an array
+        videos = [(index, key) for index in indices for key in dataset.meta.video_keys]
+        with ThreadPoolExecutor(max_workers=max(1, len(videos))) as pool:
+            encoded = dict(zip(videos, pool.map(lambda video: self._encode_video(*video), videos)))
+        # save_episode computes the image stats from the PNGs, then asks for each video: hand it the encoded one.
+        dataset._encode_temporary_episode_video = lambda key, index: encoded[(index, key)]
+        try:
+            for (_, buffer), index in zip(saved, indices):
+                dataset.episode_buffer = buffer
+                dataset.save_episode(parallel_encoding=False)
+                for key in dataset.meta.video_keys:  # LeRobot's own encoder would have removed them
+                    shutil.rmtree(self._image_dir(index, key), ignore_errors=True)
+        finally:
+            del dataset._encode_temporary_episode_video
+        return [env_id for env_id, _ in saved]
+
+    def _encode_video(self, episode_index: int, key: str) -> Path:
+        """Encode one episode's frames of ``key`` as LeRobot does, but keep the PNGs (save_episode reads them)."""
+        from lerobot.datasets import video_utils
+
+        dataset = self.dataset
+        video = Path(tempfile.mkdtemp(dir=dataset.root)) / f"{key}_{episode_index:03d}.mp4"
+        video_utils.encode_video_frames(
+            self._image_dir(episode_index, key), video, dataset.fps,
+            vcodec=dataset.vcodec, overwrite=True, encoder_threads=dataset._encoder_threads,
+        )
+        return video
 
     def discard(self, env_id: int) -> None:
         buffer = self._buffers.pop(env_id, None)
         if buffer is not None:
+            self.dataset._wait_image_writer()  # a frame still queued would race the removal
             self._remove_images(buffer["episode_index"])
 
     def discard_all(self) -> None:
