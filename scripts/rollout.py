@@ -536,8 +536,10 @@ class EpisodeProgress:
     ``env.step``, so the step that ends an episode already shows the reset scene and is not tracked):
     - which objects lie in the storage box, with the success term's own ranges, at the last tracked step
       (all of them for a succeeded episode), and the step each one first entered the box;
-    - idle time: steps whose arm joint speed is below IDLE_JOINT_SPEED, as a fraction and as the longest run.
-    The box check needs a success term with storage_box_cfg and x/y/z_range params (Toy Blocks); other tasks
+    - idle time: steps whose arm joint speed is below IDLE_JOINT_SPEED, as a fraction and as the longest run;
+    - lift: for each object, its highest point minus its height at the start of the episode (m), which tells a
+      missed grasp (never lifted) from a dropped one (lifted, then not in the box).
+    The box check and lift need a success term with storage_box_cfg and x/y/z_range params (Toy Blocks); other tasks
     get only the idle fields.
     """
 
@@ -568,6 +570,11 @@ class EpisodeProgress:
             n = len(self.object_names)
             self.in_box = torch.zeros(self.num_envs, n, dtype=torch.bool, device=device)
             self.first_in_box = torch.full((self.num_envs, n), -1, dtype=torch.long, device=device)
+            self.start_z = self._object_heights()
+            self.max_z = self.start_z.clone()
+
+    def _object_heights(self) -> torch.Tensor:
+        return torch.stack([self.env.scene[name].data.root_pos_w[:, 2] for name in self.object_names], dim=1)
 
     def _objects_in_box(self) -> torch.Tensor:
         from isaaclab.utils.math import quat_apply_inverse
@@ -596,6 +603,7 @@ class EpisodeProgress:
             self.in_box = torch.where(tracked[:, None], now, self.in_box)
             entered = now & tracked[:, None] & (self.first_in_box < 0)
             self.first_in_box = torch.where(entered, self.steps[:, None], self.first_in_box)
+            self.max_z = torch.where(tracked[:, None], torch.maximum(self.max_z, self._object_heights()), self.max_z)
 
     def record(self, e: int, succeeded: bool) -> dict:
         dt = self.env.step_dt
@@ -614,6 +622,8 @@ class EpisodeProgress:
             out["first_in_box_s"] = {
                 name: (round(s * dt, 3) if s >= 0 else None) for name, s in zip(self.object_names, first)
             }
+            lift = (self.max_z[e] - self.start_z[e]).tolist()
+            out["lift_m"] = {name: round(v, 3) for name, v in zip(self.object_names, lift)}
         return out
 
 
