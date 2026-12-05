@@ -659,3 +659,21 @@ lerobot 0.4.4 的 `--policy.use_amp` 不影響訓練 (Accelerator 沒有收到 m
 
 - 8/8 成功全部存下；`check_record.py`：每個 2425 frames、關節最大跳動 0.024-0.039 rad/frame (v1 0.017-0.039)、無重複初始位置、影片可解碼，縮圖逐 episode 一致 (光照、場景)，結束時三個方塊都在盒內 → 多 env 錄製可用
 - 速度：16 分鐘 8 個 (約 2 分鐘/episode，單環境約 3)。150 eps 約 5 小時
+
+### 9.6 加速改動的結果 (chain8/9，4 env，act_v1 nas50)
+
+| 設定 | steps/s | 倍數 | 與原本等價？ |
+|---|---|---|---|
+| 原本 (§9.2) | 21.3 | 1x | - |
+| policy 佇列優化 + `--step_hz 0` | 26.5 | 1.24x | 是 (ACT 原始碼確認) |
+| + `--render_on_demand 1` | 65.2 | 3.1x | **未驗證** |
+| + `--render_on_demand 3` | 72.0 | 3.4x | **未驗證** |
+
+- policy.get_action：12.4 → 1.5-1.9 ms/step
+- **`--render_check` 無效**：對照組 (on-demand 時 chunk 中段，相機影像確定是舊的) 多渲染後差異仍是 0，表示這個檢查讀不到新的畫面 (`sim.render()` 後 `TiledCamera.update(0, force_recompute=True)` 取得的 annotator 資料沒變，原因未查明)。所以「影像不依賴渲染歷史」的結論不成立，on-demand 的影像正確性還沒有驗證，不能用於正式評估
+- 訓練：num_workers 12 → fp32 8.96、bf16 8.67 steps/s (4 workers 時 9.31 / 10.38)，資料讀取不是瓶頸，bf16 最多快約 10% → **不做 bf16 驗證，訓練維持 fp32**
+
+### 9.7 v3 state machine 修正後重新診斷 (`v3align2_seed1_x4`，commit `87f4aca`)
+
+- **32/32 成功，無 missed/dropped** (同 seed、同 yaw 抽樣)
+- 閉合前手-方塊 xy 偏移 (cm，平均)：green 0.2 (基準 0.7)、blue 2.6 (2.6)、red 1.2 (1.3)；手高在閉合前 11.7 cm、align 時 17.0 cm，符合設計

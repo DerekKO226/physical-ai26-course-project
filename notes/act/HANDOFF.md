@@ -29,9 +29,10 @@
 - **暗光較差**：強度 2500-4333 成功 26%，其他 44-47% (§7.7)
 - 文獻整理：`notes/act/literature.md` (ACT 慣例、資料量、修正示範、chunk 平滑、針對性補資料)
 
-**正在跑**：
-1. `/c/pai/chain6.sh` (log `/c/pai/chain6.log`) 在 WSL 訓練 `act_v1_aug` (只留顏色類 augmentation，brightness 0.5-1.5，§8.1)，16:54 UTC 開始，**預計約 20:05 UTC 完成**。訓練期間 GPU 不能跑 Isaac Sim (§8.2)
-2. `/c/pai/chain7.sh` (log `/c/pai/chain7.log`，副本 `raw/rollout/chain7.sh`) 等 chain6 結束後依序跑：**加速量測** (fp32 vs bf16 訓練各 1500 步 `outputs/bench_train_{no,bf16}.log`；rollout `--profile_steps 600` 4 env / 1 env `/c/pai/profile_x{4,1}.log`) → act_v1_aug checkpoint rsync → nas50 4 env 50 eps rollout (`/c/pai/rollout_x4_v1_aug_nas50.log`) → 8 eps trace (`outputs/trace/trace_v1_aug_nas50`) → v3 state machine 診斷 (`outputs/diagnose/v3align_seed1_x4.jsonl`) → v2 4 env 錄製小量測試 (`datasets/local/toyblocks_v2_test`)。預計約 22:30 UTC 全部完成 (`all done`)
+**正在跑** (2026-12-05 22:20 UTC 起)：v2 正式錄製 `toyblocks_v2_extra` (seed 2、4 env、152 次，約 5 小時，log `/c/pai/gen_v2_extra.log`)。
+
+**第 4 次對話的結果** (experiment_log §9)：act_v1_aug 23/50，augmentation 沒幫助 (暗光 4/19)；v3 state machine 修正後診斷 32/32；v2 多 env 錄製測試通過；
+rollout 加速：policy 佇列優化 (等價) 1.24x，按需渲染 3.4x 但影像正確性未驗證 (render_check 無效)；bf16 只快約 10%，不採用。
 
 ## 2. 背景
 
