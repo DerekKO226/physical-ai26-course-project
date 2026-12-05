@@ -5,7 +5,7 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-05 09:30 UTC (第 2 次對話進行中)
+最後更新：2026-12-05 09:50 UTC (第 2 次對話進行中)
 
 ---
 
@@ -15,9 +15,10 @@
 - v0 (預設錄製分布) 0/50；v1 (依評估修正分布) 5/50；覆蓋分析在訓練前就能預測 v0 的失敗
 - act_v1 推論消融：temporal ensembling 17/50 (34%)、n_action_steps 50 19/50 (38%)：**重新規劃頻率是目前最大的改善來源**
 
-**進行中 (Windows，依序自動執行)**：
-- `/c/pai/chain2.sh` (log `/c/pai/chain2.log`)：nas50 重跑 10 rounds (3/10，與第一次只有一半一致 → rollout 不可重現，§7.4)、nas25 (0/50，§7.5)、**nas10 50 rounds 進行中** (預計 11:40 UTC 結束)
-- `/c/pai/chain3.sh` (log `/c/pai/chain3.log`)：等 chain2 結束後，用新版 rollout (commit `28b2cca`，jsonl 每個 episode 多一個 `progress` 欄位：放進盒子的方塊、首次進盒時間、手臂靜止比例 / 最長靜止時間) 重跑 te、nas50、nas25、nas100 各 20 rounds，約 4 小時。log 名稱 `C:\pai\rollout_p20_*.log`
+**進行中 (Windows，依序自動執行)**：`/c/pai/chain3.sh` (log `/c/pai/chain3.log`)
+- 使用者決定 (2026-12-05)：rollout 改 `--num_envs 4` 加速 (rollout 本來就不能逐回合重現，只看成功率，所以不需逐回合對照)；nas10 停在 0/14 (部分結果 `raw/rollout/act_v1_nas10_partial14_*.jsonl`)
+- 依序：nas50 (先驗證 4 env 成功率與單環境的 38% 一致) → te → nas25 → nas100，各 50 episodes，用新版 rollout (commit `28b2cca`，jsonl 多 `progress` 欄位)。log `C:\pai\rollout_x4_*.log`
+- 4 env 約 2.5-3 分鐘/round (4 個 episode)，一組 50 episodes 約 40 分鐘
 
 ## 2. 背景
 
