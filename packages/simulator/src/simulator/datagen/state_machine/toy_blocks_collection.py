@@ -114,10 +114,16 @@ _PHASE_NAMES = ("hover", "approach", "grasp", "lift", "move_above_box", "lower",
 
 # Optional low pre-grasp alignment (demo dataset v3). With both step counts at 0 (the
 # default, used for the v0-v2 datasets) the approach phase goes straight from the hover
-# pose to the grasp height. Otherwise the approach phase stops _PREGRASP_HEIGHT above the
-# grasp height, the arm holds there for _PREGRASP_ALIGN_STEPS ("align"), then descends to
-# the grasp height along a straight line over _PREGRASP_DESCENT_STEPS ("descend").
-_PREGRASP_HEIGHT = 0.06
+# pose toward _GRASP_Z_OFFSET. Otherwise the approach phase stops with the hand at
+# _PREGRASP_Z_OFFSET above the object, the arm holds there for _PREGRASP_ALIGN_STEPS
+# ("align"), then the target descends _PREGRASP_DESCENT_SPEED metres per step for
+# _PREGRASP_DESCENT_STEPS ("descend"), never below _GRASP_Z_OFFSET.
+# The hand (panda_hand) bottoms out about 0.11 m above the object when the fingers reach
+# it (end of approach 0.108-0.128 m in diagnose run v1dist_seed1_x4; policy traces
+# 0.09-0.11 m), so 0.17 m is about 6 cm above the grasp pose, and 60 steps at 1 mm/step
+# (a third of the ~3.5 mm/step peak of the direct approach) bring the hand down to it.
+_PREGRASP_Z_OFFSET = 0.17
+_PREGRASP_DESCENT_SPEED = 0.001
 _PREGRASP_ALIGN_STEPS = 0
 _PREGRASP_DESCENT_STEPS = 0
 
@@ -353,10 +359,10 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         elif phase == "approach":
             target_pos_w, gripper_cmd = self._phase_approach_object(grasp_anchor_w, num_envs, device)
         elif phase == "align":
-            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, alpha=0.0)
+            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, drop=0.0)
         elif phase == "descend":
-            alpha = min(self._step_count / max(self._events_dt[self._event] - 1, 1), 1.0)
-            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, alpha=alpha)
+            drop = _PREGRASP_DESCENT_SPEED * (self._step_count + 1)
+            target_pos_w, gripper_cmd = self._phase_pregrasp(grasp_anchor_w, num_envs, device, drop=drop)
         elif phase == "grasp":
             target_pos_w, gripper_cmd = self._phase_grasp(
                 grasp_anchor_w,
@@ -390,15 +396,16 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
 
     def _phase_approach_object(self, obj_pos_w, num_envs, device):
         target = obj_pos_w.clone()
-        target[:, 2] += _GRASP_Z_OFFSET
         if "align" in self._phase_names or "descend" in self._phase_names:
-            target[:, 2] += _PREGRASP_HEIGHT
+            target[:, 2] += _PREGRASP_Z_OFFSET
+        else:
+            target[:, 2] += _GRASP_Z_OFFSET
         return target, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
 
-    def _phase_pregrasp(self, obj_pos_w, num_envs, device, alpha: float):
-        """Open gripper at alpha of the way from the pre-grasp height down to the grasp height."""
+    def _phase_pregrasp(self, obj_pos_w, num_envs, device, drop: float):
+        """Open gripper, ``drop`` metres below the pre-grasp height but not below the grasp height."""
         target = obj_pos_w.clone()
-        target[:, 2] += _GRASP_Z_OFFSET + (1.0 - alpha) * _PREGRASP_HEIGHT
+        target[:, 2] += max(_PREGRASP_Z_OFFSET - drop, _GRASP_Z_OFFSET)
         return target, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
 
     def _phase_grasp(self, obj_pos_w, num_envs, device, z_offset: float):
