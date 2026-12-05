@@ -172,6 +172,15 @@ parser.add_argument(
     default=0,
     help="With --trace_dir: also store the policy's camera images every N steps, downsampled (0 = no images).",
 )
+parser.add_argument(
+    "--profile_steps",
+    type=int,
+    default=0,
+    help=(
+        "Speed check: after 100 warm-up steps, time physics, rendering, observations and the policy for this many"
+        " steps, print the breakdown and stop (0 = off). Synchronizes CUDA around each part, so it runs a bit slower."
+    ),
+)
 
 
 AppLauncher.add_app_launcher_args(parser)
@@ -257,6 +266,67 @@ def setup_dual_viewports():
                 print(f"Second docking attempt failed: {str(e2)}")
     else:
         print("Error: Could not find one or both viewport windows for docking.")
+
+
+class StepProfiler:
+    """Wall time per part of the rollout loop (--profile_steps).
+
+    Wraps the env's physics step, render, scene update and observation compute and the policy call. CUDA is
+    synchronized before and after each part, so GPU work is charged to the part that issued it.
+    """
+
+    WARMUP_STEPS = 100
+
+    def __init__(self, env, policy, steps: int):
+        self.steps = steps
+        self.count = 0
+        self.active = False
+        self.done = False
+        self.parts: dict[str, float] = {}
+        self.calls: dict[str, int] = {}
+        self._wrap(env.sim, "step", "physics (sim.step)")
+        self._wrap(env.sim, "render", "render (sim.render: cameras + GUI)")
+        self._wrap(env.scene, "update", "scene.update")
+        self._wrap(env.observation_manager, "compute", "observations (incl. camera read)")
+        self._wrap(policy, "get_action", "policy.get_action")
+
+    def _wrap(self, obj, name: str, label: str):
+        fn = getattr(obj, name)
+        self.parts[label] = 0.0
+        self.calls[label] = 0
+
+        def timed(*args, **kwargs):
+            if not self.active:
+                return fn(*args, **kwargs)
+            torch.cuda.synchronize()
+            t0 = time.perf_counter()
+            out = fn(*args, **kwargs)
+            torch.cuda.synchronize()
+            self.parts[label] += time.perf_counter() - t0
+            self.calls[label] += 1
+            return out
+
+        setattr(obj, name, timed)
+
+    def begin_step(self):
+        if self.count == self.WARMUP_STEPS:
+            self.active = True
+            torch.cuda.synchronize()
+            self._t0 = time.perf_counter()
+
+    def end_step(self, num_envs: int):
+        self.count += 1
+        if self.active and self.count == self.WARMUP_STEPS + self.steps:
+            torch.cuda.synchronize()
+            total = time.perf_counter() - self._t0
+            self.active = False
+            self.done = True
+            print(f"[profile] {self.steps} steps x {num_envs} envs in {total:.1f} s: "
+                  f"{self.steps / total:.1f} steps/s, {self.steps * num_envs / total:.1f} env-steps/s", flush=True)
+            for label, sec in [*self.parts.items(), ("other (loop, logging, rate limiter)", total - sum(self.parts.values()))]:
+                calls = self.calls.get(label, self.steps)
+                print(f"[profile] {label:40s} {sec / self.steps * 1000:7.1f} ms/step {sec / total * 100:5.1f}%"
+                      f"  ({calls} calls)", flush=True)
 
 
 class RateLimiter:
@@ -851,6 +921,7 @@ def main():
     )
 
     rate_limiter = RateLimiter(args_cli.step_hz)
+    profiler = StepProfiler(env, policy, args_cli.profile_steps) if args_cli.profile_steps > 0 else None
     controller = Controller()
     controller.reset()
 
@@ -869,6 +940,8 @@ def main():
     needs_reset = False
     while simulation_app.is_running():
         if max_episode_count > 0 and episodes_done >= max_episode_count:
+            break
+        if profiler is not None and profiler.done:
             break
         # Last round may need fewer than num_envs episodes; only count those.
         batch = (
@@ -903,6 +976,8 @@ def main():
                     controller.reset()
                     break
 
+                if profiler is not None:
+                    profiler.begin_step()
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
@@ -921,6 +996,10 @@ def main():
                     break
                 if rate_limiter:
                     rate_limiter.sleep(env)
+                if profiler is not None:
+                    profiler.end_step(num_envs)
+                    if profiler.done:
+                        break
 
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
