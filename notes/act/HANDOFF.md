@@ -5,7 +5,7 @@
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
-最後更新：2026-12-05 05:35 UTC (第 2 次對話進行中)
+最後更新：2026-12-05 09:30 UTC (第 2 次對話進行中)
 
 ---
 
@@ -15,8 +15,9 @@
 - v0 (預設錄製分布) 0/50；v1 (依評估修正分布) 5/50；覆蓋分析在訓練前就能預測 v0 的失敗
 - act_v1 推論消融：temporal ensembling 17/50 (34%)、n_action_steps 50 19/50 (38%)：**重新規劃頻率是目前最大的改善來源**
 
-**進行中 (2026-12-05 05:30 UTC 起)**：`/c/pai/chain2.sh` (log `/c/pai/chain2.log`)，依序
-nas50 重跑 10 rounds (檢查結果是否可重現) → nas25 50 rounds → nas10 50 rounds，預計約 4-5 小時。
+**進行中 (Windows，依序自動執行)**：
+- `/c/pai/chain2.sh` (log `/c/pai/chain2.log`)：nas50 重跑 10 rounds (3/10，與第一次只有一半一致 → rollout 不可重現，§7.4)、nas25 (0/50，§7.5)、**nas10 50 rounds 進行中** (預計 11:40 UTC 結束)
+- `/c/pai/chain3.sh` (log `/c/pai/chain3.log`)：等 chain2 結束後，用新版 rollout (commit `28b2cca`，jsonl 每個 episode 多一個 `progress` 欄位：放進盒子的方塊、首次進盒時間、手臂靜止比例 / 最長靜止時間) 重跑 te、nas50、nas25、nas100 各 20 rounds，約 4 小時。log 名稱 `C:\pai\rollout_p20_*.log`
 
 ## 2. 背景
 
@@ -74,7 +75,7 @@ nas50 重跑 10 rounds (檢查結果是否可重現) → nas25 50 rounds → nas
 步驟：
 1. [完成] v0/v1 錄製、verify、訓練、rollout、compare (§6)
 2. [完成] act_v1 推論消融：te、nas50 (§7)；執行腳本 `/c/pai/overnight.sh` (副本 `notes/act/raw/rollout/overnight.sh`)
-3. [進行中] chain2：nas50 重跑 10 rounds、nas25、nas10。每個 rollout 結束後：jsonl (路徑在 `C:\pai\rollout_<name>.log` 的 `per-episode log:` 那行) 複製到 `notes/act/raw/rollout/`，
+3. [進行中] chain2 / chain3 (見 §1)。chain2：nas50 重跑 10 rounds、nas25、nas10。每個 rollout 結束後：jsonl (路徑在 `C:\pai\rollout_<name>.log` 的 `per-episode log:` 那行) 複製到 `notes/act/raw/rollout/`，
    `store.py compare --store stores/toyblocks_v1_evalcenter --spec my_specs/object_pose.ttl my_specs/image_augmentation.ttl --rollout-log <jsonl>`，結果寫進 experiment_log §7
 4. 之後的候選 (需與使用者討論)：
    - 資料量 (錄更多 v1 資料，例如 100 eps) — §6.11 認為剩下的失敗是能力問題
