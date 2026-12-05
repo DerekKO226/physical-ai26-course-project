@@ -186,6 +186,16 @@ parser.add_argument(
     ),
 )
 parser.add_argument(
+    "--rerender_on_reset",
+    type=int,
+    default=None,
+    help=(
+        "Set the task's num_rerenders_on_reset (default: keep the task's value, 0 for the provided tasks). With 0 the"
+        " cameras are not rendered after a reset, so the first inference of every round sees the last frame of the"
+        " previous round; N > 0 renders N times after each reset."
+    ),
+)
+parser.add_argument(
     "--render_check",
     type=int,
     default=0,
@@ -214,6 +224,7 @@ app_launcher = AppLauncher(vars(args_cli))
 simulation_app = app_launcher.app
 
 import inspect
+import math
 import os
 import time
 import traceback
@@ -303,6 +314,9 @@ def render_check(env, step: int, cameras: dict) -> None:
     for _ in range(8):
         env.sim.render()
         for name, cam in cameras.items():
+            # update() only re-reads the renderer for envs whose camera is outdated, which a zero time step never
+            # makes it (update_period > 0): without this the check reads the same buffer every time.
+            cam._is_outdated[:] = True
             cam.update(0.0, force_recompute=True)
             diffs[name].append((cam.data.output["rgb"][..., :3].float() - first[name]).abs())
     for name in cameras:
@@ -901,6 +915,8 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "checkpoint": args_cli.policy_checkpoint_path,
         "num_envs": args_cli.num_envs,
         "episode_length_s": env_cfg.episode_length_s,
+        "num_rerenders_on_reset": env_cfg.num_rerenders_on_reset,
+        "render_on_demand": args_cli.render_on_demand,
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
@@ -930,6 +946,9 @@ def main():
             env_cfg.terminations.time_out = None
     max_episode_count = args_cli.eval_rounds
     env_cfg.recorders = None
+    if args_cli.rerender_on_reset is not None:
+        env_cfg.num_rerenders_on_reset = args_cli.rerender_on_reset
+    print(f"[rollout] num_rerenders_on_reset = {env_cfg.num_rerenders_on_reset}", flush=True)
 
     env: ManagerBasedRLEnv = gym.make(task_id, cfg=env_cfg).unwrapped
 
@@ -998,6 +1017,17 @@ def main():
             raise ValueError("--render_on_demand cannot be combined with trace images (--trace_image_every).")
     NO_RENDER_INTERVAL = 10**9  # env.step renders when its step counter is a multiple of render_interval
     check_cameras = {key: sensor for key, sensor in env.scene.sensors.items() if isinstance(sensor, Camera)}
+    if render_on_demand > 0:
+        # A camera with update_period > step_dt reads the renderer only every few steps and keeps that image in
+        # between, so the inference image can come from up to that many steps back: all of them must be rendered.
+        min_steps = max(
+            [1] + [math.ceil(cam.cfg.update_period / env.step_dt - 1e-6) for cam in check_cameras.values()]
+        )
+        if render_on_demand < min_steps:
+            raise ValueError(
+                f"--render_on_demand {render_on_demand} is below {min_steps}, the camera update period in env steps:"
+                " the inference image could be read in a step that was not rendered."
+            )
     render_checks_left = args_cli.render_check
     profiler = StepProfiler(env, policy, args_cli.profile_steps) if args_cli.profile_steps > 0 else None
     controller = Controller()
