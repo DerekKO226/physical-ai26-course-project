@@ -57,10 +57,20 @@ class RolloutLogWriter:
         self._file = self.path.open("w")
         self._write({"type": "header", "version": ROLLOUT_LOG_VERSION, **header})
 
-    def write_episode(self, episode: int, status: str, factors: dict[str, dict], instruction: str | None = None) -> None:
+    def write_episode(
+        self,
+        episode: int,
+        status: str,
+        factors: dict[str, dict],
+        instruction: str | None = None,
+        progress: dict | None = None,
+    ) -> None:
         record = {"type": "episode", "episode": episode, "status": status, "factors": factors}
         if instruction is not None:
             record["instruction"] = instruction
+        # Optional diagnostics (not read by `store.py compare`), e.g. objects in the box at the end, idle time.
+        if progress is not None:
+            record["progress"] = progress
         self._write(record)
 
     def flush(self) -> None:

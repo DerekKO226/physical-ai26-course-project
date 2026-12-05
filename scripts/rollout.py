@@ -529,6 +529,94 @@ def _repo_relative(path: str) -> str:
     return path if relative.startswith("..") else relative
 
 
+class EpisodeProgress:
+    """Per-episode diagnostics written as the optional ``progress`` record of the rollout log.
+
+    Tracked for each env until its first termination (IsaacLab auto-resets a terminated env inside
+    ``env.step``, so the step that ends an episode already shows the reset scene and is not tracked):
+    - which objects lie in the storage box, with the success term's own ranges, at the last tracked step
+      (all of them for a succeeded episode), and the step each one first entered the box;
+    - idle time: steps whose arm joint speed is below IDLE_JOINT_SPEED, as a fraction and as the longest run.
+    The box check needs a success term with storage_box_cfg and x/y/z_range params (Toy Blocks); other tasks
+    get only the idle fields.
+    """
+
+    # rad/s, norm over the 7 arm joints. In the Toy Blocks demonstrations only 4.5% of frames are below it.
+    IDLE_JOINT_SPEED = 0.02
+
+    def __init__(self, env: ManagerBasedRLEnv, env_cfg):
+        self.env = env
+        self.num_envs = env.num_envs
+        robot = env.scene["robot"]
+        self.arm_ids = [robot.data.joint_names.index(name) for name in FRANKA_JOINT_NAMES if "finger" not in name]
+        params = getattr(getattr(getattr(env_cfg, "terminations", None), "success", None), "params", None) or {}
+        self.box_params = None
+        if "storage_box_cfg" in params and all(k in params for k in ("x_range", "y_range", "z_range")):
+            self.box_params = params
+            self.object_names = [
+                cfg.name for key, cfg in params.items() if key.endswith("_cfg") and key != "storage_box_cfg"
+            ]
+        self.reset()
+
+    def reset(self) -> None:
+        device = self.env.device
+        self.steps = torch.zeros(self.num_envs, dtype=torch.long, device=device)
+        self.idle_steps = torch.zeros_like(self.steps)
+        self.idle_run = torch.zeros_like(self.steps)
+        self.max_idle_run = torch.zeros_like(self.steps)
+        if self.box_params is not None:
+            n = len(self.object_names)
+            self.in_box = torch.zeros(self.num_envs, n, dtype=torch.bool, device=device)
+            self.first_in_box = torch.full((self.num_envs, n), -1, dtype=torch.long, device=device)
+
+    def _objects_in_box(self) -> torch.Tensor:
+        from isaaclab.utils.math import quat_apply_inverse
+
+        p = self.box_params
+        box = self.env.scene[p["storage_box_cfg"].name]
+        inside = []
+        for name in self.object_names:
+            offset = quat_apply_inverse(box.data.root_quat_w, self.env.scene[name].data.root_pos_w - box.data.root_pos_w)
+            ok = torch.ones(self.num_envs, dtype=torch.bool, device=self.env.device)
+            for axis, (low, high) in enumerate((p["x_range"], p["y_range"], p["z_range"])):
+                ok = ok & (offset[:, axis] > low) & (offset[:, axis] < high)
+            inside.append(ok)
+        return torch.stack(inside, dim=1)
+
+    def update(self, tracked: torch.Tensor) -> None:
+        """Call after ``env.step`` with the envs whose episode is still running after this step."""
+        self.steps = self.steps + tracked.long()
+        speed = torch.linalg.norm(self.env.scene["robot"].data.joint_vel[:, self.arm_ids], dim=1)
+        idle = (speed < self.IDLE_JOINT_SPEED) & tracked
+        self.idle_steps = self.idle_steps + idle.long()
+        self.idle_run = torch.where(idle, self.idle_run + 1, torch.where(tracked, 0, self.idle_run))
+        self.max_idle_run = torch.maximum(self.max_idle_run, self.idle_run)
+        if self.box_params is not None:
+            now = self._objects_in_box()
+            self.in_box = torch.where(tracked[:, None], now, self.in_box)
+            entered = now & tracked[:, None] & (self.first_in_box < 0)
+            self.first_in_box = torch.where(entered, self.steps[:, None], self.first_in_box)
+
+    def record(self, e: int, succeeded: bool) -> dict:
+        dt = self.env.step_dt
+        steps = int(self.steps[e])
+        out = {
+            "tracked_steps": steps,
+            "idle_fraction": round(int(self.idle_steps[e]) / max(steps, 1), 4),
+            "max_idle_s": round(int(self.max_idle_run[e]) * dt, 3),
+        }
+        if self.box_params is not None:
+            in_box = [True] * len(self.object_names) if succeeded else self.in_box[e].tolist()
+            out["objects_in_box"] = dict(zip(self.object_names, in_box))
+            out["num_in_box"] = int(sum(in_box))
+            # In a succeeded episode the last object enters the box on the final (untracked) step.
+            first = [s if s >= 0 else (steps + 1 if succeeded else -1) for s in self.first_in_box[e].tolist()]
+            out["first_in_box_s"] = {
+                name: (round(s * dt, 3) if s >= 0 else None) for name, s in zip(self.object_names, first)
+            }
+        return out
+
+
 def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
     """Start the per-episode log outputs/rollout/<timestamp>.jsonl, read by `store.py compare --rollout-log`.
 
@@ -625,6 +713,8 @@ def main():
         debug_policy_shapes=args_cli.debug_policy_shapes,
     )
 
+    progress = EpisodeProgress(env, env_cfg)
+
     rate_limiter = RateLimiter(args_cli.step_hz)
     controller = Controller()
     controller.reset()
@@ -668,6 +758,7 @@ def main():
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        progress.reset()
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -685,6 +776,8 @@ def main():
                 # A success DoneTerm reports via `terminated`; time out via `truncated`.
                 success_mask |= reset_terminated & newly_done
                 done_mask |= reset_terminated | reset_time_outs
+                # Envs that terminated this step were already reset by env.step, so only the running ones count.
+                progress.update(~done_mask)
                 if bool(done_mask.all()):
                     break
                 if rate_limiter:
@@ -693,7 +786,9 @@ def main():
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
-            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
+            rollout_log.write_episode(
+                episodes_done + e, status, round_factors[e], instruction, progress.record(e, bool(success_mask[e]))
+            )
         rollout_log.flush()
 
         round_success = int(success_mask[:batch].sum().item())
