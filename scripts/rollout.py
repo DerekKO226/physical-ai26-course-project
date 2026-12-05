@@ -157,6 +157,21 @@ parser.add_argument(
         " episodes concurrently; the policy is batched across envs and reset between rounds."
     ),
 )
+parser.add_argument(
+    "--trace_dir",
+    type=str,
+    default=None,
+    help=(
+        "Write a per-step trace of every round (actions, robot and object states, policy inference steps)"
+        " as <trace_dir>/round_<n>.npz plus meta.json, for offline analysis of the policy's motion."
+    ),
+)
+parser.add_argument(
+    "--trace_image_every",
+    type=int,
+    default=0,
+    help="With --trace_dir: also store the policy's camera images every N steps, downsampled (0 = no images).",
+)
 
 
 AppLauncher.add_app_launcher_args(parser)
@@ -474,6 +489,11 @@ class LeRobotSyncPolicy:
         return observation
 
     def _predict_lerobot_actions(self, observation: dict[str, Any]) -> torch.Tensor:
+        # ACT refills its action queue (one inference) only when the queue is empty; with temporal
+        # ensembling, or for policies without a queue, every step is treated as an inference.
+        queue = getattr(self.policy, "_action_queue", None)
+        ensembling = getattr(self.policy.config, "temporal_ensemble_coeff", None) is not None
+        self.last_new_chunk = ensembling or queue is None or len(queue) == 0
         with torch.inference_mode():
             action = self.policy.select_action(observation)
         return self.postprocessor(action)
@@ -627,6 +647,106 @@ class EpisodeProgress:
         return out
 
 
+class StepTrace:
+    """Optional per-step trace (--trace_dir), one compressed ``round_<n>.npz`` per round plus ``meta.json``.
+
+    Every per-step array is taken before ``env.step``: the state the policy acted on and the action it chose.
+    - t (steps), active (env still in its first episode of the round), new_chunk (the policy ran an inference),
+      action (num_envs, 8), joint_pos, ee_pos (panda_hand, env frame), finger_width (sum of both fingers),
+      obj_pos / obj_quat (env frame, objects in meta.json order);
+    - image_t and images_<camera> (uint8, downsampled by IMAGE_DOWNSAMPLE) every --trace_image_every steps;
+    - per round: episode (index in the rollout log), succeeded, box_pos / box_quat (env frame).
+    """
+
+    IMAGE_DOWNSAMPLE = 4
+
+    def __init__(self, env: ManagerBasedRLEnv, env_cfg, out_dir: str, image_every: int, camera_keys: list[str]):
+        self.env = env
+        self.out_dir = out_dir
+        self.image_every = image_every
+        self.camera_keys = camera_keys
+        os.makedirs(out_dir, exist_ok=True)
+        robot = env.scene["robot"]
+        self.ee_idx = list(robot.data.body_names).index("panda_hand")
+        self.finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
+        params = getattr(getattr(getattr(env_cfg, "terminations", None), "success", None), "params", None) or {}
+        self.box_name = params["storage_box_cfg"].name if "storage_box_cfg" in params else None
+        self.object_names = [
+            cfg.name for key, cfg in params.items() if key.endswith("_cfg") and key != "storage_box_cfg"
+        ]
+        meta = {
+            "step_dt": env.step_dt,
+            "joint_names": list(robot.data.joint_names),
+            "object_names": self.object_names,
+            "box_name": self.box_name,
+            "box_ranges": {k: list(params[k]) for k in ("x_range", "y_range", "z_range") if k in params},
+            "camera_keys": camera_keys,
+            "image_every": image_every,
+            "image_downsample": self.IMAGE_DOWNSAMPLE,
+            "checkpoint": args_cli.policy_checkpoint_path,
+            "policy_action_horizon": args_cli.policy_action_horizon,
+            "seed": args_cli.seed,
+            "num_envs": env.num_envs,
+        }
+        with open(os.path.join(out_dir, "meta.json"), "w") as f:
+            _json.dump(meta, f, indent=1)
+        print(f"[rollout] per-step trace: {out_dir}", flush=True)
+        self.round = None
+
+    def start_round(self, round_index: int, first_episode: int, batch: int) -> None:
+        self.round = round_index
+        self.first_episode = first_episode
+        self.batch = batch
+        self.t = 0
+        self.rows = {k: [] for k in ("active", "new_chunk", "action", "joint_pos", "ee_pos", "finger_width", "obj_pos", "obj_quat")}
+        self.image_t = []
+        self.images = {k: [] for k in self.camera_keys}
+
+    def record(self, active: torch.Tensor, new_chunk: bool, actions: torch.Tensor, policy_obs: dict) -> None:
+        scene = self.env.scene
+        origins = scene.env_origins
+        robot = scene["robot"].data
+        cpu = lambda x: x.detach().to("cpu").numpy()  # noqa: E731
+        self.rows["active"].append(cpu(active))
+        self.rows["new_chunk"].append(bool(new_chunk))
+        self.rows["action"].append(cpu(actions).astype(np.float32))
+        self.rows["joint_pos"].append(cpu(robot.joint_pos).astype(np.float32))
+        self.rows["ee_pos"].append(cpu(robot.body_pos_w[:, self.ee_idx] - origins).astype(np.float32))
+        self.rows["finger_width"].append(cpu(robot.joint_pos[:, self.finger_ids].sum(dim=-1)).astype(np.float32))
+        if self.object_names:
+            self.rows["obj_pos"].append(
+                np.stack([cpu(scene[n].data.root_pos_w - origins) for n in self.object_names], axis=1).astype(np.float32)
+            )
+            self.rows["obj_quat"].append(
+                np.stack([cpu(scene[n].data.root_quat_w) for n in self.object_names], axis=1).astype(np.float32)
+            )
+        if self.image_every > 0 and self.t % self.image_every == 0:
+            d = self.IMAGE_DOWNSAMPLE
+            self.image_t.append(self.t)
+            for k in self.camera_keys:
+                self.images[k].append(cpu(policy_obs[k][:, ::d, ::d]).astype(np.uint8))
+        self.t += 1
+
+    def end_round(self, success_mask: torch.Tensor) -> None:
+        scene = self.env.scene
+        out = {k: np.asarray(v) for k, v in self.rows.items() if len(v)}
+        out["t"] = np.arange(self.t)
+        out["episode"] = np.arange(self.first_episode, self.first_episode + self.env.num_envs)
+        out["valid"] = np.arange(self.env.num_envs) < self.batch
+        out["succeeded"] = success_mask.detach().to("cpu").numpy()
+        if self.box_name is not None:
+            box = scene[self.box_name].data
+            out["box_pos"] = (box.root_pos_w - scene.env_origins).detach().to("cpu").numpy()
+            out["box_quat"] = box.root_quat_w.detach().to("cpu").numpy()
+        if self.image_t:
+            out["image_t"] = np.asarray(self.image_t)
+            for k, v in self.images.items():
+                out[f"images_{k}"] = np.asarray(v)
+        path = os.path.join(self.out_dir, f"round_{self.round:03d}.npz")
+        np.savez_compressed(path, **out)
+        print(f"[rollout] trace written: {path}", flush=True)
+
+
 def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
     """Start the per-episode log outputs/rollout/<timestamp>.jsonl, read by `store.py compare --rollout-log`.
 
@@ -724,6 +844,11 @@ def main():
     )
 
     progress = EpisodeProgress(env, env_cfg)
+    trace = (
+        StepTrace(env, env_cfg, args_cli.trace_dir, args_cli.trace_image_every, policy.camera_keys)
+        if args_cli.trace_dir
+        else None
+    )
 
     rate_limiter = RateLimiter(args_cli.step_hz)
     controller = Controller()
@@ -769,6 +894,8 @@ def main():
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         progress.reset()
+        if trace is not None:
+            trace.start_round(episodes_done // num_envs, episodes_done, batch)
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -780,6 +907,8 @@ def main():
                     obs_dict["policy"], language_instruction
                 )
                 actions = policy.get_action(policy_obs_dict).to(env.device)
+                if trace is not None:
+                    trace.record(~done_mask, policy.last_new_chunk, actions, policy_obs_dict)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
                 newly_done = (reset_terminated | reset_time_outs) & ~done_mask
@@ -800,6 +929,8 @@ def main():
                 episodes_done + e, status, round_factors[e], instruction, progress.record(e, bool(success_mask[e]))
             )
         rollout_log.flush()
+        if trace is not None:
+            trace.end_round(success_mask)
 
         round_success = int(success_mask[:batch].sum().item())
         success_count += round_success
