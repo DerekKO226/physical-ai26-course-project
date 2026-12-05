@@ -18,6 +18,7 @@
 
 **排在錄製之後** (第 5 次對話啟動)：`/c/pai/chain10.sh` (log `/c/pai/chain10.log`)，等錄製程序結束後依序跑：A/B/C 三個短的 render_check (每步渲染、on-demand 3、rerender 1)，D act_v1 nas50 on-demand 3 50 eps，E act_v1 nas50 `--rerender_on_reset 1` 50 eps (每步渲染)。約 1.5 小時。設計與目前發現見 experiment_log §9.8。
 使用者決定 (12-06 早上)：按需渲染繼續除錯；rerender 當實驗測 (主要評估維持 0，因為排行榜大概也是 0)；v3 不用先看 GUI，錄前幾個 episode 後給使用者看停留時的腕部畫面。
+**chain10 E 結果出來後**：使用者會向助教詢問 rerender 問題 (先告知隊友)；由我起草訊息，附 E 的成功率對比與 trace 實例 (§9.9)，語言先問使用者。
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`；細節 experiment_log §6-9)：
 
