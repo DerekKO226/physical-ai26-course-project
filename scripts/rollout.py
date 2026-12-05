@@ -444,6 +444,14 @@ class LeRobotSyncPolicy:
             values = [obs[key] for obs in obs_list]
             first = values[0]
             if isinstance(first, torch.Tensor):
+                # Per-env token sequences (e.g. tokenized task text) can differ in length when
+                # envs get different instructions; right-pad to the longest, as the tokenizer does.
+                if first.dim() >= 2 and len({value.shape[1:] for value in values}) > 1:
+                    max_len = max(value.shape[1] for value in values)
+                    values = [
+                        torch.nn.functional.pad(value, (0, max_len - value.shape[1]), value=0)
+                        for value in values
+                    ]
                 collated[key] = torch.cat(values, dim=0)
             elif isinstance(first, list):
                 collated[key] = [item for value in values for item in value]
@@ -668,12 +676,19 @@ def main():
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        # Optional diagnostics: each rigid object's last position before its env finished
+        # (the env auto-resets inside step(), so the pre-step pose is the final one).
+        diag_objects = dict(env.scene.rigid_objects) if os.environ.get("ROLLOUT_DIAG") == "1" else {}
+        with torch.inference_mode():
+            last_pos = {name: obj.data.root_pos_w.clone() for name, obj in diag_objects.items()}
 
         while simulation_app.is_running():
             with torch.inference_mode():
                 if controller.reset_state:
                     controller.reset()
                     break
+                for name, obj in diag_objects.items():
+                    last_pos[name][~done_mask] = obj.data.root_pos_w[~done_mask] - env.scene.env_origins[~done_mask]
 
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
@@ -694,6 +709,9 @@ def main():
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
             rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
+            if diag_objects:
+                final = {name: [round(v, 4) for v in pos[e].tolist()] for name, pos in last_pos.items()}
+                print(f"[Diag] episode {episodes_done + e} {status} final_pos={_json.dumps(final)}", flush=True)
         rollout_log.flush()
 
         round_success = int(success_mask[:batch].sum().item())

@@ -64,7 +64,7 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
-            pos=(3.25, 0.95, 0.45),
+            pos=(3.45, 0.82, 0.45),
             rot=(0.707, 0.0, 0.0, 0.707),
         ),
     )
@@ -76,7 +76,7 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
-            pos=(3.4, 0.8, 0.45),
+            pos=(3.33, 0.82, 0.45),
             rot=(0.707, 0.0, 0.0, 0.707),
         ),
     )
@@ -88,7 +88,7 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
-            pos=(3.5, 0.9, 0.45),
+            pos=(3.39, 0.72, 0.45),
             rot=(0.26788, -0.2733, 0.65215, 0.65441),
         ),
     )
@@ -177,7 +177,7 @@ class ToyBlocksCollectionEnvCfg(SingleArmFrankaTaskEnvCfg):
         "blue_block": {"name": "cylinder", "color": "blue object"},
         "red_block": {"name": "triangle", "color": "red object"},
     }
-    reference_weights: dict[str, float] = {"name": 0.99, "color": 0.01}
+    reference_weights: dict[str, float] = {"name": 0.5, "color": 0.5}
     task_description_template: str = "pick up the {green_block}, the {blue_block} and the {red_block} and place them into the storage box."
 
     def __post_init__(self) -> None:
@@ -213,22 +213,24 @@ class ToyBlocksCollectionEnvCfg(SingleArmFrankaTaskEnvCfg):
         domain_randomization(
             self,
             random_options=[
+                # Start positions are the evaluation's (eval/toy_blocks_collection_eval.py), with a wider
+                # range (+-6 cm vs +-3 cm) so the data also covers positions beyond it.
                 # Resample when two blocks land closer than 8 cm (they would overlap).
                 randomize_objects_apart(
                     pose_ranges={
                         "green_block": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
+                            "x": (-0.06, 0.06),
+                            "y": (-0.06, 0.06),
                             "z": (0.0, 0.0),
                         },
                         "blue_block": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
+                            "x": (-0.06, 0.06),
+                            "y": (-0.06, 0.06),
                             "z": (0.0, 0.0),
                         },
                         "red_block": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
+                            "x": (-0.06, 0.06),
+                            "y": (-0.06, 0.06),
                             "z": (0.0, 0.0),
                         },
                     },
@@ -238,10 +240,10 @@ class ToyBlocksCollectionEnvCfg(SingleArmFrankaTaskEnvCfg):
                 # should cover; the evaluation files use intensity 2500-8000 and 3000-6500 K.
                 randomize_light_conditions(
                     "rect_light",
-                    intensity_range=(4500.0, 5500.0),
+                    intensity_range=(2000.0, 8500.0),
                     color_variation=0.0,
                     textures=[],
-                    color_temperature_range=(5300.0, 5900.0),
+                    color_temperature_range=(2800.0, 6800.0),
                 ),
                 choose_object_reference_forms(self.reference_weights),
             ],

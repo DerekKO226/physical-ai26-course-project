@@ -50,6 +50,13 @@ parser.add_argument("--quality", action="store_true", help="Whether to enable qu
 parser.add_argument("--use_lerobot_recorder", action="store_true", help="Whether to use lerobot recorder.")
 parser.add_argument("--lerobot_dataset_repo_id", type=str, default=None, help="Lerobot Dataset repository ID.")
 parser.add_argument("--lerobot_dataset_fps", type=int, default=60, help="Lerobot Dataset frames per second (one frame per env.step at 60 Hz).")
+parser.add_argument(
+    "--planner",
+    choices=("ik", "curobo"),
+    default="ik",
+    help="Controller of the transit moves: the scripted IK state machine, or cuRobo motion plans "
+    "(HCIS-ToyBlocksCollection-SingleArm-v0 only).",
+)
 
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
@@ -272,6 +279,14 @@ def main():
             f"Task '{task_name}' is not registered in TASK_REGISTRY.\nAvailable tasks: {list(TASK_REGISTRY.keys())}"
         )
     SMClass, device = TASK_REGISTRY[task_name]
+    if args_cli.planner == "curobo":
+        if task_name != "HCIS-ToyBlocksCollection-SingleArm-v0":
+            raise ValueError("--planner curobo is implemented for HCIS-ToyBlocksCollection-SingleArm-v0 only.")
+        from simulator.datagen.state_machine.toy_blocks_collection_curobo import (
+            CuroboToyBlocksCollectionStateMachine,
+        )
+
+        SMClass = CuroboToyBlocksCollectionStateMachine
 
     output_dir = os.path.dirname(args_cli.dataset_file)
     output_file_name = os.path.splitext(os.path.basename(args_cli.dataset_file))[0]
