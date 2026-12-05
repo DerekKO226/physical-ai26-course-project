@@ -31,7 +31,7 @@
 
 **正在跑**：
 1. `/c/pai/chain6.sh` (log `/c/pai/chain6.log`) 在 WSL 訓練 `act_v1_aug` (只留顏色類 augmentation，brightness 0.5-1.5，§8.1)，16:54 UTC 開始，**預計約 20:05 UTC 完成**。訓練期間 GPU 不能跑 Isaac Sim (§8.2)
-2. `/c/pai/chain7.sh` (log `/c/pai/chain7.log`，副本 `raw/rollout/chain7.sh`) 等 chain6 結束後依序跑：act_v1_aug checkpoint rsync → nas50 4 env 50 eps rollout (`/c/pai/rollout_x4_v1_aug_nas50.log`) → 8 eps trace (`outputs/trace/trace_v1_aug_nas50`) → v3 state machine 診斷 (`outputs/diagnose/v3align_seed1_x4.jsonl`) → v2 4 env 錄製小量測試 (`datasets/local/toyblocks_v2_test`)。預計約 22:30 UTC 全部完成 (`all done`)
+2. `/c/pai/chain7.sh` (log `/c/pai/chain7.log`，副本 `raw/rollout/chain7.sh`) 等 chain6 結束後依序跑：**加速量測** (fp32 vs bf16 訓練各 1500 步 `outputs/bench_train_{no,bf16}.log`；rollout `--profile_steps 600` 4 env / 1 env `/c/pai/profile_x{4,1}.log`) → act_v1_aug checkpoint rsync → nas50 4 env 50 eps rollout (`/c/pai/rollout_x4_v1_aug_nas50.log`) → 8 eps trace (`outputs/trace/trace_v1_aug_nas50`) → v3 state machine 診斷 (`outputs/diagnose/v3align_seed1_x4.jsonl`) → v2 4 env 錄製小量測試 (`datasets/local/toyblocks_v2_test`)。預計約 22:30 UTC 全部完成 (`all done`)
 
 ## 2. 背景
 
