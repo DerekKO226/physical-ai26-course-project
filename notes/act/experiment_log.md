@@ -528,3 +528,19 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
 - te 的瓶頸比 nas50 更集中在 bridge：bridge 一旦放進去，19/21 都成功完成整個任務
 - (1,0,1) 2 次：跳過 blue 直接放 red，之後沒回頭處理 blue
 - 手臂幾乎不靜止 (失敗 idle_fraction 0.000)，與 nas50 一致
+
+### 8.5 act_v1 nas25，4 env (chain3，有 lift 紀錄)
+
+- 2026-12-05 13:19-14:04 UTC；原始資料 `raw/rollout/act_v1_nas25_x4_rollout_20261205-212002.jsonl`；compare `raw/rollout/act_v1_nas25_x4_compare.txt` (50/50 在覆蓋內)
+- **1/50 (2%，Wilson 95% CI 0-10%)**，單 env 時 0/50，兩次一致
+- green (bridge) 只有 14/50 進盒，且平均要 23.2 s (nas50 約 11.7 s)；失敗的 36 次 bridge 沒進盒中 **35 次完全沒被抬起** (missed)
+- bridge 進盒的 13 次失敗中，blue 有 11 次被抬起後沒進盒 (dropped)、red 從沒被抬起
+- 失敗 idle_fraction 0.001：手臂沒停，但做不成夾取
+
+### 8.6 act_v1 nas50 第 3 次 (4 env，有 lift 紀錄)：bridge 失敗是「沒夾起」(B1)
+
+- 2026-12-05 14:04-15:02 UTC；原始資料 `raw/rollout/act_v1_nas50_lift_x4_rollout_20261205-220445.jsonl`；compare `raw/rollout/act_v1_nas50_lift_x4_compare.txt` (50/50 在覆蓋內)
+- **26/50 (52%，CI 39-65%)**；同設定三次：19/50 (單 env)、20/50、26/50，合併 **65/150 = 43% (CI 36-51%)**。三次差異在抽樣誤差內 (§7.4 不可重現性)
+- 失敗 24 次的 in-box 型態 (g, b, r)：(0,0,0) 16、(1,1,0) 4、(1,0,0) 2、(0,1,0) 1、(1,0,1) 1
+- **B1 結論**：沒進盒的方塊幾乎都是 **missed** (從沒抬高超過 5 cm)，不是夾起後掉落：green 16/17、blue 17/19、red 22/23 為 missed
+  - 所以問題在「夾取」本身 (對不準、夾空、或沒有完成夾取動作)，不是搬運或放置。missed 也包含「根本沒嘗試」的情況，要靠逐步 trace (§8.7) 區分
