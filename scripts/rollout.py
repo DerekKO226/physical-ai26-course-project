@@ -191,7 +191,8 @@ parser.add_argument(
     default=0,
     help=(
         "Image check for --render_on_demand: at the first N inferences, render the unchanged scene 8 more times and"
-        " print how far the camera images move from the image the policy got (0 = off). The extra renders change"
+        " print how far the camera images move from the image the policy got (0 = off); with --render_on_demand also"
+        " halfway through each chunk, where the image is stale (a control that should change). The extra renders change"
         " later frames' render history, so use it in a short check run, not an evaluation."
     ),
 )
@@ -1055,7 +1056,12 @@ def main():
 
                 if profiler is not None:
                     profiler.begin_step()
-                if render_checks_left > 0 and policy.queued_actions == 0:
+                # With --render_on_demand, also check halfway through a chunk, where the cameras still hold a frame
+                # from steps ago: a large change after the first extra render shows that the check sees new frames.
+                if render_checks_left > 0 and (
+                    policy.queued_actions == 0
+                    or (render_on_demand > 0 and policy.queued_actions == policy.policy.config.n_action_steps // 2)
+                ):
                     render_check(env, int(env.episode_length_buf[0].item()), check_cameras)
                     render_checks_left -= 1
                 policy_obs_dict = preprocess_obs_dict(
