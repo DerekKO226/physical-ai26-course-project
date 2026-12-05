@@ -593,3 +593,42 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
 - 方法 2：改善 state machine 示範的對準方式 (下降前在低處停下對準、接近放慢)，**先開始準備** (不佔 GPU 的部分)
   - 依據：示範在方塊上方 30 cm 對準水平位置 (hover 250 步)，之後 100 步直接下降、30 步夾；手腕相機從 30 cm 看方塊很小，視覺訊號弱
 - 一次只改一個變因：v2 (多資料，舊 state machine) 與 v3 (新 state machine) 分開訓練比較
+
+## 9. 第 4 次對話 (2026-12-05 17:00 UTC 起)
+
+### 9.1 v3 state machine：低處停留對準 (commit `cf641e4`、`61861fb`，使用者決定的設定)
+
+- 設定：approach 停在手 (panda_hand) 高於方塊 0.17 m，停 60 步 (align)，再以 1 mm/step 下降 60 步 (descend)，接原本的 grasp。不加擾動 (DART 式擾動另做 v3b)；保留 yaw jitter (±0.15 rad)
+- 為什麼是 0.17 m 而不是「夾取目標 + 6 cm」：手夾取時其實停在方塊上方約 0.11 m (panda_hand 在指尖上方約 10 cm)。基準診斷 `v1dist_seed1_x4` 的 approach 結束時手高 10.8-12.8 cm；act_v1 nas50 trace 的最低手高 9-11 cm，直接下降峰值約 3-3.9 mm/step。若以 `_GRASP_Z_OFFSET` (0.02) + 6 cm 定義，停留點會低於實際夾取高度
+- 開關：`--sm_const _PREGRASP_ALIGN_STEPS=60 --sm_const _PREGRASP_DESCENT_STEPS=60` (`generate.py`、`diagnose_state_machine.py`)。預設 0 = v0-v2 行為；離線確認預設時間軸 2430 步 (250,100,30,100,250,50,30)x3 與舊版相同，v3 為 2790 步
+- 分析工具：`raw/diagnose/compare_diagnose.py` (各階段手-方塊偏移)、`raw/record/check_record.py` (錄製資料檢查：長度、關節跳動、初始位置重複、影片解碼、縮圖)
+
+### 9.2 加速量測 (chain7，GPU 無其他工作)
+
+**訓練** (act_v1 資料，1500 steps，batch 8，num_workers 4)：fp32 9.31 steps/s、bf16 (`ACCELERATE_MIXED_PRECISION=bf16`) 10.38 steps/s，**只快 11%**。
+lerobot 0.4.4 的 `--policy.use_amp` 不影響訓練 (Accelerator 沒有收到 mixed_precision，只讀環境變數)。訓練時 4 個 dataloader worker 各吃滿 1 核 (AV1 影片解碼)，懷疑資料讀取已接近瓶頸 → chain8 測 num_workers 12。
+
+**rollout** (`--profile_steps 600`，act_v1 nas50，前 100 步暖機，各段前後 CUDA 同步)：
+
+| 每步耗時 (ms) | 4 env | 1 env |
+|---|---|---|
+| 物理 sim.step | 4.5 | 3.5 |
+| 渲染 sim.render (相機 + GUI) | **23.1** | **22.3** (752 次呼叫：限速器多渲染) |
+| scene.update | 0.4 | 0.4 |
+| 觀測 (含讀相機) | 1.1 | 1.0 |
+| policy.get_action | **12.4** | 2.9 |
+| 其他 (迴圈、紀錄、限速器) | 5.4 | 9.4 |
+| 合計 | 47 (21.3 steps/s，85 env-steps/s) | 40 (25.3 steps/s) |
+
+- 渲染成本幾乎不隨 env 數增加 (固定開銷為主)
+- policy.get_action 每步都把所有 env 的影像搬到 CPU 並前處理 (而且每個 env 各搬一次整批)，但 nas50 只有每 50 步推論一次；ACT 的 `select_action` 在佇列非空時不讀觀測 (lerobot 0.4.4 原始碼確認) → 這些工作完全浪費
+- 限速器 (`--step_hz 60`) 在「領先」時會額外呼叫 render，且容許兩個週期的落差
+- 實際 50 eps 評估平均約 12 steps/s (含 reset、round 等待)，比 profile 的 21 steps/s 慢
+
+**對應改動** (commit `d67d29a`，chain8 驗證)：
+- 佇列非空時直接取下一個動作、不建觀測；需要推論時整批只搬一次 CPU (與原本動作完全相同，預設開啟)
+- `--step_hz 0` = 不限速 (模擬時間與牆鐘無關，不影響結果)
+- `--render_on_demand N` (預設關)：只在每次推論前的 N 步渲染。需 action queue (不能 te)、`--step_hz 0`
+- `--render_check N`：前 N 次推論時，對同一狀態多渲染 8 次，量相機影像變化，檢查影像是否依賴先前的渲染歷史 (時間性抗鋸齒/降噪)
+
+**既有行為的發現**：task 的 `num_rerenders_on_reset` 是 0，reset 後不重新渲染，所以每個 round 第一次推論看到的是上一個 round 最後一幀的影像 (第 1 輪則是載入時的畫面)。過去所有評估都是如此；`--render_on_demand` 在 round 結束時補渲染一次以維持相同行為。是否修正 (會改變評估條件) 留給使用者決定。
