@@ -487,3 +487,26 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
 - 暗光明顯較差，色溫看不出影響。暗光在 v1 資料內有覆蓋 (§6.7，9/9 格)，但 47 eps 平均分到每段只約 16 個，影像差異大
 - 限制：三組推論設定不同，合併只能當參考；需在單一設定、更多 episode 下確認
 - 與 v1 錄製設定的比對 (2026-12-05)：逐行比對 `eval/toy_blocks_collection_eval.py` 與錄製設定，除了位置範圍 (±5 vs ±3 cm，刻意) 與任務文字比例 (ACT 不讀) 外完全相同 (場景、物體角度、盒子、手臂初始姿勢、光照、成功判定、episode 長度)。**目前的失敗不是分布差異，而是能力/資料密度問題**
+
+## 8. 第 3 次對話的設定決定 (2026-12-05 11:00 UTC 起)
+
+### 8.1 A1 訓練時影像 augmentation 設定 (`act_v1_aug`)
+
+- 使用者決定：**只留顏色類變換，關掉 affine，brightness 加寬到 0.5-1.5**
+  - 理由：§7.7 暗光 (強度 2500) 約只有評估平均亮度的一半，LeRobot 預設 brightness 0.8-1.2 涵蓋不到；affine (±5°、平移 5%) 會讓影像與動作的幾何對應變得不一致，可能影響精確夾取
+- 其他設定與 act_v1 完全相同 (同資料、seed 1000、batch 8、100k steps)。每張圖從 5 種變換中隨機取最多 3 種 (LeRobot `max_num_transforms=3`)：
+  brightness 0.5-1.5、contrast 0.8-1.2、saturation 0.5-1.5、hue ±0.05、sharpness 0.5-1.5
+- CLI 注意：`--dataset.image_transforms.tfs.<name>.<field>` 這種逐欄覆寫不被接受，要把整個 `tfs` 用 JSON 字串傳 (指令見 `raw/rollout/chain4.sh`)
+
+### 8.2 GPU 資源限制：4 env rollout 期間不能同時訓練
+
+- 實測：4 env rollout (約 13.5 GB) 加上 ACT 訓練，VRAM 到 15.3/16 GB，訓練掉到約 0.15 steps/s (單獨跑約 9)，rollout 也明顯變慢 (te 前 12 eps 約 30 分鐘)
+- 交接裡「共用 GPU 時 6.6-7 steps/s」是單 env rollout 時量的，不適用於 4 env
+- 因此改成依序排程：rollout 全部結束後才訓練 (`/c/pai/chain4.sh`)
+
+### 8.3 B1：rollout 加入每個方塊的抬起高度 (commit `41ed2d0`)
+
+- `EpisodeProgress` 在每回合 reset 後記錄各方塊起始高度，追蹤期間的最高點；jsonl `progress.lift_m` = 最高點減起始高度 (m)
+- `raw/rollout/progress_summary.py` 對失敗 episode 中沒進盒的方塊分類：lift > 5 cm 為 **dropped** (夾起後掉落)，否則為 **missed** (沒夾到)；門檻與 `diagnose_state_machine.py --lift_threshold` 相同
+- chain3 的 nas25 起 (同步後才啟動的 rollout) 都有這個欄位；te 沒有
+- 使用者決定：取消 chain3 的 nas100 (單 env 已量過 5/50)，改跑一次帶 lift 的 act_v1 nas50 (4 env, 50 eps)，直接取得 bridge 失敗型態，也多一組 nas50 成功率樣本
