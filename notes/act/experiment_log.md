@@ -510,3 +510,21 @@ compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50
 - `raw/rollout/progress_summary.py` 對失敗 episode 中沒進盒的方塊分類：lift > 5 cm 為 **dropped** (夾起後掉落)，否則為 **missed** (沒夾到)；門檻與 `diagnose_state_machine.py --lift_threshold` 相同
 - chain3 的 nas25 起 (同步後才啟動的 rollout) 都有這個欄位；te 沒有
 - 使用者決定：取消 chain3 的 nas100 (單 env 已量過 5/50)，改跑一次帶 lift 的 act_v1 nas50 (4 env, 50 eps)，直接取得 bridge 失敗型態，也多一組 nas50 成功率樣本
+
+### 8.4 act_v1 + temporal ensembling，4 env (chain3)
+
+- 2026-12-05 10:45-13:18 UTC (前段與 act_v1_aug 訓練搶 GPU，所以較慢，§8.2)；`act_v1_te` checkpoint、4 env、50 eps、seed 42
+- 原始資料：`raw/rollout/act_v1_te_x4_rollout_20261205-184609.jsonl`；compare：`raw/rollout/act_v1_te_x4_compare.txt` (位置與光照都是 50/50 在資料覆蓋內)
+- **19/50 (38%)**，單 env 時 17/50 (34%)，兩次一致；和 nas50 (38-40%) 在誤差內分不出高下
+
+| | te (4 env) | nas50 (4 env) |
+|---|---|---|
+| 成功 | 19/50 | 20/50 |
+| green (bridge) 進盒 | 21/50 | 27/50 |
+| 失敗中一個方塊都沒放進去 | **29/31** | 23/30 |
+| bridge 進盒後 blue 進盒 | 19/21 (90%) | 24/27 (89%) |
+| 失敗的 in-box 型態 (g, b, r) | (0,0,0) 29、(1,0,1) 2 | (0,0,0) 23、(1,1,0) 4、(1,0,0) 3 |
+
+- te 的瓶頸比 nas50 更集中在 bridge：bridge 一旦放進去，19/21 都成功完成整個任務
+- (1,0,1) 2 次：跳過 blue 直接放 red，之後沒回頭處理 blue
+- 手臂幾乎不靜止 (失敗 idle_fraction 0.000)，與 nas50 一致
