@@ -356,3 +356,50 @@ Object Properties 軸不檢查：ACT 不讀任務文字 (§2.2)。
 2. 修正錄製分布是必要的 (v0 完全推廣不到評估位置)，但**覆蓋 100% 仍只有 10%**：剩下 90% 的失敗不是覆蓋問題，而是 policy 能力 (長時程三段 pick-and-place、每格只有少量示範、ACT 的推論設定等)。
    這是第二輪 evaluation feedback 的起點：下一步該改的不是「在哪裡收資料」，而是資料密度 / 推論方式 / 模型設定。
 3. 限制：rollout log 只有成功/失敗，沒有「放進幾個方塊」的部分進度，無法分辨 v0 是完全不動還是做到一半。
+
+---
+
+## 7. ACT 推論設定消融 (act_v1 checkpoint，不重新訓練，2026-12-04 21:44 - 12-05 01:33 UTC)
+
+### 7.1 設計
+
+同一個 `act_v1` checkpoint (§6.8)，只改推論方式，rollout 都是 50 rounds、`--seed 42 --num_envs 1` (與 §6.10 相同的 50 組初始條件，已確認逐回合相同)：
+
+| 名稱 | 設定 | 怎麼做 |
+|---|---|---|
+| v1 (baseline) | chunk 100，每次推論執行 100 步 (預設) | §6.10 |
+| v1_te | temporal ensembling：每步都推論，重疊的 chunk 以 exp(-0.01·i) 加權平均 (ACT 論文設定)，n_action_steps 1 | 複製 checkpoint，`config.json` 改 `temporal_ensemble_coeff=0.01`、`n_action_steps=1` |
+| v1_nas50 | 每次推論只執行前 50 步就重新推論 | `--policy_action_horizon=50` |
+
+自動執行腳本：`/c/pai/overnight.sh`。
+
+### 7.2 結果
+
+| 推論設定 | 成功 | 成功率 | Wilson 95% CI | 每 round 時間 |
+|---|---|---|---|---|
+| v1 (n_action_steps 100) | 5/50 | 10% | [4%, 21%] | 約 2.5 min |
+| v1_te (temporal ensembling) | 17/50 | **34%** | [22%, 48%] | 約 2.5 min |
+| v1_nas50 (n_action_steps 50) | 19/50 | **38%** | [26%, 52%] | 約 1.9 min |
+
+(每 round 時間包含失敗的 60 s timeout；nas50 成功的較多、提早結束，所以總時間較短。)
+
+compare：三組都是 50/50 runs 被資料覆蓋 (`raw/rollout/act_v1_{te,nas50}_compare.txt`)。
+
+逐回合成功的 episode：
+
+| 設定 | 成功的 episode |
+|---|---|
+| v1 | 1, 13, 26, 27, 38 |
+| v1_te | 0, 4, 6, 7, 8, 12, 19, 20, 21, 22, 25, 32, 33, 35, 36, 37, 42 |
+| v1_nas50 | 0, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 19, 26, 33, 34, 36, 42, 48, 49 |
+
+- te 與 nas50 共同成功 8 個，聯集 28 個；三組都成功的 episode：**0 個**；v1 的 5 個成功也不是 te / nas50 的子集
+- 表示「某組初始條件容易/困難」的效應很弱，單一 episode 的結果對推論細節很敏感 (長時程任務的小誤差會累積)
+
+### 7.3 結論
+
+1. **更頻繁地重新規劃 (re-planning) 是最大的改善來源**：10% → 34-38%，差距超過信賴區間。
+   預設的 n_action_steps=100 等於每 1.7 秒才看一次畫面 (開迴路執行 100 步)，夾取時的小偏差無法即時修正。
+2. temporal ensembling (34%) 與 nas50 (38%) 的差異在統計誤差內 (CI 大幅重疊)，不能說哪個較好。
+3. 逐回合結果幾乎不重疊，50 rounds 的成功率估計誤差約 ±7% (標準誤)，比較設定時要看 CI。
+4. 檔案：`raw/rollout/act_v1_te_rollout_20261205-054444.jsonl`、`raw/rollout/act_v1_nas50_rollout_20261205-075817.jsonl`、`raw/rollout/figures/*act_v1_{te,nas50}*`
