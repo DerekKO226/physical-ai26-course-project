@@ -6,7 +6,7 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-06 06:50 臺灣時間 (第 4 次對話結束時)
+最後更新：2026-12-06 07:05 臺灣時間 (第 5 次對話進行中)
 
 ---
 
@@ -15,6 +15,9 @@
 **正在跑**：v2 正式錄製 `toyblocks_v2_extra` (Windows，seed 2、4 env、`--num_demos 152` = 38 輪，每輪約 8.3 分鐘)。
 06:20 開始，**預計約 11:40 完成**。進度：`grep -a "success\." /c/pai/gen_v2_extra.log | tail -1`；結束時 log 有 `Completed all 152 episodes`。
 這是從上一個對話的背景工作啟動的 (WSL bash 呼叫 cmd.exe)，新對話不會收到完成通知，要自己看 log；停止方法見 §3。
+
+**排在錄製之後** (第 5 次對話啟動)：`/c/pai/chain10.sh` (log `/c/pai/chain10.log`)，等錄製程序結束後依序跑：A/B/C 三個短的 render_check (每步渲染、on-demand 3、rerender 1)，D act_v1 nas50 on-demand 3 50 eps，E act_v1 nas50 `--rerender_on_reset 1` 50 eps (每步渲染)。約 1.5 小時。設計與目前發現見 experiment_log §9.8。
+使用者決定 (12-06 早上)：按需渲染繼續除錯；rerender 當實驗測 (主要評估維持 0，因為排行榜大概也是 0)；v3 不用先看 GUI，錄前幾個 episode 後給使用者看停留時的腕部畫面。
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`；細節 experiment_log §6-9)：
 
@@ -95,7 +98,7 @@
 
 ## 5. 下一步 (照順序，GPU 一次一件)
 
-1. **v2 錄製完成後** (約 11:40)：確認 log 有 `Completed`、成功數 ≥150 → `rsync -a --exclude images` 到 WSL → `check_record.py` 檢查 + 看縮圖 → `store.py ingest` / `verify`
+1. **v2 錄製完成後** (約 11:40-12:00，chain10 同時佔用 GPU 約 1.5 小時，資料處理用 CPU 可並行)：確認 log 有 `Completed`、成功數 ≥150 → `rsync -a --exclude images` 到 WSL → `check_record.py` 檢查 + 看縮圖 → `store.py ingest` / `verify`
 2. 合併 v1 + v2：`HF_LEROBOT_HOME=$PWD/datasets uv run lerobot-edit-dataset --repo_id local/toyblocks_v2_merged --operation.type merge --operation.repo_ids "['local/toyblocks_v1_evalcenter', 'local/toyblocks_v2_extra']"` (不要加 `--root`) → ingest/verify
 3. 訓練 **act_v2** (fp32、100k steps、約 3.1 小時，指令同 §3) → nas50 4 env 50 eps rollout (`--step_hz 0`) + 8 eps trace；與 act_v1 (65/150) 比較成功率、missed 數、夾取偏移
 4. **v3 錄製** (先問使用者要不要先看 GUI)：與 v2 相同初始條件 (`--seed 2 --num_envs 4`) 加 v3 開關，數量要讓合併後與 v2_merged 相同 (約 197 eps；v1 部分可用 `--seed 1 --num_envs 4` 補約 47 個)。每個 episode 2790 步，估計比 v2 慢約 15%。錄前幾個 episode 後先跑 `check_record.py` 看縮圖
