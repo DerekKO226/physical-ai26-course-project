@@ -709,3 +709,11 @@ lerobot 0.4.4 的 `--policy.use_amp` 不影響訓練 (Accelerator 沒有收到 m
 - 而且上一輪最後的畫面**不是空場景**：先結束的 env 已被 IsaacLab 自動 reset 成新的隨機場景，policy 繼續對它動作直到整輪結束，所以舊畫面常是「夾爪下方就有方塊」
 - 兩個 episode 因此在 **0.3 s 就閉合夾爪**：v1 nas50 ep06 (舊腕部畫面中 green 就在夾爪正下方；實際最近方塊 8.9 cm 遠) → 錯過第一次夾取的時機，整個 episode 失敗；v1 nas100 ep04 (舊畫面有 green，實際偏 13.8 cm，閉合兩次) → 第一次正常夾取延到 10.7 s，最後在 54.9 s 才勉強成功。40 個 trace episode 中 2 個 (都是第 2 輪)
 - 50 eps 的 4 env 評估中，第 2-13 輪 (約 46 個 episode) 都受影響；chain10 E 會量化對成功率的影響
+
+### 9.10 v2 正式錄製 `toyblocks_v2_extra` 與合併 `toyblocks_v2_merged`
+
+- 錄製 2026-12-06 06:20-12:03 臺灣時間 (seed 2、4 env、`--num_demos 152`，log `/c/pai/gen_v2_extra.log`)：152 次嘗試，**149 成功存下**、3 次失敗 (log 的 `N/152` 計數包含失敗)。約 2.3 分鐘/episode
+- `check_record.py`：149 eps × 2425 frames，關節最大跳動 0.018-0.044 rad/frame (v1 0.017-0.039)，縮圖 (`raw/record/v2_extra_sheet.jpg`) 逐 episode 檢查：三個方塊依序夾起、結束時都在盒內，光照有變化，無異常
+- store ingest/verify (object_pose、image_augmentation)：**兩個 spec 都滿足**；出界 WARNING 是預期的 (錄製分布為評估中心 ±5 cm，比 spec 格子寬，同 v1)
+- 合併 v1 (47) + v2 (149) → `toyblocks_v2_merged` **196 eps、475300 frames**；5 個 episode × 3 個時間點抽查 action/state/兩個相機影像與來源完全相同；ingest/verify 兩個 spec 都滿足
+- act_v2 訓練由 chain11 在 chain10 後自動開始 (fp32、100k steps、指令同 HANDOFF §3)
