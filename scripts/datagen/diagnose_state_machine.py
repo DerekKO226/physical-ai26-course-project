@@ -78,13 +78,17 @@ def run_round(env, sm, period: float):
     # Random grasp-yaw jitter (rad) the state machine drew for each block, captured while that block is handled.
     yaw_jitter = {n: torch.full((env.num_envs,), float("nan"), device=env.device) for n in OBJECTS}
     # Grasp details per block, each the value at the last step of its phase:
-    # hand (panda_hand) minus block position at the end of the pre-grasp align phase (NaN when the plan has none),
+    # hand (panda_hand) minus block position at the end of the approach that stops above the block (pre-grasp
+    # alignment only, else NaN) and at the end of the pre-grasp align phase (NaN when the plan has none),
     # just before the gripper closes (end of approach, or of descend with pre-grasp alignment) and at the end of grasp,
     # finger width (sum of both finger joints, m) at the end of grasp and of lift. A width near 0 means the fingers closed on nothing.
     nan3 = lambda: torch.full((env.num_envs, 3), float("nan"), device=env.device)  # noqa: E731
     nan1 = lambda: torch.full((env.num_envs,), float("nan"), device=env.device)  # noqa: E731
-    detail = {n: {"hand_minus_obj_align": nan3(), "hand_minus_obj_approach": nan3(), "hand_minus_obj_grasp": nan3(),
-                  "width_grasp": nan1(), "width_lift": nan1()} for n in OBJECTS}
+    # The approach-target xy offset the state machine drew for each block (v3b perturbation; NaN when off).
+    detail = {n: {"hand_minus_obj_pre_align": nan3(), "hand_minus_obj_align": nan3(),
+                  "hand_minus_obj_approach": nan3(), "hand_minus_obj_grasp": nan3(),
+                  "width_grasp": nan1(), "width_lift": nan1(),
+                  "perturb_xy": torch.full((env.num_envs, 2), float("nan"), device=env.device)} for n in OBJECTS}
     robot = env.scene["robot"]
     finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
     while not sm.is_episode_done and simulation_app.is_running():
@@ -97,6 +101,10 @@ def run_round(env, sm, period: float):
             yaw_jitter[obj] = sm._gripper_down_yaw_offset_w.clone()
         hand_rel = robot.data.body_pos_w[:, sm._ee_body_idx] - env.scene[obj].data.root_pos_w
         width = robot.data.joint_pos[:, finger_ids].sum(dim=-1)
+        if sm._pregrasp_perturb_xy_w is not None:
+            detail[obj]["perturb_xy"] = sm._pregrasp_perturb_xy_w.clone()
+        if phase == "approach" and sm._pregrasp_align:
+            detail[obj]["hand_minus_obj_pre_align"] = hand_rel.clone()
         if phase == "align":
             detail[obj]["hand_minus_obj_align"] = hand_rel.clone()
         elif phase in ("approach", "descend"):

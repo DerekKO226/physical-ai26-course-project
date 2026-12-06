@@ -137,6 +137,15 @@ _PREGRASP_XY_SHIFT_PER_OBJECT: dict[str, tuple[float, float]] = {
     "blue_block": (0.016, 0.005),
     "red_block": (0.007, 0.010),
 }
+# DART-style approach perturbation (demo dataset v3b, needs the pre-grasp alignment). With a maximum above 0, each
+# block's approach target is shifted by a random world-frame xy offset: uniform direction, length uniform in
+# [0, _PREGRASP_PERTURB_MAX_M]. The align phase then moves the target linearly back to the unperturbed pre-grasp point
+# over its first _PREGRASP_PERTURB_RECOVER_STEPS steps and holds it there, so the demo shows the hand correcting an
+# off-centre block before it descends. Offsets come from a dedicated generator seeded from torch.initial_seed(), so the
+# episodes' initial conditions and yaw jitter stay those of the unperturbed run with the same seed.
+_PREGRASP_PERTURB_MAX_M = 0.0
+_PREGRASP_PERTURB_RECOVER_STEPS = 30
+_PREGRASP_PERTURB_SEED_SALT = 1_000_003
 
 
 def _phase_plan() -> list[tuple[str, int]]:
@@ -242,6 +251,13 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         plan = _phase_plan()
         self._phase_names: list[str] = [name for name, _ in plan]
         self._pregrasp_align: bool = "align" in self._phase_names or "descend" in self._phase_names
+        if _PREGRASP_PERTURB_MAX_M > 0.0 and "align" not in self._phase_names:
+            raise ValueError("_PREGRASP_PERTURB_MAX_M needs the pre-grasp align phase (_PREGRASP_ALIGN_STEPS > 0).")
+        self._perturb_max_m: float = _PREGRASP_PERTURB_MAX_M
+        self._perturb_recover_steps: int = max(int(_PREGRASP_PERTURB_RECOVER_STEPS), 1)
+        self._perturb_gen: torch.Generator | None = None
+        # (num_envs, 2) world xy offset of the current block's approach target, drawn when its approach starts.
+        self._pregrasp_perturb_xy_w: torch.Tensor | None = None
         self._events_dt: list[int] = [steps for _, steps in plan] * len(_OBJECT_NAMES)
 
     # ------------------------------------------------------------------
@@ -372,6 +388,14 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         drop_pos_w[:, 0] += drop_dx
         drop_pos_w[:, 1] += drop_dy
 
+        if self._perturb_max_m > 0.0 and phase in ("approach", "align"):
+            perturb_xy = self._pregrasp_perturb(num_envs, device, obj_pos_w.dtype)
+            if phase == "approach":
+                weight = 1.0
+            else:
+                weight = max(1.0 - (self._step_count + 1) / self._perturb_recover_steps, 0.0)
+            pregrasp_anchor_w[:, :2] += weight * perturb_xy
+
         if phase == "hover":
             target_pos_w, gripper_cmd = self._phase_move_above_object(obj_pos_w, num_envs, device)
         elif phase == "approach":
@@ -398,6 +422,18 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
             target_pos_w, gripper_cmd = self._phase_retreat(drop_pos_w, num_envs, device)
 
         return self._joint_position_franka_action(env, target_pos_w, target_quat_w, gripper_cmd)
+
+    def _pregrasp_perturb(self, num_envs: int, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+        """The current block's approach xy offset (num_envs, 2), drawn on first use (see _PREGRASP_PERTURB_MAX_M)."""
+        if self._pregrasp_perturb_xy_w is None or self._pregrasp_perturb_xy_w.shape[0] != num_envs:
+            if self._perturb_gen is None:
+                self._perturb_gen = torch.Generator(device="cpu")
+                self._perturb_gen.manual_seed(torch.initial_seed() + _PREGRASP_PERTURB_SEED_SALT)
+            angle = torch.rand(num_envs, generator=self._perturb_gen, dtype=torch.float64) * (2.0 * math.pi)
+            length = torch.rand(num_envs, generator=self._perturb_gen, dtype=torch.float64) * self._perturb_max_m
+            xy = torch.stack([length * torch.cos(angle), length * torch.sin(angle)], dim=-1)
+            self._pregrasp_perturb_xy_w = xy.to(device=device, dtype=dtype)
+        return self._pregrasp_perturb_xy_w
 
     # ------------------------------------------------------------------
     # Phase helpers
@@ -476,6 +512,7 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
             self._initial_ee_pos_w = None
             self._gripper_down_yaw_w = None
             self._gripper_down_yaw_offset_w = None
+            self._pregrasp_perturb_xy_w = None
 
     def reset(self) -> None:
         self._step_count = 0
@@ -485,6 +522,7 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         self._initial_ee_pos_w = None
         self._gripper_down_yaw_w = None
         self._gripper_down_yaw_offset_w = None
+        self._pregrasp_perturb_xy_w = None
 
     # ------------------------------------------------------------------
     # IK / control helpers (same as CupStackingStateMachine)
