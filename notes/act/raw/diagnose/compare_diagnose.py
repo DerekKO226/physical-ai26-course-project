@@ -3,6 +3,9 @@
 For each run and block: success, missed / dropped counts, and the hand-minus-block offset (xy distance and z, cm)
 at the end of align (pre-grasp hold, v3 only), just before the gripper closes ("pre-close": end of approach, or of
 descend in v3) and at the end of grasp; finger width (cm) at the end of grasp and of lift.
+Runs with the pre-grasp alignment also get a second line: the xy offset at the end of the approach that stops above
+the block ("pre-align"), the xy distance the align phase moved the hand relative to the block ("corrected") and the
+drawn approach perturbation length (v3b), all cm mean/max.
 
 Usage: python3 compare_diagnose.py <run.jsonl> [<run.jsonl> ...]
 """
@@ -60,6 +63,14 @@ def main(paths):
             wl = stats([e["objects"][b].get("width_lift", float("nan")) for e in eps])
             print(f"   {b:12s}  {missed:4d} {dropped:4d} |                {a_xy}  {p_xy}  {g_xy} "
                   f"|                {a_z}  {p_z} | {wg} / {wl}")
+            objs = [e["objects"][b] for e in eps]
+            if any(isinstance(o.get("hand_minus_obj_pre_align"), list) for o in objs):
+                pa_xy, _ = offset_cols(eps, b, "hand_minus_obj_pre_align")
+                corr = [math.hypot(o["hand_minus_obj_pre_align"][0] - o["hand_minus_obj_align"][0],
+                                   o["hand_minus_obj_pre_align"][1] - o["hand_minus_obj_align"][1])
+                        for o in objs if isinstance(o.get("hand_minus_obj_pre_align"), list)]
+                pert = [math.hypot(*o["perturb_xy"]) for o in objs if isinstance(o.get("perturb_xy"), list)]
+                print(f"   {'':12s}            | pre-align {pa_xy}  corrected {stats(corr)}  perturb {stats(pert)}")
 
 
 if __name__ == "__main__":
