@@ -766,3 +766,13 @@ log：`/c/pai/rc_every.log`、`rc_od3.log`、`rc_rr1.log`、`od3_v1_nas50.log` (
 - **`--rerender_on_reset 3` 修好第 2 輪之後的舊畫面**；第 1 輪開頭是另一個現象 (場景剛建立後的頭幾幀，rerender 1-5 都約 36-38)，只影響每次評估的前 4 個 episode，先不處理
 - E 改為 rerender 3 (chain12)，之後自動訓練 act_v2
 - 背景鏈 chain10-12 副本在 `raw/rollout/`
+
+### 9.14 E：act_v1 nas50 + `--rerender_on_reset 3` (chain12，2026-12-06 12:35-13:02 臺灣時間)
+
+log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、seed 42、每步渲染；27.5 分鐘)
+
+- **20/50 (40%，Wilson CI 28-54%)**；rerender 0 為 19/50、20/50、26/50 = 65/150 (43%)。P(X ≤ 20) ≈ 0.40 → **修正舊畫面後成功率沒有可量測的變化**
+- 失敗型態與 rerender 0 相同：(0,0,0) 19/30
+- green 第一次進盒時間呈雙峰：第一次就成功約 11-12 s、重試後約 26-29 s。15 s 內進盒：rr3 12/50，rerender 0 三次為 16、18、24 (合計 58/150)；單尾 p ≈ 0.04，但這是看過多個指標後挑出的，**證據弱**，至少可說沒有看到修正帶來的改善 (od3 也是 12/50)
+- 結論：reset 舊畫面確實是評估流程的不一致 (§9.8、9.9 有實例：個別 episode 在 0.3 s 閉合夾爪)，但對 act_v1 的整體成功率影響在 50 eps 的誤差內。主要評估維持 rerender 0 (與排行榜一致)
+- 給助教的訊息草稿：`notes/act/ta_message_draft.md` (未送出，使用者決定)
