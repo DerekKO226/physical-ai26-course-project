@@ -93,7 +93,7 @@
 | checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug}` (20k-100k)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug}/pretrained_model` |
 | state machine | `packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` (`_PREGRASP_*` 常數、`_PREGRASP_XY_SHIFT_PER_OBJECT`)；`--sm_const` 覆寫 (`overrides.py`) |
 | 診斷結果 | `notes/act/raw/diagnose/` (基準 `v1dist_seed1_x4`、v3 第一版 `v3align_seed1_x4`、修正版 `v3align2_seed1_x4`) |
-| rollout 工具 | `scripts/rollout.py`：`EpisodeProgress`、`StepTrace` (`--trace_dir`)、`--profile_steps`、`--render_on_demand`/`--render_check` (未驗證) |
+| rollout 工具 | `scripts/rollout.py`：`EpisodeProgress`、`StepTrace` (`--trace_dir`)、`--profile_steps`、`--render_check` (`--render_check_round_start`)、`--rerender_on_reset`、`--render_on_demand` (不等價，勿用) |
 | trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te}`；Windows `outputs/trace/trace_v1_aug_nas50` (未分析) |
 | 背景鏈副本 | `notes/act/raw/rollout/chain*.sh` |
 | 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/` |
