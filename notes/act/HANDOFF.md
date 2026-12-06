@@ -104,7 +104,7 @@
 1. **chain15 (v3 錄製) 結束後** (約 12-07 04:00)：兩個資料集 rsync 到 WSL (`--exclude images`) → `check_record.py` + 縮圖 → ingest/verify → 合併 `toyblocks_v3_merged` = v3_base + v3_extra (指令同 v2，不要加 `--root`) → 抽查合併正確
 2. 訓練 **act_v3** (與 act_v2 相同設定：fp32、100k steps，約 3.8 小時) → nas50 50 eps (每步渲染、rerender 0) + 8 eps trace → 與 act_v2 (3/50)、act_v1 (65/150) 比較；重點看 green 閉合時手高、xy 偏移、blue 是否變差 (v3 blue 閉合較高)、懸停卡住
 3. 候選 (依結果選)：
-   - **夾取容忍度測試** (§9.17)：diagnose 在夾取點注入 xy 誤差，比較基準與 v3 示範的成功率 (需要先加一個 state machine 常數或參數)
+   - **夾取容忍度測試** (§9.17)：已備好 18 個 `.cmd` (`C:\pai\tol\`，產生器 `raw/diagnose/make_tolerance_cmds.py`；基準/v3 × 9 種 xy 誤差 × 16 eps，約 2.4 小時)，輸出 `outputs/diagnose/tol_*.jsonl`，用 `compare_diagnose.py` 或直接讀 `lifted`
    - act_v2 / act_v3 訓練更久 (例如 300k steps，約 3 epoch 以上)，看閉合時機是否改變
    - 修改示範的閉合高度 (更低、更深的夾取)，讓示範對定位誤差更有容忍度
    - DAgger 式修正資料、v3b (DART 式擾動)
