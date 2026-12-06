@@ -6,21 +6,18 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-06 07:05 臺灣時間 (第 5 次對話進行中)
+最後更新：2026-12-06 13:15 臺灣時間 (第 5 次對話進行中)
 
 ---
 
 ## 1. 現況
 
-**正在跑**：v2 正式錄製 `toyblocks_v2_extra` (Windows，seed 2、4 env、`--num_demos 152` = 38 輪，每輪約 8.3 分鐘)。
-06:20 開始，**預計約 11:40 完成**。進度：`grep -a "success\." /c/pai/gen_v2_extra.log | tail -1`；結束時 log 有 `Completed all 152 episodes`。
-這是從上一個對話的背景工作啟動的 (WSL bash 呼叫 cmd.exe)，新對話不會收到完成通知，要自己看 log；停止方法見 §3。
+**正在跑** (使用者在睡覺，授權全自動繼續、不用問)：
+- `/c/pai/chain12.sh` (log `/c/pai/chain12.log`)：E 已完成，現在**訓練 act_v2** (`outputs/train_act_v2.log`，13:02 開始，9.3 steps/s，**預計約 16:05 結束**)，結束後把 checkpoint 複製到 Windows
+- `/c/pai/chain13.sh` (log `/c/pai/chain13.log`)：等 chain12 → act_v2 nas50 50 eps (每步渲染、rerender 0，約 30 分鐘) → 8 eps trace `trace_v2_nas50` → **v3 測試錄製** `toyblocks_v3_test` (8 eps，seed 2、4 env、v3 開關)。預計約 17:30 結束
+- 這兩個鏈是本對話用 run_in_background 啟動的；新對話不會收到通知，要看 log
 
-**排在錄製之後** (第 5 次對話啟動)：`/c/pai/chain10.sh` (log `/c/pai/chain10.log`)，等錄製程序結束後依序跑：A/B/C 三個短的 render_check (每步渲染、on-demand 3、rerender 1)，D act_v1 nas50 on-demand 3 50 eps，E act_v1 nas50 `--rerender_on_reset 1` 50 eps (每步渲染)。約 1.5 小時。設計與目前發現見 experiment_log §9.8。
-使用者決定 (12-06 早上)：按需渲染繼續除錯；rerender 當實驗測 (主要評估維持 0，因為排行榜大概也是 0)；v3 不用先看 GUI，錄前幾個 episode 後給使用者看停留時的腕部畫面。
-**chain10 E 結果出來後**：使用者會向助教詢問 rerender 問題 (先告知隊友)；由我起草訊息，附 E 的成功率對比與 trace 實例 (§9.9)，語言先問使用者。
-
-**主要結果** (rollout 一律用評估檔、`--seed 42`；細節 experiment_log §6-9)：
+**主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
 
 | 實驗 | 成功率 (50 eps) | 重點 |
 |---|---|---|
@@ -29,14 +26,18 @@
 | act_v1 + temporal ensembling | 17/50、19/50 | 抖動消失但失敗型態不變 |
 | **act_v1 + nas50** | 19/50、20/50、26/50 → **65/150 = 43%** | **目前最佳** |
 | act_v1 + nas25 | 0/50、1/50 | |
-| act_v1_aug (顏色 augmentation) + nas50 | 23/50 | **沒幫助**，暗光 4/19 (act_v1 同光照 8/19) (§9.3) |
+| act_v1_aug (顏色 augmentation) + nas50 | 23/50 | 沒幫助 (§9.3、9.9) |
+| act_v1 nas50 + 按需渲染 N=3 | 12/50 | **顯著變差** (p≈0.01)，按需渲染擱置 (§9.11、9.12) |
+| act_v1 nas50 + rerender 3 | 20/50 | 修掉舊畫面，成功率不變 (§9.14) |
 
-**已知的失敗原因** (§8.5-8.8)：第一次夾取定位不準 (夾空的手偏 2-6 cm，示範上限約 2-3 cm)，夾空後照示範節奏重試、不修正。抖動不是瓶頸；暗光較差但不是亮度不變性問題。
+**已知的失敗原因** (§8.5-8.8、9.9)：第一次夾取定位不準 (夾空的手偏 2-6 cm)，夾空後照示範節奏重試、不修正。少見：在方塊上方懸停卡住 (aug ep07，11-19 s)。
 
-**第 4 次對話完成的事** (§9)：
-- **v3 state machine (低處停留對準)**：手停在方塊上方 0.17 m (約比夾取高 6 cm)、停 60 步、1 mm/step 下降 60 步；開啟對準時接近目標加每個方塊的 xy 偏移，讓閉合位置與舊示範相同 (沒加之前 green 20/32 夾空)。修正後診斷 **32/32** (§9.4、9.7)。預設關閉，v0-v2 行為不變
-- v2 多 env 錄製測試通過 (§9.5)
-- **加速** (§9.2、9.6)：rollout policy 佇列優化 (等價，1.24x)；按需渲染 `--render_on_demand` 3.4x 但**影像正確性未驗證，不能用於正式評估** (`--render_check` 的對照組失敗，檢查本身讀不到新畫面)；訓練 bf16 只快約 10%、加 worker 無效 → **訓練維持 fp32**
+**第 5 次對話完成的事** (§9.8-9.14)：
+- v2 錄製 149 eps (152 次嘗試)、檢查/verify 通過；合併 `toyblocks_v2_merged` = v1 47 + v2 149 = **196 eps**，抽查與來源相同 (§9.10)
+- **reset 舊畫面**：課程設定沒設 `num_rerenders_on_reset` (IsaacLab 預設 0)，每輪第一次推論看到上一輪最後一幀 (常是自動 reset 後的另一個場景)；錄製資料沒有這問題。`--rerender_on_reset 3` 可修好第 2 輪起 (1 不夠)；第 1 輪開頭另有現象。對 act_v1 成功率無可量測影響。主要評估維持 0 (排行榜大概是 0)
+- **render_check 修正** (相機 update_period 1/30 s，時間步 0 不會讓相機過期)；**按需渲染不等價**，N=3-16 都一樣 → 擱置，正式評估只用每步渲染 (現在 50 eps 約 27-30 分鐘)
+- act_v1_aug trace 分析 (§9.9)；新增 `--render_check_round_start`
+- 給助教的訊息草稿 `notes/act/ta_message_draft.md` (中英文，**未送出**；使用者要先告知隊友再決定)
 
 ## 2. 背景與使用者偏好
 
@@ -44,8 +45,8 @@
 - 本地分支 `act`，**不推到 GitHub**；不用 HF / W&B (訓練加 `--wandb.enable=false --policy.push_to_hub=false`)；commit 不加 AI co-author
 - 使用者在意速度：長工作排成背景鏈 (`/c/pai/chain*.sh`)，GPU 不要閒著；不再提供資訊的實驗可以停
 - 方向：先提升「第一次就夾中」；夾空後補救 (DAgger 式修正) 之後再說。**一次只改一個變因**
-- 授權 (2026-12-06 凌晨)：v3 正式錄製在診斷 32/32、高度符合、錄製縮圖檢查過後就可以錄 (已滿足前兩項；縮圖在錄 v3 前幾個 episode 後檢查)。使用者可能想先在 GUI 看 v3 動作，**開錄 v3 前先問一聲**
-- 待使用者決定：按需渲染要不要繼續除錯 (我建議先擱置)；`num_rerenders_on_reset = 0` 造成每輪第一次推論看到上一輪最後畫面 (§9.2)，要不要修 (會改變評估條件)
+- v3：使用者不需要先看 GUI (12-06 早上)。錄製前幾個 episode (v3_test) 後，檢查縮圖並截「方塊上方停留時」的腕部畫面給使用者看；檢查沒問題就直接錄正式 v3，不用再問
+- 已決定：按需渲染擱置 (§9.12)；rerender 當實驗，主要評估維持 0；給助教的訊息等使用者告知隊友後自己決定送不送
 
 ## 3. 環境 (重要，別重新摸索)
 
@@ -99,12 +100,16 @@
 
 ## 5. 下一步 (照順序，GPU 一次一件)
 
-1. **v2 錄製完成後** (約 11:40-12:00，chain10 同時佔用 GPU 約 1.5 小時，資料處理用 CPU 可並行)：確認 log 有 `Completed`、成功數 ≥150 → `rsync -a --exclude images` 到 WSL → `check_record.py` 檢查 + 看縮圖 → `store.py ingest` / `verify`
-2. 合併 v1 + v2：`HF_LEROBOT_HOME=$PWD/datasets uv run lerobot-edit-dataset --repo_id local/toyblocks_v2_merged --operation.type merge --operation.repo_ids "['local/toyblocks_v1_evalcenter', 'local/toyblocks_v2_extra']"` (不要加 `--root`) → ingest/verify
-3. 訓練 **act_v2** (fp32、100k steps、約 3.1 小時，指令同 §3) → nas50 4 env 50 eps rollout (`--step_hz 0`) + 8 eps trace；與 act_v1 (65/150) 比較成功率、missed 數、夾取偏移
-4. **v3 錄製** (先問使用者要不要先看 GUI)：與 v2 相同初始條件 (`--seed 2 --num_envs 4`) 加 v3 開關，數量要讓合併後與 v2_merged 相同 (約 197 eps；v1 部分可用 `--seed 1 --num_envs 4` 補約 47 個)。每個 episode 2790 步，估計比 v2 慢約 15%。錄前幾個 episode 後先跑 `check_record.py` 看縮圖
-5. 訓練 act_v3 → rollout → 比較 v1 / v2 / v3
-6. 之後候選：DAgger 式修正資料、v3b (DART 式擾動)、針對性補資料、按需渲染除錯
+1. **chain13 結束後** (約 17:30)：
+   - act_v2 結果：log `/c/pai/act_v2_nas50.log`，rollout jsonl 複製到 `notes/act/raw/rollout/act_v2_nas50_x4_rollout_<ts>.jsonl`，`progress_summary.py` 看 missed/first-entry；與 act_v1 (65/150) 比較 (Wilson CI、Fisher)
+   - trace：rsync `outputs/trace/trace_v2_nas50` 到 WSL，`analyze_trace.py` (夾取偏移、懸停卡住)
+   - v3_test：rsync 到 WSL → `check_record.py` + 縮圖 → 截停留時的腕部畫面 (存 `notes/act/raw/record/`) 給使用者
+2. **v3 正式錄製** (v3_test 檢查通過後直接開始)：兩段，讓合併後的初始條件分布與 v2_merged 對應：
+   - `--seed 2 --num_envs 4 --num_demos 152` 加 `--sm_const _PREGRASP_ALIGN_STEPS=60 --sm_const _PREGRASP_DESCENT_STEPS=60` → `toyblocks_v3_extra`
+   - `--seed 1 --num_envs 4 --num_demos 48` 同樣開關 → `toyblocks_v3_base` (對應 v1 的 47 個；v1 是單 env 錄的，初始條件不會完全相同)
+   - v3 每 episode 2790 步，v2 實測約 2.3 分鐘/episode → v3 約 2.6 分鐘，200 次約 **8.5-9 小時**
+3. 合併 v3_base + v3_extra → `toyblocks_v3_merged` → 訓練 act_v3 → rollout + trace → 比較 v1 / v2 / v3 (特別看第一次夾取成功率、夾取偏移、懸停卡住)
+4. 之後候選：DAgger 式修正資料、v3b (DART 式擾動)、針對性補資料
 
 ## 6. 已知問題 / 注意事項
 
@@ -117,7 +122,7 @@
 - `store.py compare` 會在 store 的 `findings/` 留下結果檔，測試用的 log 跑完要刪
 - `pkill -f <pattern>` 會比對到自己的指令列而回傳 144，屬正常；kill 前先用 `/proc/<pid>/cmdline` 確認目標
 - Windows clone 根目錄有 Isaac Sim 產生的 `ucode.elf` (untracked)。`C:\pai\` 下的 `*.log` 可刪，重要數據已在 `notes/act/raw/`
-- `--render_check` 讀不到新畫面 (對照組也是 0)，在查明前不要相信它的結果；`--render_on_demand` 未驗證
-- task 的 `num_rerenders_on_reset = 0`：reset 後不渲染，每輪第一次推論的影像是上一輪最後一幀 (歷來所有評估都如此)
+- `--render_on_demand` 會改變影像與 policy 行為 (§9.11-9.12)，不要用於評估；`--render_check` 已修正 (commit `5c16fe9`)
+- task 的 `num_rerenders_on_reset = 0`：每輪第一次推論的影像是上一輪最後一幀 (歷來所有評估都如此，主要評估維持)；`--rerender_on_reset 3` 可修 (§9.13)
 - 診斷 `diagnose_state_machine.py` 32 eps 約 12-20 分鐘；v3 用 `--sm_const` 開啟，header 會記錄覆寫值
 - bash 對 SIGTERM 要等前景 `sleep` 結束才處理；kill 鏈時連它的 `sleep` 子程序一起 kill。用 python 改寫 .sh 後要重新 `chmod +x`
