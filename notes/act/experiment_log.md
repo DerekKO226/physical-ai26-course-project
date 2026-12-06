@@ -804,3 +804,10 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 
 - 8/8 成功，每個 2785 frames，關節最大跳動 0.021-0.043，初始位置與 v2_extra ep0-7 相同 (同 seed)；閉合在第 465、1395、2325 幀
 - 腕部畫面 `raw/record/v3_test_wrist_align.jpg`：停留期間 (第 360-410 幀) green 穩定在兩指中間、畫面中下方，之後慢慢下降到閉合 → 符合設計，開始正式錄製 (chain15：v3_extra seed 2 × 152、v3_base seed 1 × 48，約 9 小時)
+
+### 9.17 act_v1 20k checkpoint (1.4 epoch)：0/50，但失敗型態與 act_v2 不同 (chain14，18:04-18:43)
+
+- log `raw/rollout/act_v1_020k_nas50_x4_rollout_20261206-180501.jsonl`：**0/50**；trace `trace_v1_020k_nas50` 1/8，`raw/trace/analysis_v1_020k.txt`
+- 失敗型態：green 閉合 xy 偏移中位數 **5.4 cm** (act_v2 1.5-3.0、act_v1 100k 1.6)，抖動 **4.18 次/s** (act_v2 1.38、act_v1 100k 1.60)，chunk 邊界動作跳動 0.073 rad (act_v2 0.044)
+- → act_v1 20k 是「定位與平順度都還沒學好」的訓練不足；**act_v2 的定位和平順度都和充分訓練的 act_v1 一樣好**，失敗只在閉合時機/高度 (§9.15)。所以 act_v2 不是同一種訓練不足。但訓練更久是否會改變閉合時機，仍未測
+- 驗證 §9.15 假設的乾淨做法 (之後 GPU 有空時)：用 diagnose 在 state machine 的夾取點注入 xy 誤差 (例如 ±1、±2 cm)，比較基準示範與 v3 的夾取成功率 → 直接量「示範的夾取設計對定位誤差的容忍度」
