@@ -811,3 +811,39 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 失敗型態：green 閉合 xy 偏移中位數 **5.4 cm** (act_v2 1.5-3.0、act_v1 100k 1.6)，抖動 **4.18 次/s** (act_v2 1.38、act_v1 100k 1.60)，chunk 邊界動作跳動 0.073 rad (act_v2 0.044)
 - → act_v1 20k 是「定位與平順度都還沒學好」的訓練不足；**act_v2 的定位和平順度都和充分訓練的 act_v1 一樣好**，失敗只在閉合時機/高度 (§9.15)。所以 act_v2 不是同一種訓練不足。但訓練更久是否會改變閉合時機，仍未測
 - 驗證 §9.15 假設的乾淨做法 (之後 GPU 有空時)：用 diagnose 在 state machine 的夾取點注入 xy 誤差 (例如 ±1、±2 cm)，比較基準示範與 v3 的夾取成功率 → 直接量「示範的夾取設計對定位誤差的容忍度」
+
+## 10. 第 6 次對話 (2026-12-06 19:20 臺灣時間起)
+
+### 10.1 停掉 v3 正式錄製，改做 v3b (使用者決定，19:30)
+
+- 使用者看了 `raw/record/v3_test_wrist_align.jpg` 的看法：在角度相同的情況下，v3 和 v2 的夾取看起來差不多，沒有明顯改善
+- 確實是這樣設計的：§9.4/9.7 調整了 v3 的停留點，讓閉合前手的位置和 v0-v2 相同。v3 只多了「上方停留 + 慢速垂直下降」，以及 green 閉合時手低 1.1 cm (blue 反而高 1 cm)
+- 根本問題：state machine 知道方塊的真實位置，示範一開始就對得很準，停留那段畫面裡方塊始終在正中間，**policy 學不到「看到方塊偏了該怎麼修正」**。但 act_v1/act_v2 失敗的原因正是手偏了 1-2 cm 卻沒有修正 (§8.5-8.8、9.15)
+- 決定：停掉 chain15 (v3_extra 錄到 16/152 就中止，Windows 上的 `toyblocks_v3_extra` 是半成品，不使用)，改做 **v3b = v3 + DART 式 approach 擾動**。這樣一次改了兩個變因 (停留 + 擾動)，使用者知道並接受
+
+### 10.2 v3b 設計 (commit `b02940a`，參數由使用者決定)
+
+- `_PREGRASP_PERTURB_MAX_M` (預設 0 = 關閉)：每個方塊的 approach 目標加一個隨機 xy 偏移，方向均勻分布，長度在 [0, 3 cm] 均勻分布
+- align 前 `_PREGRASP_PERTURB_RECOVER_STEPS` = 30 步，目標從偏的位置線性移回 v3 的停留點，後 30 步停在原位；之後的 descend/grasp 和 v3 相同
+- 偏移用獨立的 `torch.Generator` (種子 `torch.initial_seed()` + 常數)，不消耗全域 RNG → **初始位置與 yaw jitter 和同 seed 的 v2/v3 完全相同** (v3b_test 與 v3_test 初始位置差 0.0)
+- 注意：錄下來的動作是實際執行的動作，所以 approach 那段的動作是往偏的位置走 (不是 DART 原版「執行有擾動、標籤用乾淨動作」)。偏移平均為 0，從畫面也看不出這次會偏哪邊，期望 policy 平均起來學到往中間走；真正有用的是 align 的修正段
+- 離線檢查 (WSL，用假的 isaaclab 模組)：長度 0-3 cm、平均 1.5 cm、xy 平均約 0；同一個 seed 可重現；權重第 0 步 0.967、第 29 步 0；擾動開啟但沒開 align 時會報錯
+- 診斷 `diagnose_state_machine.py` 新增 `hand_minus_obj_pre_align` (停在方塊上方的 approach 結束時) 與 `perturb_xy`；`compare_diagnose.py` 新增 pre-align / corrected / perturb 欄
+
+### 10.3 v3b 診斷 (`raw/diagnose/v3b_seed1_x4.jsonl`，seed 1、4 env、32 eps，19:30-19:42)
+
+- **32/32 成功，沒有 missed/dropped** (v3align2 也是 32/32)
+- approach 結束 (修正前) 手相對 v3 停留點：green 平均偏 1.6 cm (最大 3.1)、blue 2.8 (4.8，含原本的 2.6 cm 偏移)、red 1.8 (3.8)；align 修正距離與抽到的偏移一致 (green 1.7 vs 1.6)
+- align 結束：green 0.3 cm (最大 0.7；v3 是 0.3/0.3)；閉合前位置與高度和 v3 相同 (green 0.2 cm、11.7 cm)；閉合寬度相同
+
+### 10.4 v3b 測試錄製 `toyblocks_v3b_test` (seed 2、4 env、8 eps，19:45-20:06)
+
+- 8/8 成功，每個 2785 frames，關節最大跳動 0.022-0.043 (v3_test 相同範圍)，`check_record.py` OK
+- 腕部畫面 `raw/record/v3b_test_wrist_correction.jpg` (green，f340-f465)：ep0 方塊從左下、較遠處移到中央，ep3 從右側移到中央，ep5 從左上移到中央；ep1/ep2 偏移小、幾乎不動；閉合畫面和 v3 相同。使用者看過後同意正式錄製並全自動進行
+- 新工具 `raw/record/wrist_frames.py` (指定 episode 與 frame 的畫面網格)
+
+### 10.5 v3b 正式錄製與 act_v3b (chain16/17，進行中)
+
+- chain16 (20:10 開始)：`toyblocks_v3b_extra` (seed 2、152 次) → `toyblocks_v3b_base` (seed 1、48 次)
+- chain17 (等 chain16 結束)：rsync → check_record → 合併 `toyblocks_v3b_merged` (base 在前) → 抽查 → 訓練 act_v3b (與 act_v2 相同，100k) 並同時 ingest/verify → nas50 50 eps + 8 eps trace
+- 合併抽查的程式先用 v1+v2 → v2_merged 驗證過 (47+149=196，動作逐一相同)
