@@ -6,7 +6,7 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-06 20:15 臺灣時間 (第 6 次對話)
+最後更新：2026-12-06 22:50 臺灣時間 (第 6 次對話結束時)
 
 ---
 
@@ -15,6 +15,7 @@
 **正在跑** (第 6 次對話用 run_in_background 啟動；新對話**不會收到通知**，要自己看 log)：
 - `/c/pai/chain16.sh` (log `/c/pai/chain16.log`，20:10 開始) = **v3b 正式錄製**：`toyblocks_v3b_extra` (seed 2、4 env、152 次，log `/c/pai/gen_v3b_extra.log`，預計 12-07 約 02:20 結束) → `toyblocks_v3b_base` (seed 1、48 次，`gen_v3b_base.log`，約 04:20 結束)
 - `/c/pai/chain17.sh` (log `/c/pai/chain17.log`) 等 chain16 結束後自動執行：rsync → `check_record` → 合併 `toyblocks_v3b_merged` (base 在前) → 抽查 → 訓練 **act_v3b** (約 08:20 結束，log `outputs/train_act_v3b.log`) + 同時 ingest/verify (`outputs/store_v3b_*.log`) → 複製 checkpoint → nas50 50 eps (`/c/pai/act_v3b_nas50.log`) + 8 eps trace (`trace_v3b_nas50`) → 約 **12-07 09:00** 出現 `all done`。任何檢查失敗都會印出原因並停止
+- 22:46 檢查：v3b_extra 64/152 (1 次失敗，第 51 次；失敗的自動丟棄)，約 2.4 分鐘/次，時程照預估；chain17 在等 chain16 (pid 1181652)
 - 進度：`grep -a "success\.\|fail\." /c/pai/gen_v3b_extra.log | tail -1`；活著：`pgrep -af "chain1[67].sh"`；waiter：`until grep -q "all done" /c/pai/chain17.log; do sleep 60; done`
 
 **v3 已停** (使用者決定，experiment_log §10.1)：v3 的閉合位置刻意和 v2 相同，示範裡方塊一直在正中間，教不了修正。改做 **v3b = v3 + DART 式擾動**：approach 目標隨機偏 0-3 cm，align 前 30 步修回 (§10.2-10.4)。診斷 32/32、測試錄製 8/8，使用者看過腕部畫面 `raw/record/v3b_test_wrist_correction.jpg` 後同意正式錄製並全自動進行。Windows 上的 `toyblocks_v3_extra` (16 eps 半成品) 不使用
