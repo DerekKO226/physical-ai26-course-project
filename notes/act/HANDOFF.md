@@ -6,15 +6,18 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-06 18:15 臺灣時間 (第 5 次對話進行中)
+最後更新：2026-12-06 19:25 臺灣時間 (第 5 次對話結束時)
 
 ---
 
 ## 1. 現況
 
-**正在跑** (使用者在睡覺，授權全自動繼續、不用問)：
-- `/c/pai/chain15.sh` (log `/c/pai/chain15.log`)：等 chain14 → **v3 正式錄製** `toyblocks_v3_extra` (seed 2、4 env、152 次) → `toyblocks_v3_base` (seed 1、4 env、48 次)。約 9 小時，**預計 12-07 早上 4 點左右結束**。進度 `grep -a "success\.\|fail\." /c/pai/gen_v3_extra.log | tail -1`
-- 這些鏈是本對話用 run_in_background 啟動的；新對話不會收到通知，要看 log
+**正在跑**：`/c/pai/chain15.sh` (log `/c/pai/chain15.log`) = **v3 正式錄製**，18:43 開始：
+- 先 `toyblocks_v3_extra` (seed 2、4 env、`--num_demos 152`，log `/c/pai/gen_v3_extra.log`)：19:22 時 16/152，約 2.4 分鐘/episode → **約 00:50 結束**
+- 再 `toyblocks_v3_base` (seed 1、4 env、`--num_demos 48`，log `/c/pai/gen_v3_base.log`) → **約 03:00 結束**；chain15.log 最後一行是 `all done`
+- 進度：`grep -a "success\.\|fail\." /c/pai/gen_v3_extra.log | tail -1` (計數含失敗)；結束時 log 有 `Completed all N episodes`
+- 這是第 5 次對話用 run_in_background 啟動的；新對話**不會收到完成通知**，要自己看 log (可寫一個 `until grep -q "all done" /c/pai/chain15.log; do sleep 30; done` 的背景 waiter 來取得通知)
+- 確認還活著：`pgrep -af chain15.sh`；Windows 端 `powershell.exe -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*generate.py*" -and $_.Name -ne "powershell.exe" } | ForEach-Object { $_.ProcessId }'`
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
 
@@ -33,17 +36,21 @@
 
 **已知的失敗原因** (§8.5-8.8、9.9)：第一次夾取定位不準 (夾空的手偏 2-6 cm)，夾空後照示範節奏重試、不修正。少見：在方塊上方懸停卡住 (aug ep07，11-19 s)。
 
-**第 5 次對話完成的事** (§9.8-9.14)：
+**第 5 次對話完成的事** (§9.8-9.17)：
 - v2 錄製 149 eps (152 次嘗試)、檢查/verify 通過；合併 `toyblocks_v2_merged` = v1 47 + v2 149 = **196 eps**，抽查與來源相同 (§9.10)
 - **reset 舊畫面**：課程設定沒設 `num_rerenders_on_reset` (IsaacLab 預設 0)，每輪第一次推論看到上一輪最後一幀 (常是自動 reset 後的另一個場景)；錄製資料沒有這問題。`--rerender_on_reset 3` 可修好第 2 輪起 (1 不夠)；第 1 輪開頭另有現象。對 act_v1 成功率無可量測影響。主要評估維持 0 (排行榜大概是 0)
 - **render_check 修正** (相機 update_period 1/30 s，時間步 0 不會讓相機過期)；**按需渲染不等價**，N=3-16 都一樣 → 擱置，正式評估只用每步渲染 (現在 50 eps 約 27-30 分鐘)
 - act_v1_aug trace 分析 (§9.9)；新增 `--render_check_round_start`
 - 給助教的訊息草稿 `notes/act/ta_message_draft.md` (中英文，**未送出**；使用者要先告知隊友再決定)
+- **act_v2 = 3/50** (§9.15)：排除了資料錯誤 (時序、動作/狀態、影像對錯 episode、延遲都正常；離線預測閉合時間正確)。閉環時 act_v2 照示範時機閉合 (手比方塊高 12.2-12.8 cm，示範 12.8)，xy 偏 ≥1 cm 就夾空；act_v1 晚閉合、手低 (11.4-12.0) 反而穩。假設：示範夾取對定位誤差容忍度低。act_v1 20k (0/50) 的失敗不同 (定位 5 cm、抖動)，所以不是同一種訓練不足 (§9.17)，但「訓練更久」仍未測
+- v3 測試錄製 8/8，停留時腕部畫面 `raw/record/v3_test_wrist_align.jpg` (**使用者還沒看過，新對話開始時提醒**)；v3 green 閉合手高 11.7 cm (低 1.1 cm)、blue 11.7 (基準 10.7，高 1 cm) (§9.15-9.16)
+- 夾取容忍度測試的指令已備好 (`C:\pai\tol\*.cmd`)
 
 ## 2. 背景與使用者偏好
 
 - 課程：NYCU Physical AI 期末專題 (spec `../../../docs/Course Project Spec.pdf`)；主題是 evaluation feedback loop。小組選 Toy Blocks，我們負責 **ACT**。報告截止 **2026-12-22** (英文 PDF，15 頁內)
 - 本地分支 `act`，**不推到 GitHub**；不用 HF / W&B (訓練加 `--wandb.enable=false --policy.push_to_hub=false`)；commit 不加 AI co-author
+- 使用者睡覺或離開時會授權全自動繼續 (先回答待決問題，之後不用問)
 - 使用者在意速度：長工作排成背景鏈 (`/c/pai/chain*.sh`)，GPU 不要閒著；不再提供資訊的實驗可以停
 - 方向：先提升「第一次就夾中」；夾空後補救 (DAgger 式修正) 之後再說。**一次只改一個變因**
 - v3：使用者不需要先看 GUI (12-06 早上)。錄製前幾個 episode (v3_test) 後，檢查縮圖並截「方塊上方停留時」的腕部畫面給使用者看；檢查沒問題就直接錄正式 v3，不用再問
@@ -90,18 +97,19 @@
 | 項目 | 位置 |
 |---|---|
 | 資料集 v0 (50 eps) / v1 (評估中心 ±5 cm + 評估光照，47 eps，錄製 seed 1、單 env) | `datasets/local/toyblocks_v0_default`、`toyblocks_v1_evalcenter`；store 同名 |
-| v2 測試 (8 eps，seed 2、4 env，不使用) / v2 正式 (錄製中) | Windows `datasets/local/toyblocks_v2_test`、`toyblocks_v2_extra` |
-| checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug}` (20k-100k)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug}/pretrained_model` |
+| v2 (seed 2、4 env，149 eps) / 合併 v1+v2 (196 eps) | WSL `datasets/local/toyblocks_v2_extra`、`toyblocks_v2_merged`；store 同名。v2_test (8 eps，不使用) 只在 Windows |
+| v3 測試 (8 eps，v3 開關) / v3 正式 (錄製中) | WSL `datasets/local/toyblocks_v3_test`；Windows `toyblocks_v3_extra`、`toyblocks_v3_base` (錄製中) |
+| checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k}/pretrained_model` |
 | state machine | `packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` (`_PREGRASP_*` 常數、`_PREGRASP_XY_SHIFT_PER_OBJECT`)；`--sm_const` 覆寫 (`overrides.py`) |
-| 診斷結果 | `notes/act/raw/diagnose/` (基準 `v1dist_seed1_x4`、v3 第一版 `v3align_seed1_x4`、修正版 `v3align2_seed1_x4`) |
+| 診斷結果 | `notes/act/raw/diagnose/` (基準 `v1dist_seed1_x4`、v3 第一版 `v3align_seed1_x4`、修正版 `v3align2_seed1_x4`)；容忍度測試產生器 `make_tolerance_cmds.py` |
 | rollout 工具 | `scripts/rollout.py`：`EpisodeProgress`、`StepTrace` (`--trace_dir`)、`--profile_steps`、`--render_check` (`--render_check_round_start`)、`--rerender_on_reset`、`--render_on_demand` (不等價，勿用) |
-| trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te}`；Windows `outputs/trace/trace_v1_aug_nas50` (未分析) |
+| trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te,aug_nas50,020k_nas50}`、`trace_v2_nas50` (分析結果 `notes/act/raw/trace/analysis_*.txt`) |
 | 背景鏈副本 | `notes/act/raw/rollout/chain*.sh` |
-| 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/` |
+| 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/`；給助教的訊息草稿 `notes/act/ta_message_draft.md` |
 
 ## 5. 下一步 (照順序，GPU 一次一件)
 
-1. **chain15 (v3 錄製) 結束後** (約 12-07 04:00)：兩個資料集 rsync 到 WSL (`--exclude images`) → `check_record.py` + 縮圖 → ingest/verify → 合併 `toyblocks_v3_merged` = v3_base + v3_extra (指令同 v2，不要加 `--root`) → 抽查合併正確
+1. **chain15 (v3 錄製) 結束後** (約 12-07 03:00)：確認兩個 log 都有 `Completed`、成功數 (v3_extra 約 149、v3_base 約 47)；兩個資料集 rsync 到 WSL (`--exclude images`) → `check_record.py` + 縮圖 → ingest/verify → 合併 `toyblocks_v3_merged` = v3_base + v3_extra (指令同 v2，不要加 `--root`) → 抽查合併正確
 2. 訓練 **act_v3** (與 act_v2 相同設定：fp32、100k steps，約 3.8 小時) → nas50 50 eps (每步渲染、rerender 0) + 8 eps trace → 與 act_v2 (3/50)、act_v1 (65/150) 比較；重點看 green 閉合時手高、xy 偏移、blue 是否變差 (v3 blue 閉合較高)、懸停卡住
 3. 候選 (依結果選)：
    - **夾取容忍度測試** (§9.17)：已備好 18 個 `.cmd` (`C:\pai\tol\`，產生器 `raw/diagnose/make_tolerance_cmds.py`；基準/v3 × 9 種 xy 誤差 × 16 eps，約 2.4 小時)，輸出 `outputs/diagnose/tol_*.jsonl`，用 `compare_diagnose.py` 或直接讀 `lifted`
@@ -124,3 +132,5 @@
 - task 的 `num_rerenders_on_reset = 0`：每輪第一次推論的影像是上一輪最後一幀 (歷來所有評估都如此，主要評估維持)；`--rerender_on_reset 3` 可修 (§9.13)
 - 診斷 `diagnose_state_machine.py` 32 eps 約 12-20 分鐘；v3 用 `--sm_const` 開啟，header 會記錄覆寫值
 - bash 對 SIGTERM 要等前景 `sleep` 結束才處理；kill 鏈時連它的 `sleep` 子程序一起 kill。用 python 改寫 .sh 後要重新 `chmod +x`
+- 訓練 196 eps (2425 幀) 100k steps 約 3.8 小時 (9.3 → 實際平均約 7.2 steps/s，比 47 eps 慢)
+- `check_record.py --sheet` 產生的 PNG 很大 (v2 13 MB)，存進 notes 前先縮成 JPG (範例 `raw/record/v2_extra_sheet.jpg`)
