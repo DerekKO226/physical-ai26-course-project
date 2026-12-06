@@ -753,3 +753,16 @@ log：`/c/pai/rc_every.log`、`rc_od3.log`、`rc_rr1.log`、`od3_v1_nas50.log` (
 - **結論：按需渲染擱置，正式評估一律每步渲染**。速度改善只保留 policy 佇列優化 + `--step_hz 0` (1.24x，等價)
 
 **rerender_on_reset 2/3/5** (第一輪 step 0，腕部 +1)：38.2 / 38.8 / 36.5 (rerender 0 為 51、1 為 37.8)。渲染次數對第一輪 step 0 沒有影響 → 第一輪開頭可能是特例 (場景剛建立)。chain10d 改測第二輪開頭 (`--render_check_round_start`，commit `b75192c`)
+
+### 9.13 第二輪開頭的舊畫面與 rerender 3 (chain10d，2026-12-06 12:24-12:34 臺灣時間)
+
+`--render_check_round_start`，act_v1 nas50、4 env、8 eps (2 輪)，每步渲染。腕部 +1 / 變化 > 8 的像素 (+8)：
+
+| | 第 1 輪開頭 | 第 2 輪開頭 |
+|---|---|---|
+| rerender 0 (課程預設) | 49.4 / 98% | **53.5 / 83%** (舊畫面) |
+| rerender 3 | 36.8 / 75% | **0.77 / 4%** (新畫面；一般步驟 0.15-0.32) |
+
+- **`--rerender_on_reset 3` 修好第 2 輪之後的舊畫面**；第 1 輪開頭是另一個現象 (場景剛建立後的頭幾幀，rerender 1-5 都約 36-38)，只影響每次評估的前 4 個 episode，先不處理
+- E 改為 rerender 3 (chain12)，之後自動訓練 act_v2
+- 背景鏈 chain10-12 副本在 `raw/rollout/`
