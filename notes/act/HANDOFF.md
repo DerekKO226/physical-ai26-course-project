@@ -6,16 +6,16 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-06 13:15 臺灣時間 (第 5 次對話進行中)
+最後更新：2026-12-06 18:15 臺灣時間 (第 5 次對話進行中)
 
 ---
 
 ## 1. 現況
 
 **正在跑** (使用者在睡覺，授權全自動繼續、不用問)：
-- `/c/pai/chain12.sh` (log `/c/pai/chain12.log`)：E 已完成，現在**訓練 act_v2** (`outputs/train_act_v2.log`，13:02 開始，9.3 steps/s，**預計約 16:05 結束**)，結束後把 checkpoint 複製到 Windows
-- `/c/pai/chain13.sh` (log `/c/pai/chain13.log`)：等 chain12 → act_v2 nas50 50 eps (每步渲染、rerender 0，約 30 分鐘) → 8 eps trace `trace_v2_nas50` → **v3 測試錄製** `toyblocks_v3_test` (8 eps，seed 2、4 env、v3 開關)。預計約 17:30 結束
-- 這兩個鏈是本對話用 run_in_background 啟動的；新對話不會收到通知，要看 log
+- `/c/pai/chain14.sh` (log `/c/pai/chain14.log`)：act_v1 20k checkpoint (1.4 epoch) nas50 50 eps + 8 eps trace，測「act_v2 是否訓練不足」(§9.15)。約 18:45 結束
+- `/c/pai/chain15.sh` (log `/c/pai/chain15.log`)：等 chain14 → **v3 正式錄製** `toyblocks_v3_extra` (seed 2、4 env、152 次) → `toyblocks_v3_base` (seed 1、4 env、48 次)。約 9 小時，**預計 12-07 早上 4 點左右結束**。進度 `grep -a "success\.\|fail\." /c/pai/gen_v3_extra.log | tail -1`
+- 這些鏈是本對話用 run_in_background 啟動的；新對話不會收到通知，要看 log
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
 
@@ -29,6 +29,7 @@
 | act_v1_aug (顏色 augmentation) + nas50 | 23/50 | 沒幫助 (§9.3、9.9) |
 | act_v1 nas50 + 按需渲染 N=3 | 12/50 | **顯著變差** (p≈0.01)，按需渲染擱置 (§9.11、9.12) |
 | act_v1 nas50 + rerender 3 | 20/50 | 修掉舊畫面，成功率不變 (§9.14) |
+| **act_v2** (v1+v2 196 eps，100k = 1.68 epoch) + nas50 | **3/50** | 閉合太早 (照示範時機)，示範閉合高度對定位誤差容忍度低 (§9.15) |
 
 **已知的失敗原因** (§8.5-8.8、9.9)：第一次夾取定位不準 (夾空的手偏 2-6 cm)，夾空後照示範節奏重試、不修正。少見：在方塊上方懸停卡住 (aug ep07，11-19 s)。
 
