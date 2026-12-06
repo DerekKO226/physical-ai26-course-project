@@ -847,3 +847,8 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - chain16 (20:10 開始)：`toyblocks_v3b_extra` (seed 2、152 次) → `toyblocks_v3b_base` (seed 1、48 次)
 - chain17 (等 chain16 結束)：rsync → check_record → 合併 `toyblocks_v3b_merged` (base 在前) → 抽查 → 訓練 act_v3b (與 act_v2 相同，100k) 並同時 ingest/verify → nas50 50 eps + 8 eps trace
 - 合併抽查的程式先用 v1+v2 → v2_merged 驗證過 (47+149=196，動作逐一相同)
+- 錄製結果 (臺灣時間)：`toyblocks_v3b_extra` 12-06 20:10 至 12-07 02:20，152 次嘗試、**151 存下** (第 51 次失敗，自動丟棄)，約 2.4 分鐘/次；`toyblocks_v3b_base` 02:20-04:19，48/48
+- `check_record.py`：全部 2785 frames/episode，關節最大跳動 0.015-0.044 rad/frame (extra)，OK；縮圖 `raw/record/v3b_extra_sheet.jpg`、逐 episode 表 `raw/record/check_v3b_extra.txt`，151 個 episode 逐一目視：三個方塊依序夾起、結束時都在盒內、光照有變化、無異常
+- 合併 `toyblocks_v3b_merged`：base 48 + extra 151 = **199 eps、554215 frames**，抽查 (merged ep0 = base ep0、merged ep48 = extra ep0 的動作) 通過；ingest/verify 兩個 spec (object_pose 4/4、rect_light 9/9) 都滿足
+- 訓練 act_v3b 04:20 開始 (約 6.9 steps/s)。**注意：100k steps × batch 8 = 80 萬樣本，只有 1.44 epoch** (act_v2 1.68、act_v1 7)，和 act_v1 20k (1.4 epoch，0/50) 相近 → 訓練不足是結果的可能混淆因素
+- 因此排了 chain18 (`raw/rollout/chain18.sh`)：chain17 結束後從 100k **續訓到 200k** (2.9 epoch)，評估 `act_v3b_200k`。ACT 沒有 LR scheduler (固定 1e-5)，續訓等於訓練更久；續訓方式先用 act_v2 副本驗證過 (`--config_path=.../checkpoints/100000/pretrained_model/train_config.json --resume=true --steps=...`，步數從 100000 接續、寫入正確目錄、原 checkpoint 不變)
