@@ -207,6 +207,14 @@ parser.add_argument(
     ),
 )
 parser.add_argument(
+    "--render_check_round_start",
+    action="store_true",
+    help=(
+        "Run the --render_check measurement at the first inference of every round (where the cameras may still hold"
+        " the previous round's last frame), in addition to the --render_check count. For short check runs only."
+    ),
+)
+parser.add_argument(
     "--profile_steps",
     type=int,
     default=0,
@@ -1075,6 +1083,7 @@ def main():
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         progress.reset()
+        round_start_check = args_cli.render_check_round_start
         if trace is not None:
             trace.start_round(episodes_done // num_envs, episodes_done, batch)
 
@@ -1094,6 +1103,10 @@ def main():
                 ):
                     render_check(env, int(env.episode_length_buf[0].item()), check_cameras)
                     render_checks_left -= 1
+                elif round_start_check:
+                    print(f"[render_check] round {episodes_done // num_envs} start:", flush=True)
+                    render_check(env, int(env.episode_length_buf[0].item()), check_cameras)
+                round_start_check = False
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
