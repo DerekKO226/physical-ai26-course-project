@@ -13,7 +13,6 @@
 ## 1. 現況
 
 **正在跑** (使用者在睡覺，授權全自動繼續、不用問)：
-- `/c/pai/chain14.sh` (log `/c/pai/chain14.log`)：act_v1 20k checkpoint (1.4 epoch) nas50 50 eps + 8 eps trace，測「act_v2 是否訓練不足」(§9.15)。約 18:45 結束
 - `/c/pai/chain15.sh` (log `/c/pai/chain15.log`)：等 chain14 → **v3 正式錄製** `toyblocks_v3_extra` (seed 2、4 env、152 次) → `toyblocks_v3_base` (seed 1、4 env、48 次)。約 9 小時，**預計 12-07 早上 4 點左右結束**。進度 `grep -a "success\.\|fail\." /c/pai/gen_v3_extra.log | tail -1`
 - 這些鏈是本對話用 run_in_background 啟動的；新對話不會收到通知，要看 log
 
@@ -30,6 +29,7 @@
 | act_v1 nas50 + 按需渲染 N=3 | 12/50 | **顯著變差** (p≈0.01)，按需渲染擱置 (§9.11、9.12) |
 | act_v1 nas50 + rerender 3 | 20/50 | 修掉舊畫面，成功率不變 (§9.14) |
 | **act_v2** (v1+v2 196 eps，100k = 1.68 epoch) + nas50 | **3/50** | 閉合太早 (照示範時機)，示範閉合高度對定位誤差容忍度低 (§9.15) |
+| act_v1 20k checkpoint (1.4 epoch) | 0/50 | 定位差 5 cm、抖動大，和 act_v2 的失敗不同 (§9.17) |
 
 **已知的失敗原因** (§8.5-8.8、9.9)：第一次夾取定位不準 (夾空的手偏 2-6 cm)，夾空後照示範節奏重試、不修正。少見：在方塊上方懸停卡住 (aug ep07，11-19 s)。
 
@@ -101,16 +101,13 @@
 
 ## 5. 下一步 (照順序，GPU 一次一件)
 
-1. **chain13 結束後** (約 17:30)：
-   - act_v2 結果：log `/c/pai/act_v2_nas50.log`，rollout jsonl 複製到 `notes/act/raw/rollout/act_v2_nas50_x4_rollout_<ts>.jsonl`，`progress_summary.py` 看 missed/first-entry；與 act_v1 (65/150) 比較 (Wilson CI、Fisher)
-   - trace：rsync `outputs/trace/trace_v2_nas50` 到 WSL，`analyze_trace.py` (夾取偏移、懸停卡住)
-   - v3_test：rsync 到 WSL → `check_record.py` + 縮圖 → 截停留時的腕部畫面 (存 `notes/act/raw/record/`) 給使用者
-2. **v3 正式錄製** (v3_test 檢查通過後直接開始)：兩段，讓合併後的初始條件分布與 v2_merged 對應：
-   - `--seed 2 --num_envs 4 --num_demos 152` 加 `--sm_const _PREGRASP_ALIGN_STEPS=60 --sm_const _PREGRASP_DESCENT_STEPS=60` → `toyblocks_v3_extra`
-   - `--seed 1 --num_envs 4 --num_demos 48` 同樣開關 → `toyblocks_v3_base` (對應 v1 的 47 個；v1 是單 env 錄的，初始條件不會完全相同)
-   - v3 每 episode 2790 步，v2 實測約 2.3 分鐘/episode → v3 約 2.6 分鐘，200 次約 **8.5-9 小時**
-3. 合併 v3_base + v3_extra → `toyblocks_v3_merged` → 訓練 act_v3 → rollout + trace → 比較 v1 / v2 / v3 (特別看第一次夾取成功率、夾取偏移、懸停卡住)
-4. 之後候選：DAgger 式修正資料、v3b (DART 式擾動)、針對性補資料
+1. **chain15 (v3 錄製) 結束後** (約 12-07 04:00)：兩個資料集 rsync 到 WSL (`--exclude images`) → `check_record.py` + 縮圖 → ingest/verify → 合併 `toyblocks_v3_merged` = v3_base + v3_extra (指令同 v2，不要加 `--root`) → 抽查合併正確
+2. 訓練 **act_v3** (與 act_v2 相同設定：fp32、100k steps，約 3.8 小時) → nas50 50 eps (每步渲染、rerender 0) + 8 eps trace → 與 act_v2 (3/50)、act_v1 (65/150) 比較；重點看 green 閉合時手高、xy 偏移、blue 是否變差 (v3 blue 閉合較高)、懸停卡住
+3. 候選 (依結果選)：
+   - **夾取容忍度測試** (§9.17)：diagnose 在夾取點注入 xy 誤差，比較基準與 v3 示範的成功率 (需要先加一個 state machine 常數或參數)
+   - act_v2 / act_v3 訓練更久 (例如 300k steps，約 3 epoch 以上)，看閉合時機是否改變
+   - 修改示範的閉合高度 (更低、更深的夾取)，讓示範對定位誤差更有容忍度
+   - DAgger 式修正資料、v3b (DART 式擾動)
 
 ## 6. 已知問題 / 注意事項
 
