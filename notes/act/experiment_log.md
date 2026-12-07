@@ -996,3 +996,21 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - descent 80 下得太深，green 開始夾空 → 排除。descent 70 的 blue 回到接近 v1 的深度，閉合前在底部靜止 0 步 (red 最多 1)
 - approach 100 步時，手提早抵達 17 cm 停留點後等待，加上擾動小時修正移動很慢，形成 20-40 步的靜止 (正是 act_v3b_200k 卡住的位置)；approach 縮成 60 步後，align 結束時手在 16.4-16.8 cm (還在接近中、直接接下降)，靜止段大幅縮短，xy 準確度與夾取結果不變
 - **v4 設定**：`_PREGRASP_ALIGN_STEPS=30 _PREGRASP_DESCENT_STEPS=70 _PREGRASP_PERTURB_MAX_M=0.03 _PHASE_DURATIONS_PER_OBJECT=(250,60,30,100,250,50,30)`；每個 episode 2610 幀 = 43.5 s (v3b 46.4 s)
+
+### 10.16 v4 測試錄製，以及 hover / move_above_box 的靜止段 (chain23 等，17:25-18:06)
+
+- `toyblocks_v4_test` (v4 設定 §10.15，seed 2、4 env、8 eps)：8/8，每個 2605 幀，關節最大跳動 0.023-0.043，`check_record.py` OK。腕部畫面 `raw/record/v4_test_wrist_green.jpg` (f270-420)、`v4_test_wrist_blue.jpg` (f1140-1290)：方塊從偏的位置修正到中央後直接下降到閉合，中間不停
+- `demo_holds.py` (關節狀態 < 0.003 rad 的最長連續段，幀) 顯示 green 閉合前 22 → 3，但 blue / red 閉合前、盒子上方仍有 30-55 幀。定位 (`holds_where` 式分析：依固定 phase 計畫換算每段靜止的起點) 後發現全部在兩處：**hover 結尾** (blue/red 上方 30 cm，250 步的 hover 還剩 20-70 步時手已到位) 與 **move_above_box 結尾** (盒子上方，250 步還剩 30-50 步時已到位)。這兩處正是 act_v3b 100k nas50 卡住的位置 (§10.6)；v1 示範也有 (27-39 幀)
+- 測試縮短：hover 250 → 190、move_above_box 250 → 200 (`v4short`)
+  - 診斷 `raw/diagnose/v4short_seed1_x4.jsonl` (seed 1、4 env、32 eps)：**32/32**，夾取的 xy、高度、寬度與 v4 相同 (blue 閉合結束 9.3-9.8 cm)
+  - 測試錄製 `toyblocks_v4short_test` (seed 2、8 eps)：8/8，每個 **2275 幀 = 37.9 s**，跳動 0.021-0.042，OK
+
+| demo_holds 中位數 (p90)，幀 | close g | open g | close b | open b | close r | open r |
+|---|---|---|---|---|---|---|
+| v1 (47) | 2 (2) | 4 (5) | 27 (50) | 29 (44) | 39 (60) | 12 (17) |
+| v3b_test (8) | 22 (33) | 6 (7) | 33 (51) | 37 (54) | 58 (66) | 16 (18) |
+| v4_test (8) | 3 (7) | 6 (7) | 30 (52) | 33 (48) | 55 (64) | 16 (17) |
+| **v4short_test (8)** | 3 (7) | 6 (7) | **8 (11)** | **9 (13)** | **9 (12)** | **2 (2)** |
+
+- v4short 8 個 episode 中 ≥ 15 幀的靜止段只剩 1 段 (16 幀，red hover 結尾)
+- v4short 設定：`_PREGRASP_ALIGN_STEPS=30 _PREGRASP_DESCENT_STEPS=70 _PREGRASP_PERTURB_MAX_M=0.03 _PHASE_DURATIONS_PER_OBJECT=(190,60,30,100,200,50,30)`
