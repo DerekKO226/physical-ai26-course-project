@@ -6,6 +6,9 @@ descend in v3) and at the end of grasp; finger width (cm) at the end of grasp an
 Runs with the pre-grasp alignment also get a second line: the xy offset at the end of the approach that stops above
 the block ("pre-align"), the xy distance the align phase moved the hand relative to the block ("corrected") and the
 drawn approach perturbation length (v3b), all cm mean/max.
+Every block also gets the hand height at the end of grasp (min / median / max) and, for runs that record them, the
+steps the hand stood still right before the gripper closed and the longest still run in approach / align / descend
+(median / max over episodes; a still hold is what a policy sees as an unchanging observation).
 
 Usage: python3 compare_diagnose.py <run.jsonl> [<run.jsonl> ...]
 """
@@ -71,6 +74,19 @@ def main(paths):
                         for o in objs if isinstance(o.get("hand_minus_obj_pre_align"), list)]
                 pert = [math.hypot(*o["perturb_xy"]) for o in objs if isinstance(o.get("perturb_xy"), list)]
                 print(f"   {'':12s}            | pre-align {pa_xy}  corrected {stats(corr)}  perturb {stats(pert)}")
+            gz = sorted(o["hand_minus_obj_grasp"][2] * 100 for o in objs if isinstance(o.get("hand_minus_obj_grasp"), list))
+            line = f"   {'':12s}            | grasp-end z cm min/median/max {gz[0]:.1f} / {gz[len(gz) // 2]:.1f} / {gz[-1]:.1f}"
+            if "static_steps_pre_close" in objs[0]:
+                sc = sorted(o["static_steps_pre_close"] for o in objs)
+                sm = sorted(o["max_static_steps_pre_grasp"] for o in objs)
+                line += (f"  static steps before close median/max {sc[len(sc) // 2]:.0f} / {sc[-1]:.0f}"
+                         f"  longest static run before grasp {sm[len(sm) // 2]:.0f} / {sm[-1]:.0f}")
+            if "max_static_steps_approach" in objs[0]:
+                line += "  by phase median/max " + "  ".join(
+                    f"{ph} {sorted(o[f'max_static_steps_{ph}'] for o in objs)[len(objs) // 2]:.0f}"
+                    f"/{max(o[f'max_static_steps_{ph}'] for o in objs):.0f}"
+                    for ph in ("approach", "align", "descend") if not math.isnan(objs[0][f"max_static_steps_{ph}"]))
+            print(line)
 
 
 if __name__ == "__main__":

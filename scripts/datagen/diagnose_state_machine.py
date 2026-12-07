@@ -85,7 +85,8 @@ def run_round(env, sm, period: float):
     # finger width (sum of both finger joints, m) at the end of grasp and of lift. A width near 0 means the fingers closed on nothing.
     # static_steps_pre_close: steps the hand stood still (moved < _STATIC_STEP_M per step) right before the gripper
     # closed, i.e. a hold a policy sees as an unchanging observation; max_static_steps_pre_grasp: the longest such run
-    # anywhere in approach / align / descend.
+    # anywhere in approach / align / descend; max_static_steps_<phase>: the longest still run seen during that phase
+    # (a run that started in an earlier phase counts in full).
     nan3 = lambda: torch.full((env.num_envs, 3), float("nan"), device=env.device)  # noqa: E731
     nan1 = lambda: torch.full((env.num_envs,), float("nan"), device=env.device)  # noqa: E731
     # The approach-target xy offset the state machine drew for each block (v3b perturbation; NaN when off).
@@ -93,6 +94,7 @@ def run_round(env, sm, period: float):
                   "hand_minus_obj_approach": nan3(), "hand_minus_obj_grasp": nan3(),
                   "width_grasp": nan1(), "width_lift": nan1(),
                   "static_steps_pre_close": nan1(), "max_static_steps_pre_grasp": nan1(),
+                  **{f"max_static_steps_{ph}": nan1() for ph in ("approach", "align", "descend")},
                   "perturb_xy": torch.full((env.num_envs, 2), float("nan"), device=env.device)} for n in OBJECTS}
     robot = env.scene["robot"]
     finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
@@ -115,6 +117,8 @@ def run_round(env, sm, period: float):
             max_static = torch.maximum(max_static, static_run)
             detail[obj]["static_steps_pre_close"] = static_run.clone()
             detail[obj]["max_static_steps_pre_grasp"] = max_static.clone()
+            key = f"max_static_steps_{phase}"
+            detail[obj][key] = torch.fmax(detail[obj][key], static_run)
         else:
             static_run.zero_()
             max_static.zero_()
