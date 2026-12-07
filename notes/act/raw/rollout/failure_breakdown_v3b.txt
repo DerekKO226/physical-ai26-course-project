@@ -1,0 +1,75 @@
+run | succ | first failing g/b/r | per block: in box / lifted>5cm not in box / lift<2cm | succ time median s
+act_v3b_200k_nas100      24/50 | 24/ 0/ 2 | g 26/ 1/22  b 34/ 0/15  r 24/ 2/24 | 45.8
+act_v3b_200k_nas50       14/50 | 20/ 6/10 | g 30/ 1/19  b 24/ 2/23  r 15/ 4/31 | 56.2
+act_v3b_200k_te          30/50 |  5/15/ 0 | g 45/ 1/ 4  b 30/ 0/20  r 38/ 0/12 | 44.2
+act_v3b_nas100           23/50 | 19/ 6/ 2 | g 31/ 4/12  b 27/ 1/22  r 24/ 2/24 | 47.3
+act_v3b_nas50             7/50 | 18/ 5/20 | g 32/ 0/18  b 27/ 2/21  r 10/ 2/37 | 48.4
+act_v3b_te               23/50 |  0/23/ 4 | g 50/ 0/ 0  b 27/ 0/23  r 32/ 4/14 | 45.4
+act_v1_nas50_lift        26/50 | 17/ 3/ 4 | g 33/ 1/14  b 31/ 2/17  r 27/ 1/22 | 39.2
+act_v1_te                19/50 | 29/ 2/ 0 | g 21/ 0/29  b 19/ 0/31  r 21/ 0/29 | 38.2
+
+green_block by dx (cm): <-1 | mid | >1
+  act_v3b_200k_nas100        9/ 13   12/ 20    5/ 17
+  act_v3b_200k_nas50        12/ 17   14/ 18    4/ 15
+  act_v3b_200k_te           16/ 16   18/ 18   11/ 16
+  act_v3b_nas100             9/ 15    9/ 11   13/ 24
+  act_v3b_nas50             12/ 19   11/ 16    9/ 15
+  act_v3b_te                15/ 15   21/ 21   14/ 14
+  act_v1_nas50_lift         10/ 16   12/ 19   11/ 15
+  act_v1_te                  4/ 14    9/ 15    8/ 21
+  (pooled)                  87/125  106/138   75/137
+
+green_block by dy (cm): <-1 | mid | >1
+  act_v3b_200k_nas100       12/ 22    6/ 14    8/ 14
+  act_v3b_200k_nas50        10/ 16    9/ 17   11/ 17
+  act_v3b_200k_te           17/ 20   16/ 18   12/ 12
+  act_v3b_nas100            12/ 20    8/ 14   11/ 16
+  act_v3b_nas50             15/ 18   10/ 15    7/ 17
+  act_v3b_te                16/ 16   19/ 19   15/ 15
+  act_v1_nas50_lift         11/ 14   11/ 19   11/ 17
+  act_v1_te                 11/ 16    8/ 19    2/ 15
+  (pooled)                 104/142   87/135   77/123
+
+blue_block by dx (cm): <-1 | mid | >1
+  act_v3b_200k_nas100        9/ 12   12/ 20   13/ 18
+  act_v3b_200k_nas50        12/ 19    7/ 15    5/ 16
+  act_v3b_200k_te           12/ 20    9/ 13    9/ 17
+  act_v3b_nas100            12/ 17    9/ 18    6/ 15
+  act_v3b_nas50              4/  6   13/ 26   10/ 18
+  act_v3b_te                 6/ 13    9/ 16   12/ 21
+  act_v1_nas50_lift          8/ 15   10/ 17   13/ 18
+  act_v1_te                  5/ 12    5/ 22    9/ 16
+  (pooled)                  68/114   74/147   77/139
+
+blue_block by dy (cm): <-1 | mid | >1
+  act_v3b_200k_nas100       13/ 16   13/ 18    8/ 16
+  act_v3b_200k_nas50         9/ 17   11/ 20    4/ 13
+  act_v3b_200k_te           12/ 15   10/ 17    8/ 18
+  act_v3b_nas100            13/ 19    8/ 14    6/ 17
+  act_v3b_nas50              9/ 14    8/ 16   10/ 20
+  act_v3b_te                 9/ 15   12/ 26    6/  9
+  act_v1_nas50_lift          9/ 14   14/ 23    8/ 13
+  act_v1_te                  4/ 12    9/ 19    6/ 19
+  (pooled)                  78/122   85/153   56/125
+
+red_block by dx (cm): <-1 | mid | >1
+  act_v3b_200k_nas100        6/ 18    8/ 14   10/ 18
+  act_v3b_200k_nas50         8/ 17    3/ 13    4/ 20
+  act_v3b_200k_te           12/ 16   11/ 16   15/ 18
+  act_v3b_nas100             4/ 12    8/ 16   12/ 22
+  act_v3b_nas50              0/ 15    3/ 15    7/ 20
+  act_v3b_te                10/ 19    8/ 10   14/ 21
+  act_v1_nas50_lift          8/ 18    6/ 12   13/ 20
+  act_v1_te                  0/ 15    6/ 15   15/ 20
+  (pooled)                  48/130   53/111   90/159
+
+red_block by dy (cm): <-1 | mid | >1
+  act_v3b_200k_nas100       13/ 19    7/ 19    4/ 12
+  act_v3b_200k_nas50         7/ 24    4/ 12    4/ 14
+  act_v3b_200k_te           18/ 20   12/ 18    8/ 12
+  act_v3b_nas100             9/ 19    8/ 19    7/ 12
+  act_v3b_nas50              5/ 22    1/ 15    4/ 13
+  act_v3b_te                14/ 21   10/ 16    8/ 13
+  act_v1_nas50_lift         12/ 21    4/ 14   11/ 15
+  act_v1_te                 10/ 17    6/ 18    5/ 15
+  (pooled)                  88/163   52/131   51/106
