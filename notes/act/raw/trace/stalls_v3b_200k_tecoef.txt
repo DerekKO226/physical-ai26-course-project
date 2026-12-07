@@ -1,0 +1,36 @@
+== outputs/trace/trace_v3b_200k_te: stalls>=3s: 3
+  ep00 OK   -
+  ep01 FAIL 56.0-60.0s z=0.54 open near r
+  ep02 FAIL 38.5-42.1s z=0.53 open near r; 42.1-53.6s z=0.53 open near r
+  ep03 FAIL -
+  ep04 OK   -
+  ep05 OK   -
+  ep06 FAIL -
+  ep07 OK   -
+== outputs/trace/trace_v3b_200k_te0: stalls>=3s: 4
+  ep00 OK   -
+  ep01 FAIL 54.5-57.7s z=0.54 open near r
+  ep02 OK   -
+  ep03 OK   -
+  ep04 FAIL 54.0-60.0s z=0.54 open near r
+  ep05 FAIL 25.0-41.2s z=0.56 open near g; 41.2-60.0s z=0.56 open near g
+  ep06 OK   -
+  ep07 OK   -
+== outputs/trace/trace_v3b_200k_tem01: stalls>=3s: 6
+  ep00 OK   -
+  ep01 FAIL 52.5-56.1s z=0.53 open near r
+  ep02 FAIL 6.5-10.2s z=0.55 open near g; 10.7-14.3s z=0.55 open near g; 31.8-35.9s z=0.55 open near g; 35.9-60.0s z=0.55 open near g
+  ep03 OK   -
+  ep04 OK   -
+  ep05 OK   -
+  ep06 OK   6.0-9.2s z=0.56 open near g
+  ep07 OK   -
+== outputs/trace/trace_v3b_200k_tem03: stalls>=3s: 21
+  ep00 OK   5.5-9.7s z=0.56 open near g; 9.7-17.2s z=0.56 open near g
+  ep01 FAIL 5.5-23.0s z=0.56 open near g; 25.0-28.2s z=0.56 open near g; 28.2-39.5s z=0.56 open near g; 44.0-47.6s z=0.56 open near g
+  ep02 FAIL 5.5-17.6s z=0.56 open near g; 20.1-23.2s z=0.56 open near g; 36.8-42.0s z=0.56 open near g; 42.0-60.0s z=0.55 open near g
+  ep03 OK   5.5-10.4s z=0.56 open near g
+  ep04 OK   -
+  ep05 FAIL 5.5-14.7s z=0.56 open near g; 19.7-31.0s z=0.56 open near g; 44.5-47.9s z=0.56 open near g; 47.9-53.5s z=0.56 open near g; 53.5-60.0s z=0.56 open near g
+  ep06 FAIL 9.0-13.7s z=0.56 open near g; 51.2-55.4s z=0.69 open near b
+  ep07 OK   6.0-9.5s z=0.56 open near g; 9.5-14.6s z=0.56 open near g; 24.6-28.3s z=0.68 open near b

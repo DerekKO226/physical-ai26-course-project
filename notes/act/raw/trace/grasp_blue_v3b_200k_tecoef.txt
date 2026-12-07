@@ -1,0 +1,34 @@
+== outputs/trace/trace_v3b_200k_te [blue_block] 10 closes, lifted 4
+  ep00 t= 21.9s dz= 11.1cm xy= 2.8cm vz=  -8.0cm/s zmin1s= 10.3cm w0.5s= 30mm LIFT
+  ep01 t= 22.4s dz= 12.2cm xy= 3.3cm vz=  -6.1cm/s zmin1s= 11.9cm w0.5s=  0mm -
+  ep02 t= 22.6s dz= 11.7cm xy= 3.6cm vz=  -4.3cm/s zmin1s= 11.2cm w0.5s=  0mm -
+  ep03 t= 22.3s dz= 12.0cm xy= 3.0cm vz=  -5.5cm/s zmin1s= 11.4cm w0.5s=  0mm -
+  ep04 t= 22.3s dz= 11.8cm xy= 3.0cm vz=  -8.7cm/s zmin1s= 10.7cm w0.5s= 30mm LIFT
+  ep05 t= 22.7s dz= 13.7cm xy= 3.1cm vz=   3.9cm/s zmin1s= 13.7cm w0.5s=  0mm -
+  ep05 t= 36.0s dz= 11.7cm xy= 3.1cm vz=  -3.4cm/s zmin1s= 11.2cm w0.5s= 29mm LIFT
+  ep06 t= 22.7s dz= 11.6cm xy= 3.7cm vz=  -6.0cm/s zmin1s= 11.2cm w0.5s=  1mm -
+  ep06 t= 37.8s dz= 13.9cm xy=13.0cm vz=  -0.7cm/s zmin1s= 13.4cm w0.5s=  0mm -
+  ep07 t= 22.8s dz= 11.5cm xy= 3.1cm vz=  -6.0cm/s zmin1s= 10.8cm w0.5s= 31mm LIFT
+== outputs/trace/trace_v3b_200k_te0 [blue_block] 8 closes, lifted 5
+  ep00 t= 21.9s dz= 11.5cm xy= 2.9cm vz=  -6.3cm/s zmin1s= 10.5cm w0.5s= 30mm LIFT
+  ep01 t= 22.4s dz= 11.8cm xy= 3.2cm vz=  -5.9cm/s zmin1s= 11.4cm w0.5s=  0mm -
+  ep02 t= 22.4s dz= 11.4cm xy= 3.5cm vz=  -7.8cm/s zmin1s= 10.5cm w0.5s= 30mm LIFT
+  ep03 t= 22.4s dz= 11.8cm xy= 3.1cm vz=  -7.4cm/s zmin1s= 11.1cm w0.5s= 29mm -
+  ep03 t= 35.6s dz= 11.8cm xy= 3.0cm vz=  -6.9cm/s zmin1s= 11.0cm w0.5s= 30mm LIFT
+  ep04 t= 22.1s dz= 11.7cm xy= 3.2cm vz=  -5.6cm/s zmin1s= 11.3cm w0.5s=  1mm -
+  ep06 t= 25.2s dz= 11.5cm xy= 3.6cm vz=  -7.6cm/s zmin1s= 10.8cm w0.5s= 32mm LIFT
+  ep07 t= 22.7s dz= 11.9cm xy= 3.1cm vz=  -4.8cm/s zmin1s= 11.1cm w0.5s= 29mm LIFT
+== outputs/trace/trace_v3b_200k_tem01 [blue_block] 7 closes, lifted 6
+  ep00 t= 36.6s dz= 12.0cm xy= 3.0cm vz=  -6.4cm/s zmin1s= 10.9cm w0.5s= 30mm LIFT
+  ep01 t= 38.3s dz= 12.3cm xy= 3.4cm vz=  -5.0cm/s zmin1s= 11.7cm w0.5s=  0mm -
+  ep03 t= 22.4s dz= 11.6cm xy= 3.4cm vz=  -7.0cm/s zmin1s= 10.8cm w0.5s= 30mm LIFT
+  ep04 t= 22.6s dz= 11.4cm xy= 3.4cm vz=  -6.9cm/s zmin1s= 10.5cm w0.5s= 30mm LIFT
+  ep05 t= 25.6s dz= 11.4cm xy= 2.7cm vz=  -7.5cm/s zmin1s= 10.4cm w0.5s= 30mm LIFT
+  ep06 t= 25.5s dz= 11.6cm xy= 3.3cm vz=  -6.3cm/s zmin1s= 10.7cm w0.5s= 30mm LIFT
+  ep07 t= 23.6s dz= 11.4cm xy= 3.7cm vz=  -7.8cm/s zmin1s= 10.5cm w0.5s= 30mm LIFT
+== outputs/trace/trace_v3b_200k_tem03 [blue_block] 5 closes, lifted 4
+  ep00 t= 32.1s dz= 11.4cm xy= 3.1cm vz=  -7.7cm/s zmin1s= 10.3cm w0.5s= 30mm LIFT
+  ep03 t= 25.9s dz= 11.4cm xy= 2.8cm vz=  -7.4cm/s zmin1s= 10.3cm w0.5s= 30mm LIFT
+  ep04 t= 22.6s dz= 11.1cm xy= 3.6cm vz=  -8.1cm/s zmin1s=  9.7cm w0.5s= 30mm LIFT
+  ep06 t= 59.4s dz= 11.6cm xy= 3.2cm vz=  -7.9cm/s zmin1s= 10.6cm w0.5s= 30mm -
+  ep07 t= 32.6s dz= 11.6cm xy= 2.9cm vz=  -7.3cm/s zmin1s= 10.5cm w0.5s= 30mm LIFT

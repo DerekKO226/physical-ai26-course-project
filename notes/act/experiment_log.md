@@ -939,3 +939,18 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 下一步 (chain20b，`raw/rollout/chain20b.sh`)：在 act_v3b_200k 上用 8 eps trace 篩 te 係數 k = 0.01 / 0 / -0.01 / -0.03 (負 = 新預測較重)，看 blue 閉合高度與卡住；之後續訓到 300k
 - 補充 `trace_v3b_nas100` (100k，5/8，`raw/rollout/trace_v3b_nas100_rollout_20261207-151402.jsonl`)：不卡住 (stalls 0)；blue 7 次閉合 6 次抬起、手最低 9.1-10.1 cm (和 te 的 11.8-12.5 對照，支持「te 讓 blue 停太高」)；green 10 次 6 次抬起，失敗的有 xy 2.1 cm、也有 xy 0.8 cm 仍夾空 (`raw/trace/grasp_green_v3b.txt`)。te 的 green 即使閉合時手高 13.5 cm 也抬起，green 對高度不敏感
 - `trace_v3b_te` 的 6 段卡住都在 blue 夾空之後 (空夾爪停在盒子上方、或在 blue 上方再懸停)，是 blue 失敗的後果
+
+### 10.13 te 係數篩選 (act_v3b_200k，8 eps trace 各一，chain20b，15:19-15:56)
+
+- k 是 LeRobot `temporal_ensemble_coeff`，wᵢ = exp(-k·i)，i=0 最舊；k<0 新預測較重。trace `trace_v3b_200k_{te,te0,tem01,tem03}` (te = k 0.01)；rollout log `raw/rollout/trace_v3b_200k_*_rollout_*.jsonl`；逐次閉合 `raw/trace/grasp_{blue,green,red}_v3b_200k_tecoef.txt`；卡住 `raw/trace/stalls_v3b_200k_tecoef.txt`
+
+| k | 成功 (8) | blue 閉合 / 抬起 | blue 閉合後最低手高 (cm) | green 閉合 / 抬起 | red 閉合 / 抬起 | 卡住 ≥ 3 s 段數 |
+|---|---|---|---|---|---|---|
+| 0.01 | 4 | 10 / 4 | 10.3-13.7 (失敗多在 11.2-11.9) | 8 / 8 | 7 / 6 | 3 |
+| 0 | 5 | 8 / 5 | 10.5-11.4 | 8 / 7 | 7 / 7 | 4 |
+| -0.01 | **6** | 7 / **6** | 10.4-11.7 | 10 / 7 | 7 / 7 | 6 (1 個 episode 卡在 green align 點到結束) |
+| -0.03 | 4 | 5 / 4 | 9.7-10.6 | 8 / 5 | 4 / 4 | **21** (幾乎每個 episode 都在 green align 點 z 0.56 停 4-18 s) |
+
+- 趨勢符合預期：新預測權重越大，blue 下降越深 (k -0.03 最低 9.7-10.6 cm)，但越像「每步重新推論」，在 v3b 的 align 靜止點卡住越多 (和 nas50 的卡住同一機制，§10.6-10.7)
+- k = -0.01 看起來是折衷 (blue 6/7、卡住少)，但 8 eps 的差異遠在誤差內，需要 50 eps 確認
+- 依使用者要求，篩選完後停下 (chain20b 未執行續訓 300k)

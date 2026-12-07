@@ -1,0 +1,25 @@
+07:16:06 waiting for chain19
+/c/pai/physical-ai26-course-project/outputs/train/act_v3b_200k_te0/pretrained_model/config.json te 0.0 1
+/c/pai/physical-ai26-course-project/outputs/train/act_v3b_200k_tem01/pretrained_model/config.json te -0.01 1
+/c/pai/physical-ai26-course-project/outputs/train/act_v3b_200k_tem03/pretrained_model/config.json te -0.03 1
+07:19:14 start trace_v3b_200k_te
+07:28:18 end trace_v3b_200k_te exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261207-151941.jsonl
+[Evaluation] Final success rate: 0.500  [4/8]
+07:28:33 start trace_v3b_200k_te0
+07:37:54 end trace_v3b_200k_te0 exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261207-152902.jsonl
+[Evaluation] Final success rate: 0.625  [5/8]
+07:38:09 start trace_v3b_200k_tem01
+07:46:32 end trace_v3b_200k_tem01 exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261207-153836.jsonl
+[Evaluation] Final success rate: 0.750  [6/8]
+07:46:47 start trace_v3b_200k_tem03
+07:55:47 end trace_v3b_200k_tem03 exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261207-154713.jsonl
+[Evaluation] Final success rate: 0.500  [4/8]
+07:55:53 stopped by agent after te screening (user asked to pause)
