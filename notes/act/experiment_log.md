@@ -928,3 +928,12 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 | 200k | 14 (g30 b24 r15) | 24 (g26 b34 r24) | **30 (g45 b30 r38)** |
 
 - 一致的型態：**te 的 green 強 (45-50/50)、blue 弱；nas100 的 blue 強、green 弱** (兩個 checkpoint 都是)。nas50 會卡住
+
+### 10.12 te 下 blue 失敗的原因：手沒下到夠低就閉合 (trace_v3b_te，100k，4/8)
+
+- `raw/trace/analysis_v3b_te.txt`；逐次閉合 `raw/trace/grasp_detail.py` → `raw/trace/grasp_blue_v3b.txt`
+- te 的 green 9 次閉合 8 次抬起 (xy 0.6 cm)、red 5/5；**blue 8 次只 4 次抬起，抬起與否和 xy 無關 (2.9 vs 3.3 cm)**
+- 差別在高度：失敗的 4 次閉合時手在方塊上方 12.0-12.8 cm、幾乎已停止下降 (vz -0.7 到 -3.7 cm/s)，閉合後 1 s 內最低 11.8-12.5 cm；抬起的 4 次最低 10.2-11.2 cm。同一個 100k checkpoint 用 nas50 時最低 9.3-9.8 cm，10 次 9 次抬起；act_v1 (nas50 / te) 都到 9.1-9.3 cm
+- v3b 示範的 blue 閉合高度本來就比 v1 高 1 cm (11.7 vs 10.8，§9.15、10.3)，落在容忍邊緣；te (k=0.01 → 對過去 100 個預測接近平均，舊的略重) 讓下降停得更高
+- 動作非常平順 (關節速度反轉 0.25 次/s，示範 0.54)
+- 下一步 (chain20b，`raw/rollout/chain20b.sh`)：在 act_v3b_200k 上用 8 eps trace 篩 te 係數 k = 0.01 / 0 / -0.01 / -0.03 (負 = 新預測較重)，看 blue 閉合高度與卡住；之後續訓到 300k
