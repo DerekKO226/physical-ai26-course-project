@@ -909,3 +909,10 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 | nas100 | 23 | 31 | 27 | 24 | 81% | green 夾空 ((0,0,0) 17)；green 第一次夾中約 20/50 |
 
 - nas100 與 te 都消除了卡住。nas100 是開迴路執行 100 步 (1.67 s)，green 第一次夾取不如 te 準；te 的 green 幾乎完美，但 **te 下 blue 明顯變差**。假設：blue 示範有刻意的 xy 偏移 (閉合前 2.6 cm，§10.3) 或接近路徑多樣，te 對 100 步內的預測加權平均後偏掉或時機錯開 → 等 `trace_v3b_te` 確認
+
+### 10.10 act_v3b_200k + te：**30/50 (60%)，新的最佳** (chain19，13:25-14:30)
+
+- log `raw/rollout/act_v3b_200k_te_x4_rollout_20261207-132522.jsonl`；約 66 分鐘
+- **30/50**，Wilson 95% CI [46%, 72%]；vs act_v1 nas50 合計 65/150 (43%) Fisher 雙尾 p = 0.050 (邊緣顯著)；vs act_v3b 100k te 23/50 在誤差內
+- green 45/50 (41 次在 13.5-15.1 s)、blue 30/50 (失敗 20 次全 missed)、red 38/50；失敗型態 (1,0,1) 8、(1,0,0) 7、(0,0,0) 5；成功 episode 中位數 44.2 s；失敗 idle 0.011 (不卡住)
+- 訓練更久在 nas50 下只是把卡住換位置 (§10.7)，但在 te 下有幫助 (23 → 30)。blue 仍是主要瓶頸 (blue 進盒 / green 進盒 = 67%，100k te 54%)
