@@ -889,3 +889,11 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **14/50 (28%)** vs 100k 7/50 (14%)；但**變慢很多**：green 進盒中位數 25.3 s (100k 13.9 s)，分布 12-56 s；成功的 episode 中位數 56.2 s (幾乎碰到 60 s 上限)，red 進盒全部在 43-58 s；失敗 idle 比例 0.014 (100k 0.004)。失敗型態 (0,0,0) 20、(1,1,0) 10、(1,0,0) 5
 - trace：**8 個 episode 有 7 個在 green 上方 z 0.56 (方塊上方約 17 cm = v3b 的 align 停留點) 卡 15-45 s**，原地小幅抖動 (關節速度反轉 2.33 次/s，ep07 3.8；100k 0.95)；green 10 次閉合只 4 次抬起 (100k 8/8)。100k 的卡住點 (red 上方 z 0.67、盒子上方 z 0.76) 在 200k 只出現 1 次
 - 解讀：訓練更久沒有消除卡住，只是換成另一個示範靜止段 (v3b 的 align hold，示範中位數 20 幀靜止)。和「靜止段 + 頻繁重新推論 → 卡住」一致；也表示 100k 的成功率低不是單純訓練不足。成功率較高是因為卡住後比較常恢復，但時間被吃掉
+
+### 10.8 act_v3b + temporal ensembling：**23/50 (46%)，目前最佳**；green 50/50 (chain19，11:58-12:55)
+
+- `act_v3b_te` (100k checkpoint，config `temporal_ensemble_coeff=0.01`、`n_action_steps=1`)，每步渲染、rerender 0、4 env、seed 42；log `raw/rollout/act_v3b_te_x4_rollout_20261207-115807.jsonl`；約 57 分鐘
+- **23/50**，Wilson 95% CI [33%, 60%] (act_v1 nas50 合計 65/150 = 43%；act_v3b nas50 7/50)
+- **green 50/50 進盒，48 次在 13.2-14.8 s (第一次就夾中)**；成功的 episode 中位數 45.4 s (和示範節奏一致，不再卡住)；失敗 idle 比例 0.022 (max_idle 中位數 0.22 s)
+- 新瓶頸是 **blue**：27/50 進盒，失敗 23 次全部 missed (沒抬起)；失敗型態 (1,0,0) 14、(1,0,1) 9 (跳過 blue 直接做 red)、(1,1,0) 4；red 32/50
+- 對照 act_v1 te (19/50、17/50)：當時 green 只有 21/50 是瓶頸；act_v3b 把 green 解決了，te 把卡住解決了 → 兩個改動互補
