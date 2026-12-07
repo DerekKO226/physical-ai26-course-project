@@ -6,49 +6,22 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-07 16:15 臺灣時間 (第 7 次對話結束時)
+最後更新：2026-12-07 19:35 臺灣時間 (第 8 次對話)
 
 ---
 
 ## 1. 現況
 
-**目前最佳：act_v3b_200k + temporal ensembling (k 0.01) = 30/50 (60%)**，CI [46%, 72%]，vs act_v1 nas50 43% p=0.050 (experiment_log §10.10)。
+**chain24 正在跑 (19:30 開始，WSL 背景，log `/c/pai/chain24.log`，副本 `raw/rollout/chain24.sh`)**：v4 正式錄製 `toyblocks_v4_extra` (seed 2 × 152) → `toyblocks_v4_base` (seed 1 × 48) → rsync/check/合併 `toyblocks_v4_merged`/抽查 → 訓練 `act_v4` 200k (同時 ingest/verify) → 複製 100k (`act_v4_100k`)、200k (`act_v4`、`act_v4_te` k 0.01) 到 Windows → 50 eps：te、nas50、nas100 → 8 eps trace：te、nas50 → trace rsync 到 WSL。預估：錄製約 6.5 h、訓練約 7 h、評估約 3 h，**明天 (12-08) 上午 10-11 點完成**。新對話要等它：`until grep -q "all done\|stop\|failed" /c/pai/chain24.log; do sleep 60; done` (run_in_background)
+完成後：用 `raw/rollout/failure_breakdown.py`、`raw/trace/{stalls,grasp_detail}.py` 分析，和 act_v3b_200k (te 30/50) 比較，寫 experiment_log §10.17，再和使用者討論。
 
-**沒有東西在跑，GPU 閒置** (使用者 16:00 要求 te 係數篩選做完先停；chain20b 已在續訓 300k 前停掉)。**新對話先問使用者選哪個下一步 (§5)**，不要自動開跑。
-可用的 checkpoint：WSL `outputs/train/act_v3b/checkpoints/{020000..200000}` (200k 有 training_state，可續訓)；Windows `outputs/train/act_v3b{,_te}`、`act_v3b_200k{,_te,_te0,_tem01,_tem03}` (te 版只改 config 的 `temporal_ensemble_coeff`、`n_action_steps=1`)
+**目前最佳仍是 act_v3b_200k + te (k 0.01) = 30/50 (60%)**，CI [46%, 72%] (experiment_log §10.10)。
 
-**v3b 系列結果 (§10.5-10.10)**：
-
-| act_v3b | nas50 | nas100 | te |
-|---|---|---|---|
-| 100k (1.44 epoch) | 7/50 (卡住) | 23/50 (green 夾空多) | 23/50 (green 50/50，blue 差) |
-| 200k (2.89 epoch) | 14/50 (卡在 align 點) | 24/50 (green 夾空多) | **30/50** |
-
-- v3b 示範讓第一次夾取變很準 (green xy 0.4 cm)；nas50 的失敗是「卡住」：示範在方塊上方/盒子上方有約 1 s 靜止，原地重新推論一直預測「再停一下」(§10.6-10.7)。te 與 nas100 不卡
-- 現在的瓶頸是 **blue (圓柱)**：te 下手沒下到夠低就閉合 (最低 11.8-12.5 cm；nas50/nas100 9.1-10 cm)，v3b 示範的 blue 閉合高度本來就比 v1 高 1 cm (§10.12)
-- te 係數篩選 (§10.13，8 eps)：k 越負 blue 下得越深、但在 v3b align 點卡住越多；k -0.01 (6/8) 看起來是折衷，未經 50 eps 確認
-
-**主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
-
-| 實驗 | 成功率 (50 eps) | 重點 |
-|---|---|---|
-| act_v0 (預設錄製分布) | 0/50 | 評估位置覆蓋 0% |
-| act_v1 (依評估修正分布，47 eps)，n_action_steps 100 | 5/50 | |
-| act_v1 + temporal ensembling | 17/50、19/50 | 抖動消失但失敗型態不變 |
-| act_v1 + nas50 | 19/50、20/50、26/50 → 65/150 = 43% | v3b 之前的最佳 |
-| act_v1 + nas25 | 0/50、1/50 | |
-| act_v1_aug (顏色 augmentation) + nas50 | 23/50 | 沒幫助 (§9.3、9.9) |
-| act_v1 nas50 + 按需渲染 N=3 | 12/50 | **顯著變差** (p≈0.01)，按需渲染擱置 (§9.11、9.12) |
-| act_v1 nas50 + rerender 3 | 20/50 | 修掉舊畫面，成功率不變 (§9.14) |
-| **act_v2** (v1+v2 196 eps，100k = 1.68 epoch) + nas50 | **3/50** | 閉合太早 (照示範時機)，示範閉合高度對定位誤差容忍度低 (§9.15) |
-| act_v1 20k checkpoint (1.4 epoch) | 0/50 | 定位差 5 cm、抖動大，和 act_v2 的失敗不同 (§9.17) |
-| act_v3b (v3b 199 eps，100k = 1.44 epoch) + nas50 | 7/50 | 第一次夾取準 (0.4 cm)，但在 red 上方 / 盒子上方卡住 (§10.6) |
-| act_v3b + te / nas100 | 23/50、23/50 | 不卡住；te 的 green 50/50 (§10.8-10.9) |
-| **act_v3b_200k + te** | **30/50** | **目前最佳** (§10.10) |
-
-**已知的失敗原因** (§8.5-8.8、9.9、10.6)：act_v1 主要是第一次夾取定位不準 (偏 2-6 cm)，夾空後照示範節奏重試、不修正。act_v3b 定位已解決，主要變成在靜止點卡住 (§10.6，`raw/trace/stalls.py` 量化)。
-
-細節：第 5 次對話 experiment_log §9.8-9.17；第 6 次 §10.1-10.4 (v3b 設計)；第 7 次 §10.5-10.13 (v3b 錄製、act_v3b 卡住分析、te/nas100、續訓 200k、blue 高度、te 係數篩選)。
+**第 8 次對話的分析與決定** (experiment_log §10.14-10.16)：
+- §10.14：失敗幾乎都是「沒夾起來」；200k te 的失敗 15/20 是 blue 先失敗。blue 抬起與否由閉合後最低手高決定 (門檻約 11.1 cm)；v3b 示範的 blue 閉合結束才 11.0 cm (v1 9.2 cm)，因為 v3b 下降段只到 11.7 cm 就閉合。卡住 = 示範的靜止段 + 頻繁重新推論；te 解決卡住但讓下降變淺 → blue 失敗與卡住是同一個示範設計的兩面
+- §10.15-10.16：**v4 (v4short) 示範** = align 30 (只有擾動修正)、descent 70、approach 60、hover 190、move_above_box 200 → blue 閉合結束 9.7 cm、示範靜止段 (blue/red 閉合前、盒子上方) 30-55 → 8-9 幀、episode 37.9 s。診斷 32/32，測試錄製 8/8。使用者 18:15 同意正式錄製與評估組合
+- 使用者問過要不要加「夾空後重抓」示範：決定**先不放進 v4** (一次一個變因、刻意夾空的示範要另外設計)；act_v4 評估後看每個方塊第一次夾中率，若仍有約 10% 夾空再做重試版 (v4 episode 37.9 s，離 60 s 有 22 s 餘裕)
+- 統計：50 eps CI 約 ±13%；60% → 75% 每組需約 150 eps。8 eps 只看機制指標
 
 ## 2. 背景與使用者偏好
 
@@ -86,9 +59,10 @@
   - augmentation：`--dataset.image_transforms.enable=true "--dataset.image_transforms.tfs=<整個 dict 的 JSON>"` (不能逐欄覆寫；完整指令見 `raw/rollout/chain6.sh`)
   - rollout：`sim.cmd scripts\rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-act --policy_checkpoint_path=outputs/train/<job>/pretrained_model --device=cuda --enable_cameras --num_envs 4 --eval_rounds=50 --seed 42 --policy_action_horizon=50 --step_hz 0` (舊版約 60-65 分鐘；commit `d67d29a` 起 policy 佇列優化 + `--step_hz 0` 約快 1.24 倍，動作與原本等價)
   - 速度拆解：rollout 加 `--profile_steps 600 --eval_rounds=1` (印出物理/渲染/觀測/policy 各段耗時後結束)
-  - 錄製：`generate.py ... --num_envs 4 --record --use_lerobot_recorder --lerobot_dataset_repo_id local/<ds> --seed <n>` (4 env 約 2 分鐘/episode)；v3 加 `--sm_const _PREGRASP_ALIGN_STEPS=60 --sm_const _PREGRASP_DESCENT_STEPS=60`
+  - 錄製：`generate.py ... --num_envs 4 --record --use_lerobot_recorder --lerobot_dataset_repo_id local/<ds> --seed <n>` (4 env 約 2 分鐘/episode)；v3 加 `--sm_const _PREGRASP_ALIGN_STEPS=60 --sm_const _PREGRASP_DESCENT_STEPS=60`；**v4**：`--sm_const _PREGRASP_ALIGN_STEPS=30 --sm_const _PREGRASP_DESCENT_STEPS=70 --sm_const _PREGRASP_PERTURB_MAX_M=0.03 --sm_const _PHASE_DURATIONS_PER_OBJECT=(190,60,30,100,200,50,30)` (含括號，寫進 `.cmd` 檔，範例 `C:\pai\gen_v4_extra.cmd`)
   - 錄製資料檢查：`.venv/bin/python notes/act/raw/record/check_record.py datasets/local/<ds> --sheet <png>` (並目視縮圖)
-  - 診斷比較：`python3 notes/act/raw/diagnose/compare_diagnose.py <a.jsonl> <b.jsonl>`
+  - 診斷比較：`python3 notes/act/raw/diagnose/compare_diagnose.py <a.jsonl> <b.jsonl>` (含閉合結束手高、閉合前靜止步數；示範靜止段用 `raw/trace/demo_holds.py <ds 名稱>`)
+  - 失敗拆解 (合併多個 rollout log)：`python3 notes/act/raw/rollout/failure_breakdown.py <jsonl...>`
   - 逐步 trace：rollout 加 `--trace_dir=outputs/trace/<name> --trace_image_every=12` (每輪約 49 MB；8 eps 約 10 分鐘)，分析：
     `.venv/bin/python notes/act/raw/trace/analyze_trace.py --demo datasets/local/toyblocks_v1_evalcenter outputs/trace/<name> --figures <dir>` (trace 先從 Windows rsync 到 WSL `outputs/trace/`)
   - 合併資料集：`HF_LEROBOT_HOME=$PWD/datasets uv run lerobot-edit-dataset --repo_id local/<out> --operation.type merge --operation.repo_ids "['local/<a>', 'local/<b>']"` (**不要加 `--root`**，否則所有來源都讀同一路徑；已用 v0+v1 驗證過影像/動作逐一相同)
@@ -106,6 +80,7 @@
 | 資料集 v0 (50 eps) / v1 (評估中心 ±5 cm + 評估光照，47 eps，錄製 seed 1、單 env) | `datasets/local/toyblocks_v0_default`、`toyblocks_v1_evalcenter`；store 同名 |
 | v2 (seed 2、4 env，149 eps) / 合併 v1+v2 (196 eps) | WSL `datasets/local/toyblocks_v2_extra`、`toyblocks_v2_merged`；store 同名。v2_test (8 eps，不使用) 只在 Windows |
 | v3 測試 (8 eps) / v3b 測試 (8 eps，v3 開關 + `_PREGRASP_PERTURB_MAX_M=0.03`) | WSL `datasets/local/toyblocks_v3_test`、`toyblocks_v3b_test`；Windows `toyblocks_v3_extra` 是中止的半成品 |
+| v4 測試 (8 eps，v4 2605 幀) / v4short 測試 (8 eps，2275 幀，正式錄製用這個設定) | WSL `datasets/local/toyblocks_v4_test`、`toyblocks_v4short_test`；腕部畫面 `raw/record/v4_test_wrist_{green,blue}.jpg`；正式版 `toyblocks_v4_{extra,base,merged}` 由 chain24 產生 |
 | v3b 正式 (151 + 48) / 合併 199 eps | WSL `datasets/local/toyblocks_v3b_extra`、`toyblocks_v3b_base`、`toyblocks_v3b_merged`；store 同名 (base/extra) |
 | checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)、`act_v3b` (20k-200k，200k 有 training_state)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k,act_v3b,act_v3b_te,act_v3b_200k,act_v3b_200k_te,act_v3b_200k_te0,act_v3b_200k_tem01,act_v3b_200k_tem03}/pretrained_model` |
 | state machine | `packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` (`_PREGRASP_*` 常數、`_PREGRASP_XY_SHIFT_PER_OBJECT`、v3b 擾動 `_PREGRASP_PERTURB_*`)；`--sm_const` 覆寫 (`overrides.py`) |
@@ -115,13 +90,11 @@
 | 背景鏈副本 | `notes/act/raw/rollout/chain*.sh` |
 | 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/`；給助教的訊息草稿 `notes/act/ta_message_draft.md` |
 
-## 5. 下一步 (等使用者決定；GPU 一次一件)
+## 5. 下一步
 
-候選 (§10.13 之後)：
-- act_v3b_200k + te k=-0.01 跑 50 eps (約 66 分鐘)，和 k 0.01 的 30/50 比；最佳設定重複評估 (報告用 CI)
-- 續訓 200k → 300k (約 3.4 小時；`chain20b.sh` 後半段的指令可直接用)，te 下訓練更久有幫助 (23 → 30)
-- 根本修正 blue：state machine 讓 blue 閉合高度回到 v1 的 10.8 cm 以下、並去掉 align 的靜止段，重新錄製 + 訓練 (約 10 小時以上)
-- 角度 (yaw) 對不準也可能是因素，目前未處理
+- 等 chain24，分析 act_v4 (成功率、每個方塊第一次夾中率、卡住段、blue 閉合高度)
+- 依結果與使用者討論：重試示範 (v5)、te 係數、最佳設定重複評估 (報告 CI)、報告撰寫 (12-22 截止)
+- 已有但未做：act_v3b_200k te k=-0.01 50 eps、續訓 300k (v4 若成功就不需要)
 
 ## 6. 已知問題 / 注意事項
 
