@@ -916,3 +916,15 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **30/50**，Wilson 95% CI [46%, 72%]；vs act_v1 nas50 合計 65/150 (43%) Fisher 雙尾 p = 0.050 (邊緣顯著)；vs act_v3b 100k te 23/50 在誤差內
 - green 45/50 (41 次在 13.5-15.1 s)、blue 30/50 (失敗 20 次全 missed)、red 38/50；失敗型態 (1,0,1) 8、(1,0,0) 7、(0,0,0) 5；成功 episode 中位數 44.2 s；失敗 idle 0.011 (不卡住)
 - 訓練更久在 nas50 下只是把卡住換位置 (§10.7)，但在 te 下有幫助 (23 → 30)。blue 仍是主要瓶頸 (blue 進盒 / green 進盒 = 67%，100k te 54%)
+
+### 10.11 act_v3b_200k nas100：24/50 (chain19，14:31-15:03)
+
+- log `raw/rollout/act_v3b_200k_nas100_x4_rollout_20261207-143125.jsonl`；green 26/50、**blue 34/50** (含 green 失敗時仍夾起 blue 的 (0,1,0) 8 次)、red 24/50；失敗 (0,0,0) 16、(0,1,0) 8、(1,1,0) 2；不卡住 (idle 0.001)
+- 2×2 + nas50 總表 (各 50 eps)：
+
+| act_v3b | nas50 | nas100 | te |
+|---|---|---|---|
+| 100k | 7 (g32 b27 r10) | 23 (g31 b27 r24) | 23 (g50 b27 r32) |
+| 200k | 14 (g30 b24 r15) | 24 (g26 b34 r24) | **30 (g45 b30 r38)** |
+
+- 一致的型態：**te 的 green 強 (45-50/50)、blue 弱；nas100 的 blue 強、green 弱** (兩個 checkpoint 都是)。nas50 會卡住
