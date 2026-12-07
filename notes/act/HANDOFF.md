@@ -6,19 +6,20 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-06 22:50 臺灣時間 (第 6 次對話結束時)
+最後更新：2026-12-07 08:35 臺灣時間 (第 7 次對話中)
 
 ---
 
 ## 1. 現況
 
-**正在跑** (第 6 次對話用 run_in_background 啟動；新對話**不會收到通知**，要自己看 log)：
-- `/c/pai/chain16.sh` (log `/c/pai/chain16.log`，20:10 開始) = **v3b 正式錄製**：`toyblocks_v3b_extra` (seed 2、4 env、152 次，log `/c/pai/gen_v3b_extra.log`，預計 12-07 約 02:20 結束) → `toyblocks_v3b_base` (seed 1、48 次，`gen_v3b_base.log`，約 04:20 結束)
-- `/c/pai/chain17.sh` (log `/c/pai/chain17.log`) 等 chain16 結束後自動執行：rsync → `check_record` → 合併 `toyblocks_v3b_merged` (base 在前) → 抽查 → 訓練 **act_v3b** (約 08:20 結束，log `outputs/train_act_v3b.log`) + 同時 ingest/verify (`outputs/store_v3b_*.log`) → 複製 checkpoint → nas50 50 eps (`/c/pai/act_v3b_nas50.log`) + 8 eps trace (`trace_v3b_nas50`) → 約 **12-07 09:00** 出現 `all done`。任何檢查失敗都會印出原因並停止
-- 22:46 檢查：v3b_extra 64/152 (1 次失敗，第 51 次；失敗的自動丟棄)，約 2.4 分鐘/次，時程照預估；chain17 在等 chain16 (pid 1181652)
-- 進度：`grep -a "success\.\|fail\." /c/pai/gen_v3b_extra.log | tail -1`；活著：`pgrep -af "chain1[67].sh"`；waiter：`until grep -q "all done" /c/pai/chain17.log; do sleep 60; done`
+**正在跑** (第 7 次對話用 run_in_background 啟動；新對話**不會收到通知**，要自己看 log)：
+- `/c/pai/chain18.sh` (log `/c/pai/chain18.log`，07:55 開始)：act_v3b 從 100k **續訓到 200k** (同一目錄 `outputs/train/act_v3b`，log `outputs/train_act_v3b_200k.log`，約 8 steps/s → 約 11:20 結束) → 複製成 Windows `outputs/train/act_v3b_200k/pretrained_model` → nas50 50 eps (`/c/pai/act_v3b_200k_nas50.log`) + 8 eps trace (`trace_v3b_200k_nas50`) → 約 12:00 `all done`
+- `/c/pai/chain19.sh` (log `/c/pai/chain19.log`) 等 chain18 `all done`：建立 TE 版 checkpoint (`act_v3b_te`、`act_v3b_200k_te`，config 改 `temporal_ensemble_coeff=0.01`、`n_action_steps=1`) → 50 eps 各一：`act_v3b_te`、`act_v3b_nas100`、`act_v3b_200k_te`、`act_v3b_200k_nas100` → trace `trace_v3b_te`、`trace_v3b_nas100` (8 eps) → 約 15:00-16:00 `all done`
+- 活著：`pgrep -af "chain1[89].sh"`；結果：`grep -a "Final success" /c/pai/act_v3b_*.log`
 
-**v3 已停** (使用者決定，experiment_log §10.1)：v3 的閉合位置刻意和 v2 相同，示範裡方塊一直在正中間，教不了修正。改做 **v3b = v3 + DART 式擾動**：approach 目標隨機偏 0-3 cm，align 前 30 步修回 (§10.2-10.4)。診斷 32/32、測試錄製 8/8，使用者看過腕部畫面 `raw/record/v3b_test_wrist_correction.jpg` 後同意正式錄製並全自動進行。Windows 上的 `toyblocks_v3_extra` (16 eps 半成品) 不使用
+**v3b 結果 (§10.5-10.6)**：錄製 151+48 = 199 eps 全部檢查通過；**act_v3b (100k，1.44 epoch) nas50 = 7/50**。
+第一次夾取變很準 (green xy 偏移 0.4 cm，幾乎都第一次夾中，動作更平順)，但 **trace 的失敗全部是「卡住」**：在 red 上方懸停不下降、或夾著 blue 停在盒子上方不放，直到 60 s。
+假設：示範在這些點有約 1 s 靜止，nas50 每次在原地重新推論都預測「再停一下」(nas25 卡更多、nas100/te 不卡)；或訓練不足 (1.44 epoch)。chain18/19 就是在分辨這兩者。
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
 
@@ -34,8 +35,9 @@
 | act_v1 nas50 + rerender 3 | 20/50 | 修掉舊畫面，成功率不變 (§9.14) |
 | **act_v2** (v1+v2 196 eps，100k = 1.68 epoch) + nas50 | **3/50** | 閉合太早 (照示範時機)，示範閉合高度對定位誤差容忍度低 (§9.15) |
 | act_v1 20k checkpoint (1.4 epoch) | 0/50 | 定位差 5 cm、抖動大，和 act_v2 的失敗不同 (§9.17) |
+| **act_v3b** (v3b 199 eps，100k = 1.44 epoch) + nas50 | **7/50** | 第一次夾取準 (0.4 cm)，但在 red 上方 / 盒子上方卡住 (§10.6) |
 
-**已知的失敗原因** (§8.5-8.8、9.9)：第一次夾取定位不準 (夾空的手偏 2-6 cm)，夾空後照示範節奏重試、不修正。少見：在方塊上方懸停卡住 (aug ep07，11-19 s)。
+**已知的失敗原因** (§8.5-8.8、9.9、10.6)：act_v1 主要是第一次夾取定位不準 (偏 2-6 cm)，夾空後照示範節奏重試、不修正。act_v3b 定位已解決，主要變成在靜止點卡住 (§10.6，`raw/trace/stalls.py` 量化)。
 
 第 5 次對話的細節見 experiment_log §9.8-9.17 (reset 舊畫面與 rerender、按需渲染擱置、act_v2 分析、act_v1 20k)。
 
@@ -92,23 +94,24 @@
 | 資料集 v0 (50 eps) / v1 (評估中心 ±5 cm + 評估光照，47 eps，錄製 seed 1、單 env) | `datasets/local/toyblocks_v0_default`、`toyblocks_v1_evalcenter`；store 同名 |
 | v2 (seed 2、4 env，149 eps) / 合併 v1+v2 (196 eps) | WSL `datasets/local/toyblocks_v2_extra`、`toyblocks_v2_merged`；store 同名。v2_test (8 eps，不使用) 只在 Windows |
 | v3 測試 (8 eps) / v3b 測試 (8 eps，v3 開關 + `_PREGRASP_PERTURB_MAX_M=0.03`) | WSL `datasets/local/toyblocks_v3_test`、`toyblocks_v3b_test`；Windows `toyblocks_v3_extra` 是中止的半成品 |
-| v3b 正式 (錄製中) | Windows → chain17 複製到 WSL `toyblocks_v3b_extra`、`toyblocks_v3b_base`、合併 `toyblocks_v3b_merged` |
-| checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k}/pretrained_model` |
+| v3b 正式 (151 + 48) / 合併 199 eps | WSL `datasets/local/toyblocks_v3b_extra`、`toyblocks_v3b_base`、`toyblocks_v3b_merged`；store 同名 (base/extra) |
+| checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)、`act_v3b` (20k-200k，續訓中)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k}/pretrained_model` |
 | state machine | `packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` (`_PREGRASP_*` 常數、`_PREGRASP_XY_SHIFT_PER_OBJECT`、v3b 擾動 `_PREGRASP_PERTURB_*`)；`--sm_const` 覆寫 (`overrides.py`) |
 | 診斷結果 | `notes/act/raw/diagnose/` (基準 `v1dist_seed1_x4`、v3 第一版 `v3align_seed1_x4`、修正版 `v3align2_seed1_x4`、v3b `v3b_seed1_x4`)；容忍度測試產生器 `make_tolerance_cmds.py` |
 | rollout 工具 | `scripts/rollout.py`：`EpisodeProgress`、`StepTrace` (`--trace_dir`)、`--profile_steps`、`--render_check` (`--render_check_round_start`)、`--rerender_on_reset`、`--render_on_demand` (不等價，勿用) |
-| trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te,aug_nas50,020k_nas50}`、`trace_v2_nas50` (分析結果 `notes/act/raw/trace/analysis_*.txt`) |
+| trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te,aug_nas50,020k_nas50}`、`trace_v2_nas50`、`trace_v3b_nas50` (分析結果 `notes/act/raw/trace/analysis_*.txt`；卡住統計 `stalls.py` → `stalls_all.txt`；示範靜止段 `demo_holds.py`) |
 | 背景鏈副本 | `notes/act/raw/rollout/chain*.sh` |
 | 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/`；給助教的訊息草稿 `notes/act/ta_message_draft.md` |
 
 ## 5. 下一步 (照順序，GPU 一次一件)
 
-1. **chain17 結束後** (約 12-07 09:00)：看 `chain17.log` (成功數、合併集數應約 196-200、抽查 ok、`Final success`)；錄製資料縮圖 `check_record.py --sheet` 目視 (PNG 縮成 JPG 再存 notes)；store verify 結果 (`outputs/store_v3b_*.log`)
-2. 分析 act_v3b：trace rsync 到 WSL 後用 `analyze_trace.py` (`--demo datasets/local/toyblocks_v3b_merged`)，和 act_v2 (3/50)、act_v1 (65/150) 比較。重點：第一次閉合前有沒有在上方停下來修正 xy、閉合時 xy 偏移和手高、blue 是否變差、懸停卡住。結果寫進 experiment_log §10
-3. 候選 (依結果選)：
-   - act_v3b 有改善 → 擾動大小/修正段長度調整、也在 descend 加擾動、更多資料
-   - 沒改善 → 先看 policy 有沒有學到停留 (是否還是提早下降)；**夾取容忍度測試** (`C:\pai\tol\*.cmd`，§9.17，約 2.4 小時)；訓練更久 (300k)；更低更深的夾取；DAgger 式修正
-   - 角度 (yaw) 對不準也可能是因素 (使用者看圖時提到，方塊相對夾爪轉 15-20 度)，目前未處理
+1. chain18 結束 (約 12:00)：act_v3b_200k nas50 成功率；trace rsync 到 WSL (`outputs/trace/`) 後跑 `analyze_trace.py --demo datasets/local/toyblocks_v3b_merged` 與 `raw/trace/stalls.py`，和 act_v3b 100k 比 (卡住有沒有變少、夾取精度)
+2. chain19 結束：2×2 表 ({100k, 200k} × {te, nas100})，加上 nas50 兩格。jsonl 用 `progress_summary.py`，trace 用 `stalls.py`。寫進 experiment_log §10
+3. 依結果：
+   - 執行方式能解決卡住 (te / nas100 大幅提升) → 用最佳組合重複評估確認 (Wilson CI)；夾空不重試的 (0,0,0) 失敗是下一個目標
+   - 只有訓練更久有效 → 續訓到 300k 以上
+   - 都沒用 → 改示範：去掉 red 上方 / 盒子上方的靜止段 (state machine 讓手持續移動)，重新錄製
+   - 角度 (yaw) 對不準也可能是因素 (方塊相對夾爪轉 15-20 度)，目前未處理
 
 ## 6. 已知問題 / 注意事項
 
