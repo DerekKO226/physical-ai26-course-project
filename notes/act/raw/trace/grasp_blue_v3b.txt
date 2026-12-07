@@ -45,3 +45,11 @@
   ep06 t= 43.2s dz= 11.5cm xy= 3.3cm vz= -15.6cm/s zmin1s=  9.1cm w0.5s=  3mm -
   ep06 t= 55.7s dz= 11.7cm xy= 3.2cm vz= -17.4cm/s zmin1s=  9.1cm w0.5s=  3mm -
   ep07 t= 18.7s dz= 11.6cm xy= 3.5cm vz= -18.1cm/s zmin1s=  9.2cm w0.5s= 31mm LIFT
+== outputs/trace/trace_v3b_nas100 [blue_block] 7 closes, lifted 6
+  ep00 t= 21.9s dz= 10.7cm xy= 2.4cm vz= -12.6cm/s zmin1s=  9.1cm w0.5s= 30mm LIFT
+  ep01 t= 22.0s dz=  9.8cm xy= 2.8cm vz=  -9.2cm/s zmin1s=  9.1cm w0.5s= 30mm LIFT
+  ep02 t= 21.7s dz= 11.2cm xy= 3.1cm vz=  -5.3cm/s zmin1s=  9.8cm w0.5s= 30mm LIFT
+  ep03 t= 21.9s dz= 10.4cm xy= 2.4cm vz= -11.4cm/s zmin1s=  9.1cm w0.5s= 29mm LIFT
+  ep04 t= 38.4s dz= 11.6cm xy= 2.7cm vz=  -6.2cm/s zmin1s= 10.1cm w0.5s= 29mm LIFT
+  ep05 t=  6.8s dz= 10.7cm xy= 4.2cm vz=  -3.8cm/s zmin1s=  9.1cm w0.5s=  0mm -
+  ep07 t= 23.7s dz=  9.8cm xy= 2.6cm vz=  -9.4cm/s zmin1s=  9.1cm w0.5s= 30mm LIFT

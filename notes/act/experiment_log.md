@@ -937,3 +937,5 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - v3b 示範的 blue 閉合高度本來就比 v1 高 1 cm (11.7 vs 10.8，§9.15、10.3)，落在容忍邊緣；te (k=0.01 → 對過去 100 個預測接近平均，舊的略重) 讓下降停得更高
 - 動作非常平順 (關節速度反轉 0.25 次/s，示範 0.54)
 - 下一步 (chain20b，`raw/rollout/chain20b.sh`)：在 act_v3b_200k 上用 8 eps trace 篩 te 係數 k = 0.01 / 0 / -0.01 / -0.03 (負 = 新預測較重)，看 blue 閉合高度與卡住；之後續訓到 300k
+- 補充 `trace_v3b_nas100` (100k，5/8，`raw/rollout/trace_v3b_nas100_rollout_20261207-151402.jsonl`)：不卡住 (stalls 0)；blue 7 次閉合 6 次抬起、手最低 9.1-10.1 cm (和 te 的 11.8-12.5 對照，支持「te 讓 blue 停太高」)；green 10 次 6 次抬起，失敗的有 xy 2.1 cm、也有 xy 0.8 cm 仍夾空 (`raw/trace/grasp_green_v3b.txt`)。te 的 green 即使閉合時手高 13.5 cm 也抬起，green 對高度不敏感
+- `trace_v3b_te` 的 6 段卡住都在 blue 夾空之後 (空夾爪停在盒子上方、或在 blue 上方再懸停)，是 blue 失敗的後果
