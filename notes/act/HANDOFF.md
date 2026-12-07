@@ -6,20 +6,28 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-07 08:35 臺灣時間 (第 7 次對話中)
+最後更新：2026-12-07 14:40 臺灣時間 (第 7 次對話中)
 
 ---
 
 ## 1. 現況
 
-**正在跑** (第 7 次對話用 run_in_background 啟動；新對話**不會收到通知**，要自己看 log)：
-- `/c/pai/chain18.sh` (log `/c/pai/chain18.log`，07:55 開始)：act_v3b 從 100k **續訓到 200k** (同一目錄 `outputs/train/act_v3b`，log `outputs/train_act_v3b_200k.log`，約 8 steps/s → 約 11:20 結束) → 複製成 Windows `outputs/train/act_v3b_200k/pretrained_model` → nas50 50 eps (`/c/pai/act_v3b_200k_nas50.log`) + 8 eps trace (`trace_v3b_200k_nas50`) → 約 12:00 `all done`
-- `/c/pai/chain19.sh` (log `/c/pai/chain19.log`) 等 chain18 `all done`：建立 TE 版 checkpoint (`act_v3b_te`、`act_v3b_200k_te`，config 改 `temporal_ensemble_coeff=0.01`、`n_action_steps=1`) → 50 eps 各一：`act_v3b_te`、`act_v3b_nas100`、`act_v3b_200k_te`、`act_v3b_200k_nas100` → trace `trace_v3b_te`、`trace_v3b_nas100` (8 eps) → 約 15:00-16:00 `all done`
-- 活著：`pgrep -af "chain1[89].sh"`；結果：`grep -a "Final success" /c/pai/act_v3b_*.log`
+**目前最佳：act_v3b_200k + temporal ensembling = 30/50 (60%)**，CI [46%, 72%]，vs act_v1 nas50 43% p=0.050 (experiment_log §10.10)。
 
-**v3b 結果 (§10.5-10.6)**：錄製 151+48 = 199 eps 全部檢查通過；**act_v3b (100k，1.44 epoch) nas50 = 7/50**。
-第一次夾取變很準 (green xy 偏移 0.4 cm，幾乎都第一次夾中，動作更平順)，但 **trace 的失敗全部是「卡住」**：在 red 上方懸停不下降、或夾著 blue 停在盒子上方不放，直到 60 s。
-假設：示範在這些點有約 1 s 靜止，nas50 每次在原地重新推論都預測「再停一下」(nas25 卡更多、nas100/te 不卡)；或訓練不足 (1.44 epoch)。chain18/19 就是在分辨這兩者。
+**正在跑** (第 7 次對話用 run_in_background 啟動；新對話**不會收到通知**，要自己看 log)：
+- `/c/pai/chain19.sh` (log `/c/pai/chain19.log`)：剩 `act_v3b_200k_nas100` 50 eps → trace `trace_v3b_te`、`trace_v3b_nas100` (100k，8 eps) → 約 15:20 `all done`
+- `/c/pai/chain20.sh` (log `/c/pai/chain20.log`) 等 chain19：trace `trace_v3b_200k_te` (8 eps) → act_v3b 續訓 200k → **300k** (`outputs/train_act_v3b_300k.log`，約 3.4 小時) → `act_v3b_300k_te` 50 eps + trace → 約 20:00 `all done`
+- 活著：`pgrep -af "chain(19|20).sh"`；結果：`grep -a "Final success" /c/pai/act_v3b_*.log`
+
+**v3b 系列結果 (§10.5-10.10)**：
+
+| act_v3b | nas50 | nas100 | te |
+|---|---|---|---|
+| 100k (1.44 epoch) | 7/50 (卡住) | 23/50 (green 夾空多) | 23/50 (green 50/50，blue 差) |
+| 200k (2.89 epoch) | 14/50 (卡在 align 點) | (chain19 跑中) | **30/50** |
+
+- v3b 示範讓第一次夾取變很準 (green xy 0.4 cm)；nas50 的失敗是「卡住」：示範在方塊上方/盒子上方有約 1 s 靜止，原地重新推論一直預測「再停一下」(§10.6-10.7)。te 與 nas100 不卡
+- 現在的瓶頸是 **blue (圓柱)**：te 下 blue 失敗全部是沒抬起，常跳過 blue 直接做 red
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
 
@@ -28,14 +36,16 @@
 | act_v0 (預設錄製分布) | 0/50 | 評估位置覆蓋 0% |
 | act_v1 (依評估修正分布，47 eps)，n_action_steps 100 | 5/50 | |
 | act_v1 + temporal ensembling | 17/50、19/50 | 抖動消失但失敗型態不變 |
-| **act_v1 + nas50** | 19/50、20/50、26/50 → **65/150 = 43%** | **目前最佳** |
+| act_v1 + nas50 | 19/50、20/50、26/50 → 65/150 = 43% | v3b 之前的最佳 |
 | act_v1 + nas25 | 0/50、1/50 | |
 | act_v1_aug (顏色 augmentation) + nas50 | 23/50 | 沒幫助 (§9.3、9.9) |
 | act_v1 nas50 + 按需渲染 N=3 | 12/50 | **顯著變差** (p≈0.01)，按需渲染擱置 (§9.11、9.12) |
 | act_v1 nas50 + rerender 3 | 20/50 | 修掉舊畫面，成功率不變 (§9.14) |
 | **act_v2** (v1+v2 196 eps，100k = 1.68 epoch) + nas50 | **3/50** | 閉合太早 (照示範時機)，示範閉合高度對定位誤差容忍度低 (§9.15) |
 | act_v1 20k checkpoint (1.4 epoch) | 0/50 | 定位差 5 cm、抖動大，和 act_v2 的失敗不同 (§9.17) |
-| **act_v3b** (v3b 199 eps，100k = 1.44 epoch) + nas50 | **7/50** | 第一次夾取準 (0.4 cm)，但在 red 上方 / 盒子上方卡住 (§10.6) |
+| act_v3b (v3b 199 eps，100k = 1.44 epoch) + nas50 | 7/50 | 第一次夾取準 (0.4 cm)，但在 red 上方 / 盒子上方卡住 (§10.6) |
+| act_v3b + te / nas100 | 23/50、23/50 | 不卡住；te 的 green 50/50 (§10.8-10.9) |
+| **act_v3b_200k + te** | **30/50** | **目前最佳** (§10.10) |
 
 **已知的失敗原因** (§8.5-8.8、9.9、10.6)：act_v1 主要是第一次夾取定位不準 (偏 2-6 cm)，夾空後照示範節奏重試、不修正。act_v3b 定位已解決，主要變成在靜止點卡住 (§10.6，`raw/trace/stalls.py` 量化)。
 
@@ -105,13 +115,11 @@
 
 ## 5. 下一步 (照順序，GPU 一次一件)
 
-1. chain18 結束 (約 12:00)：act_v3b_200k nas50 成功率；trace rsync 到 WSL (`outputs/trace/`) 後跑 `analyze_trace.py --demo datasets/local/toyblocks_v3b_merged` 與 `raw/trace/stalls.py`，和 act_v3b 100k 比 (卡住有沒有變少、夾取精度)
-2. chain19 結束：2×2 表 ({100k, 200k} × {te, nas100})，加上 nas50 兩格。jsonl 用 `progress_summary.py`，trace 用 `stalls.py`。寫進 experiment_log §10
-3. 依結果：
-   - 執行方式能解決卡住 (te / nas100 大幅提升) → 用最佳組合重複評估確認 (Wilson CI)；夾空不重試的 (0,0,0) 失敗是下一個目標
-   - 只有訓練更久有效 → 續訓到 300k 以上
-   - 都沒用 → 改示範：去掉 red 上方 / 盒子上方的靜止段 (state machine 讓手持續移動)，重新錄製
-   - 角度 (yaw) 對不準也可能是因素 (方塊相對夾爪轉 15-20 度)，目前未處理
+1. chain19 完：`act_v3b_200k_nas100` 成功率；trace rsync 到 WSL 後 `analyze_trace.py --demo datasets/local/toyblocks_v3b_merged` + `raw/trace/stalls.py`
+2. **blue 失敗分析** (用 `trace_v3b_te`、`trace_v3b_200k_te`)：te 下閉合時 xy 偏移、手高、閉合時機、有沒有去夾；和 nas100 比 (nas100 的 blue 條件成功率 81%，te 54-67%)。示範的 blue 閉合點刻意偏 2.6 cm (`_GRASP_XY_OFFSET_PER_OBJECT`)
+3. 依分析：te 係數 (LeRobot wᵢ = exp(-k·i)，i=0 最舊；k<0 偏重新預測) 掃描只需評估；或 blue 的示範設計
+4. 最佳設定重複評估 (報告用 CI)；chain20 的 300k te 結果
+5. 角度 (yaw) 對不準也可能是因素，目前未處理
 
 ## 6. 已知問題 / 注意事項
 
