@@ -1,0 +1,72 @@
+== outputs/trace/trace_v3b_nas50: stalls>=3s: 10
+  ep00 FAIL 33.5-53.5s z=0.67 open near r; 56.5-60.0s z=0.67 open near r
+  ep01 FAIL 23.5-47.7s z=0.55 open near b
+  ep02 OK   -
+  ep03 FAIL 21.0-24.2s z=0.55 open near b; 32.2-60.0s z=0.76 held near box
+  ep04 FAIL 34.5-60.0s z=0.76 held near box
+  ep05 OK   -
+  ep06 FAIL 35.0-52.0s z=0.67 open near r; 52.0-60.0s z=0.67 open near r
+  ep07 FAIL 36.5-40.6s z=0.66 open near r; 40.6-60.0s z=0.66 open near r
+== outputs/trace/trace_v2_nas50: stalls>=3s: 3
+  ep00 FAIL -
+  ep01 FAIL 51.5-55.1s z=0.75 held near box
+  ep02 OK   28.0-31.7s z=0.66 open near r
+  ep03 OK   -
+  ep04 FAIL -
+  ep05 FAIL -
+  ep06 OK   -
+  ep07 FAIL 24.5-47.5s z=0.76 held near box
+== outputs/trace/trace_v1_nas50: stalls>=3s: 2
+  ep00 OK   -
+  ep01 OK   23.5-27.7s z=0.76 held near box
+  ep02 OK   28.5-34.1s z=0.66 open near r
+  ep03 OK   -
+  ep04 OK   -
+  ep05 OK   -
+  ep06 FAIL -
+  ep07 FAIL -
+== outputs/trace/trace_v1_nas25: stalls>=3s: 3
+  ep00 FAIL -
+  ep01 FAIL 33.0-60.0s z=0.76 held near box
+  ep02 FAIL 22.0-60.0s z=0.76 held near box
+  ep03 OK   -
+  ep04 FAIL -
+  ep05 FAIL 41.0-60.0s z=0.76 held near box
+  ep06 FAIL -
+  ep07 FAIL -
+== outputs/trace/trace_v1_nas100: stalls>=3s: 0
+  ep00 FAIL -
+  ep01 OK   -
+  ep02 FAIL -
+  ep03 FAIL -
+  ep04 OK   -
+  ep05 FAIL -
+  ep06 FAIL -
+  ep07 FAIL -
+== outputs/trace/trace_v1_te: stalls>=3s: 0
+  ep00 OK   -
+  ep01 OK   -
+  ep02 OK   -
+  ep03 OK   -
+  ep04 FAIL -
+  ep05 FAIL -
+  ep06 FAIL -
+  ep07 OK   -
+== outputs/trace/trace_v1_aug_nas50: stalls>=3s: 6
+  ep00 OK   -
+  ep01 OK   -
+  ep02 OK   29.5-33.3s z=0.66 open near r
+  ep03 OK   27.5-31.8s z=0.66 open near r
+  ep04 FAIL -
+  ep05 OK   27.5-33.3s z=0.66 open near r
+  ep06 OK   -
+  ep07 FAIL 14.5-20.9s z=0.68 open near b; 20.9-24.1s z=0.67 open near b; 36.1-51.7s z=0.66 open near r
+== outputs/trace/trace_v1_020k_nas50: stalls>=3s: 0
+  ep00 FAIL -
+  ep01 FAIL -
+  ep02 OK   -
+  ep03 FAIL -
+  ep04 FAIL -
+  ep05 FAIL -
+  ep06 FAIL -
+  ep07 FAIL -

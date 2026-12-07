@@ -1,0 +1,6 @@
+toyblocks_v1_evalcenter (47 eps): longest static run (frames) before each gripper toggle [close g, open g, close b, open b, close r, open r]
+   median [ 2  4 27 29 39 12]  p10 [ 1  3 15 16 27  8]  p90 [ 2  5 50 44 60 17]
+toyblocks_v2_extra (149 eps): longest static run (frames) before each gripper toggle [close g, open g, close b, open b, close r, open r]
+   median [ 2  4 30 33 40 13]  p10 [ 1  3 17 15 12  6]  p90 [ 2  6 52 45 64 18]
+toyblocks_v3b_merged (199 eps): longest static run (frames) before each gripper toggle [close g, open g, close b, open b, close r, open r]
+   median [20  5 33 41 42 13]  p10 [14  3 22 20 25  5]  p90 [29  7 53 53 66 18]

@@ -852,3 +852,33 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 合併 `toyblocks_v3b_merged`：base 48 + extra 151 = **199 eps、554215 frames**，抽查 (merged ep0 = base ep0、merged ep48 = extra ep0 的動作) 通過；ingest/verify 兩個 spec (object_pose 4/4、rect_light 9/9) 都滿足
 - 訓練 act_v3b 04:20 開始 (約 6.9 steps/s)。**注意：100k steps × batch 8 = 80 萬樣本，只有 1.44 epoch** (act_v2 1.68、act_v1 7)，和 act_v1 20k (1.4 epoch，0/50) 相近 → 訓練不足是結果的可能混淆因素
 - 因此排了 chain18 (`raw/rollout/chain18.sh`)：chain17 結束後從 100k **續訓到 200k** (2.9 epoch)，評估 `act_v3b_200k`。ACT 沒有 LR scheduler (固定 1e-5)，續訓等於訓練更久；續訓方式先用 act_v2 副本驗證過 (`--config_path=.../checkpoints/100000/pretrained_model/train_config.json --resume=true --steps=...`，步數從 100000 接續、寫入正確目錄、原 checkpoint 不變)
+
+### 10.6 act_v3b 評估：**7/50 (14%)**；第一次夾取變準，但失敗變成「卡住」(2026-12-07 07:21-08:30 臺灣時間)
+
+- 訓練 04:20-07:21 (100k，1.44 epoch，最終 loss 0.037)；nas50 50 eps (每步渲染、rerender 0、4 env、seed 42) log `raw/rollout/act_v3b_nas50_x4_rollout_20261207-072159.jsonl`；8 eps trace `trace_v3b_nas50` 2/8 (`raw/rollout/trace_v3b_nas50_rollout_20261207-075104.jsonl`，分析 `raw/trace/analysis_v3b.txt`、圖 `raw/trace/figures/v3b/`)
+- 每個方塊進盒數 (50 eps)：
+
+| | green | blue | red | 成功 | 失敗型態 (g,b,r) |
+|---|---|---|---|---|---|
+| act_v1 nas50 (20/50、26/50 兩次) | 27-33 | 24-31 | 20-27 | 20-26 | 多為 (0,0,0) |
+| act_v2 | 12 | 8 | 4 | 3 | (0,0,0) 35 |
+| **act_v3b** | **32** | 27 | **10** | 7 | (1,1,0) 20、(0,0,0) 18 |
+
+- **第一次夾取明顯變好** (v3b 的目標)：green 入盒時間全部 ≤ 22 s (中位數 13.9 s)，幾乎都是第一次就夾中；act_v1 的 33 次中約 15 次是 26-50 s 的重試。trace：green 8 次閉合 8 次抬起，**xy 偏移中位數 0.4 cm** (act_v1 1.6、act_v2 3.0)。動作更平順：關節速度反轉 0.95 次/s (act_v1 1.60、act_v2 1.38)，chunk 邊界跳動中位數 0.019 rad (act_v1 0.038)
+- 但 act_v3b **夾空後不重試** (沒有晚進盒的 green)；(0,0,0) 18 次還沒細看
+- **(1,1,0) 20 次不是時間不夠**：blue 在 29-43 s 已進盒，示範的 red 段只需約 15 s；red 大多沒被抬起 (lift 0)
+- **trace 的 6 次失敗全部是「卡住」，沒有一次是夾空** (`raw/trace/stalls.py`：手 3 s 內移動 < 1.5 cm 且夾爪指令不變；`raw/trace/phase_positions.py` 逐 2 s 列出手與方塊的位置)：
+  - red 上方懸停 (z 0.66-0.67，夾爪開，xy 偏 0.5-1 cm，**對得很準卻不下降**)：ep00 33.5-60 s、ep06 35-60 s、ep07 36.5-60 s
+  - 夾著 blue 停在盒子上方最高點 (z 0.76) 不放：ep03 32-60 s、ep04 34.5-60 s
+  - blue 上方懸停：ep01 23.5-47.7 s (之後恢復，但 red 來不及)
+- 其他 trace 的卡住 (≥ 3 s 段數 / 停到結束的 episode，`raw/trace/stalls_all.txt`)：act_v1 nas50 2 / 0、**nas25 3 / 3 (都是夾著方塊停在盒子上方)**、nas100 0 / 0、te 0 / 0、aug 6 / 1、act_v2 3 / 1、act_v1 20k 0 / 0、**act_v3b 10 / 5**。卡住的位置都一樣 (red 上方、盒子上方)，act_v1 nas50 在這兩處也會停 4-6 s 後繼續
+- 示範在這些位置本來就有約 1 s 的靜止 (`raw/trace/demo_holds.py`，關節狀態變化 < 0.003 rad 的最長連續段，中位數 / p90 幀，60 fps)：
+
+| 夾爪切換前的靜止段 | close g | open g | close b (blue 上方) | open b (盒子上方) | close r (red 上方) | open r |
+|---|---|---|---|---|---|---|
+| v1 (47) | 2 / 2 | 4 / 5 | 27 / 50 | 29 / 44 | 39 / 60 | 12 / 17 |
+| v2 (149) | 2 / 2 | 4 / 6 | 30 / 52 | 33 / 45 | 40 / 64 | 13 / 18 |
+| v3b (199) | 20 / 29 | 5 / 7 | 33 / 53 | 41 / 53 | 42 / 66 | 13 / 18 |
+
+- 解讀 (假設)：靜止段的觀測幾乎不變，policy 在靜止段重新推論時看到的像是靜止段的開頭，預測「再停一下才走」；chunk 只執行 50 步就又在原地重新推論 → 可能無限循環。這解釋了 nas25 (每 25 步重新推論) 卡死最多、nas100 與 te 沒有卡住。§7.5 當時以「示範幾乎沒有原地停頓」否定了這個假設，但當時用的是單幀速度門檻；以連續靜止段量測，示範在 blue/red 上方與盒子上方確實有 0.5-1 s 的靜止。v3b 的靜止段只略長 (盒子上方 41 vs 29-33 幀)，act_v2 (1.68 epoch) 也有 23 s 的盒子上方卡住，所以「訓練不足 → 時序判斷不夠銳利」也可能是主因
+- 驗證安排：chain18 (續訓到 200k 後 nas50) 測訓練長度；chain19 (`raw/rollout/chain19.sh`) 做 {100k, 200k} × {temporal ensembling, nas100} 的 2×2 (各 50 eps)，再對 100k 的 te、nas100 各跑 8 eps trace 看卡住是否消失

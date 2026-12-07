@@ -1,0 +1,53 @@
+== demonstrations (199 episodes): joint velocity reversals 0.54/s median (p10 0.41, p90 0.67)
+  demo releases: 597 releases of a held block, 597 over the box; held above the box before release median 2.4 s (p90 2.9, max 3.1); block height at release median 14 cm (p90 14)
+
+== trace_v3b_nas50: 2/8 succeeded
+  joint velocity reversals: 0.95/s median (per episode: 0.9, 1.2, 1.0, 0.8, 0.9, 1.1, 0.7, 1.2)
+  |Δ arm action|: at new chunk median 0.0193 p90 0.0559; inside chunk median 0.0026 p90 0.0090 rad (ratio of medians 7.4x)
+  grasps on green_block: 8 close commands, 8 lifted; hand-block xy offset median 0.4 cm (lifted 0.4 / not nan), dz median 10.5 cm, width 0.5 s later median 33 mm
+  grasps on blue_block: 10 close commands, 9 lifted; hand-block xy offset median 3.0 cm (lifted 3.0 / not 19.8), dz median 10.6 cm, width 0.5 s later median 30 mm
+  grasps on red_block: 2 close commands, 2 lifted; hand-block xy offset median 1.3 cm (lifted 1.3 / not nan), dz median 11.4 cm, width 0.5 s later median 30 mm
+  close commands per (episode, block): {1: 16, 2: 2}
+  policy releases: 12 releases of a held block, 12 over the box; held above the box before release median 2.2 s (p90 2.9, max 4.2); block height at release median 7 cm (p90 10)
+   ep00 FAIL 60.0s rev 0.9/s | grasps: 7.4s g L 0.3cm; 23.0s b L 2.6cm | releases: 30.0s b box hover 2.8s h 8cm
+   ep01 FAIL 60.0s rev 1.2/s | grasps: 9.9s g L 0.3cm; 48.3s b L 3.7cm | releases: 55.7s b box hover 2.6s h 7cm
+   ep02 OK   47.0s rev 1.0/s | grasps: 8.2s g L 0.3cm; 23.1s b L 3.0cm; 40.5s r L 1.2cm | releases: 29.8s b box hover 2.2s h 8cm; 47.0s r box hover 1.7s h 6cm
+   ep03 FAIL 60.0s rev 0.8/s | grasps: 7.1s g L 0.5cm; 27.1s b L 2.5cm | releases: 13.5s g box hover 1.8s h 6cm
+   ep04 FAIL 60.0s rev 0.9/s | grasps: 12.5s g L 0.7cm; 29.8s b L 2.5cm | releases: -
+   ep05 OK   54.5s rev 1.1/s | grasps: 6.5s g L 0.4cm; 24.0s b L 3.3cm; 24.0s b L 3.2cm; 47.7s r L 1.3cm | releases: 13.0s g box hover 2.0s h 4cm; 32.6s b box hover 4.2s h 10cm; 54.4s r box hover 2.3s h 8cm
+   ep06 FAIL 60.0s rev 0.7/s | grasps: 7.2s g L 0.9cm; 24.5s b L 3.0cm | releases: 13.7s g box hover 2.0s h 6cm; 31.7s b box hover 2.9s h 11cm
+   ep07 FAIL 60.0s rev 1.2/s | grasps: 0.8s b - 19.8cm; 10.0s g L 0.3cm; 26.6s b L 2.7cm | releases: 16.7s g box hover 2.1s h 6cm; 33.3s b box hover 2.8s h 9cm
+
+== trace_v2_nas50: 3/8 succeeded
+  joint velocity reversals: 1.38/s median (per episode: 1.4, 2.1, 1.3, 1.3, 2.0, 1.4, 1.3, 1.3)
+  |Δ arm action|: at new chunk median 0.0439 p90 0.0954; inside chunk median 0.0058 p90 0.0115 rad (ratio of medians 7.6x)
+  grasps on green_block: 20 close commands, 4 lifted; hand-block xy offset median 3.0 cm (lifted 0.6 / not 3.7), dz median 11.1 cm, width 0.5 s later median 0 mm
+  grasps on blue_block: 8 close commands, 5 lifted; hand-block xy offset median 1.8 cm (lifted 1.5 / not 2.3), dz median 10.0 cm, width 0.5 s later median 29 mm
+  grasps on red_block: 4 close commands, 4 lifted; hand-block xy offset median 2.7 cm (lifted 2.7 / not nan), dz median 11.6 cm, width 0.5 s later median 30 mm
+  close commands per (episode, block): {1: 13, 2: 2, 3: 2, 4: 1, 5: 1}
+  policy releases: 12 releases of a held block, 10 over the box; held above the box before release median 2.4 s (p90 6.2, max 24.8); block height at release median 8 cm (p90 10)
+   ep00 FAIL 60.0s rev 1.4/s | grasps: 4.2s g - 1.1cm; 16.8s b L 0.8cm; 28.3s g - 1.5cm; 40.8s g - 3.8cm; 53.1s g - 4.1cm | releases: 23.4s b box hover 2.4s h 12cm
+   ep01 FAIL 60.0s rev 2.1/s | grasps: 4.3s g - 1.8cm; 18.3s b - 1.6cm; 31.5s g - 3.7cm; 44.5s g - 3.6cm | releases: -
+   ep02 OK   39.8s rev 1.3/s | grasps: 4.3s g L 0.8cm; 16.1s b L 1.5cm; 33.1s r L 3.2cm | releases: 11.0s g box hover 1.9s h 7cm; 24.4s b box hover 4.2s h 10cm; 39.7s r box hover 2.4s h 5cm
+   ep03 OK   59.3s rev 1.3/s | grasps: 4.2s g - 1.4cm; 16.2s b - 2.3cm; 27.9s b L 2.0cm; 39.5s g L 0.4cm; 53.1s r L 2.1cm | releases: 34.3s b box hover 1.8s h 10cm; 47.0s g box hover 2.7s h 4cm; 59.2s r box hover 1.6s h 9cm
+   ep04 FAIL 60.0s rev 2.0/s | grasps: 4.6s g - 1.4cm; 16.2s g - 6.4cm; 30.9s g - 6.7cm; 43.3s g - 7.2cm; 55.9s g - 5.1cm | releases: -
+   ep05 FAIL 60.0s rev 1.4/s | grasps: 4.1s g - 0.6cm; 17.0s b - 2.5cm; 30.1s g - 6.0cm; 43.5s g - 6.2cm | releases: -
+   ep06 OK   36.9s rev 1.3/s | grasps: 4.2s g L 0.4cm; 16.0s b L 2.0cm; 30.5s r L 3.0cm | releases: 10.8s g box hover 1.3s h 6cm; 24.6s b out hover 0.0s h 8cm; 36.8s r out hover 0.0s h 8cm
+   ep07 FAIL 60.0s rev 1.3/s | grasps: 5.0s g L 2.3cm; 19.2s b L 0.3cm; 53.7s r L 2.4cm | releases: 14.7s g box hover 2.6s h 8cm; 48.2s b box hover 24.8s h 8cm
+
+== trace_v1_nas50: 6/8 succeeded
+  joint velocity reversals: 1.60/s median (per episode: 1.4, 1.3, 1.8, 1.5, 1.7, 1.0, 2.4, 2.6)
+  |Δ arm action|: at new chunk median 0.0378 p90 0.0926; inside chunk median 0.0060 p90 0.0115 rad (ratio of medians 6.3x)
+  grasps on green_block: 13 close commands, 7 lifted; hand-block xy offset median 1.6 cm (lifted 1.0 / not 3.5), dz median 11.5 cm, width 0.5 s later median 32 mm
+  grasps on blue_block: 10 close commands, 6 lifted; hand-block xy offset median 3.8 cm (lifted 3.6 / not 4.8), dz median 9.5 cm, width 0.5 s later median 29 mm
+  grasps on red_block: 6 close commands, 6 lifted; hand-block xy offset median 1.6 cm (lifted 1.6 / not nan), dz median 11.6 cm, width 0.5 s later median 30 mm
+  close commands per (episode, block): {1: 18, 2: 2, 3: 1, 4: 1}
+  policy releases: 19 releases of a held block, 18 over the box; held above the box before release median 2.3 s (p90 3.2, max 14.3); block height at release median 7 cm (p90 9)
+   ep00 OK   38.4s rev 1.4/s | grasps: 4.8s g L 1.0cm; 18.6s b L 3.5cm; 31.6s r L 1.6cm | releases: 11.1s g box hover 1.8s h 5cm; 25.7s b box hover 2.8s h 9cm; 38.3s r box hover 2.4s h 7cm
+   ep01 OK   49.5s rev 1.3/s | grasps: 4.6s g L 1.1cm; 18.1s b L 4.1cm; 42.0s r L 1.8cm | releases: 11.5s g box hover 2.1s h 5cm; 36.7s b box hover 14.3s h 11cm; 49.4s r box hover 2.9s h 8cm
+   ep02 OK   43.2s rev 1.8/s | grasps: 4.8s g L 0.8cm; 17.9s b L 3.6cm; 36.3s r L 1.8cm | releases: 11.0s g box hover 1.6s h 9cm; 24.9s b box hover 2.6s h 8cm; 43.1s r box hover 2.4s h 7cm
+   ep03 OK   37.5s rev 1.5/s | grasps: 4.9s g L 1.4cm; 17.5s b L 3.3cm; 30.8s r L 1.1cm | releases: 11.4s g box hover 2.0s h 4cm; 23.9s b box hover 1.9s h 8cm; 37.4s r box hover 2.2s h 6cm
+   ep04 OK   36.3s rev 1.7/s | grasps: 4.5s g L 0.3cm; 16.8s b L 2.6cm; 29.9s r L 1.5cm | releases: 11.5s g box hover 2.0s h 4cm; 24.0s b box hover 2.9s h 9cm; 36.2s r box hover 1.9s h 6cm
+   ep05 OK   38.4s rev 1.0/s | grasps: 4.8s g L 1.0cm; 17.3s b L 3.9cm; 31.6s r L 1.2cm | releases: 11.6s g box hover 2.1s h 5cm; 25.6s b box hover 3.9s h 9cm; 38.3s r box hover 2.5s h 7cm
+   ep06 FAIL 60.0s rev 2.4/s | grasps: 0.3s g - 8.9cm; 11.8s g - 5.2cm; 24.6s b - 3.7cm; 38.6s g - 2.5cm; 52.0s b - 4.2cm | releases: -
+   ep07 FAIL 60.0s rev 2.6/s | grasps: 6.7s g - 3.5cm; 18.3s b - 5.5cm; 30.6s g - 3.5cm; 44.2s g L 1.6cm; 45.9s g - 2.3cm; 58.6s b - 8.1cm | releases: 45.8s g out hover 0.0s h 3cm
