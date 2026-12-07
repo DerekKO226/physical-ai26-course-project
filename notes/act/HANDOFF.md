@@ -6,28 +6,27 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-07 14:40 臺灣時間 (第 7 次對話中)
+最後更新：2026-12-07 16:05 臺灣時間 (第 7 次對話中)
 
 ---
 
 ## 1. 現況
 
-**目前最佳：act_v3b_200k + temporal ensembling = 30/50 (60%)**，CI [46%, 72%]，vs act_v1 nas50 43% p=0.050 (experiment_log §10.10)。
+**目前最佳：act_v3b_200k + temporal ensembling (k 0.01) = 30/50 (60%)**，CI [46%, 72%]，vs act_v1 nas50 43% p=0.050 (experiment_log §10.10)。
 
-**正在跑** (第 7 次對話用 run_in_background 啟動；新對話**不會收到通知**，要自己看 log)：
-- `/c/pai/chain19.sh` (log `/c/pai/chain19.log`)：剩 `act_v3b_200k_nas100` 50 eps → trace `trace_v3b_te`、`trace_v3b_nas100` (100k，8 eps) → 約 15:20 `all done`
-- `/c/pai/chain20.sh` (log `/c/pai/chain20.log`) 等 chain19：trace `trace_v3b_200k_te` (8 eps) → act_v3b 續訓 200k → **300k** (`outputs/train_act_v3b_300k.log`，約 3.4 小時) → `act_v3b_300k_te` 50 eps + trace → 約 20:00 `all done`
-- 活著：`pgrep -af "chain(19|20).sh"`；結果：`grep -a "Final success" /c/pai/act_v3b_*.log`
+**沒有東西在跑** (使用者 16:00 要求 te 係數篩選做完先停；chain20b 已在續訓 300k 前停掉，GPU 閒置)。
+可用的 checkpoint：WSL `outputs/train/act_v3b/checkpoints/{020000..200000}` (200k 有 training_state，可續訓)；Windows `outputs/train/act_v3b{,_te}`、`act_v3b_200k{,_te,_te0,_tem01,_tem03}` (te 版只改 config 的 `temporal_ensemble_coeff`、`n_action_steps=1`)
 
 **v3b 系列結果 (§10.5-10.10)**：
 
 | act_v3b | nas50 | nas100 | te |
 |---|---|---|---|
 | 100k (1.44 epoch) | 7/50 (卡住) | 23/50 (green 夾空多) | 23/50 (green 50/50，blue 差) |
-| 200k (2.89 epoch) | 14/50 (卡在 align 點) | (chain19 跑中) | **30/50** |
+| 200k (2.89 epoch) | 14/50 (卡在 align 點) | 24/50 (green 夾空多) | **30/50** |
 
 - v3b 示範讓第一次夾取變很準 (green xy 0.4 cm)；nas50 的失敗是「卡住」：示範在方塊上方/盒子上方有約 1 s 靜止，原地重新推論一直預測「再停一下」(§10.6-10.7)。te 與 nas100 不卡
-- 現在的瓶頸是 **blue (圓柱)**：te 下 blue 失敗全部是沒抬起，常跳過 blue 直接做 red
+- 現在的瓶頸是 **blue (圓柱)**：te 下手沒下到夠低就閉合 (最低 11.8-12.5 cm；nas50/nas100 9.1-10 cm)，v3b 示範的 blue 閉合高度本來就比 v1 高 1 cm (§10.12)
+- te 係數篩選 (§10.13，8 eps)：k 越負 blue 下得越深、但在 v3b align 點卡住越多；k -0.01 (6/8) 看起來是折衷，未經 50 eps 確認
 
 **主要結果** (rollout 一律用評估檔、`--seed 42`、每步渲染、rerender 0；細節 experiment_log §6-9)：
 
@@ -113,13 +112,13 @@
 | 背景鏈副本 | `notes/act/raw/rollout/chain*.sh` |
 | 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/`；給助教的訊息草稿 `notes/act/ta_message_draft.md` |
 
-## 5. 下一步 (照順序，GPU 一次一件)
+## 5. 下一步 (等使用者決定；GPU 一次一件)
 
-1. chain19 完：`act_v3b_200k_nas100` 成功率；trace rsync 到 WSL 後 `analyze_trace.py --demo datasets/local/toyblocks_v3b_merged` + `raw/trace/stalls.py`
-2. **blue 失敗分析** (用 `trace_v3b_te`、`trace_v3b_200k_te`)：te 下閉合時 xy 偏移、手高、閉合時機、有沒有去夾；和 nas100 比 (nas100 的 blue 條件成功率 81%，te 54-67%)。示範的 blue 閉合點刻意偏 2.6 cm (`_GRASP_XY_OFFSET_PER_OBJECT`)
-3. 依分析：te 係數 (LeRobot wᵢ = exp(-k·i)，i=0 最舊；k<0 偏重新預測) 掃描只需評估；或 blue 的示範設計
-4. 最佳設定重複評估 (報告用 CI)；chain20 的 300k te 結果
-5. 角度 (yaw) 對不準也可能是因素，目前未處理
+候選 (§10.13 之後)：
+- act_v3b_200k + te k=-0.01 跑 50 eps (約 66 分鐘)，和 k 0.01 的 30/50 比；最佳設定重複評估 (報告用 CI)
+- 續訓 200k → 300k (約 3.4 小時；`chain20b.sh` 後半段的指令可直接用)，te 下訓練更久有幫助 (23 → 30)
+- 根本修正 blue：state machine 讓 blue 閉合高度回到 v1 的 10.8 cm 以下、並去掉 align 的靜止段，重新錄製 + 訓練 (約 10 小時以上)
+- 角度 (yaw) 對不準也可能是因素，目前未處理
 
 ## 6. 已知問題 / 注意事項
 
