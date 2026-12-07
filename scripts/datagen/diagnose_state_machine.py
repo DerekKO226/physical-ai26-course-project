@@ -54,6 +54,7 @@ from simulator.datagen.state_machine.overrides import apply_constant_overrides  
 
 OBJECTS = sm_module._OBJECT_NAMES
 BOX = sm_module._STORAGE_BOX_NAME
+_STATIC_STEP_M = 0.0005  # hand displacement per step (m) below which it counts as standing still
 
 
 def in_box(env, name: str) -> torch.Tensor:
@@ -82,15 +83,22 @@ def run_round(env, sm, period: float):
     # alignment only, else NaN) and at the end of the pre-grasp align phase (NaN when the plan has none),
     # just before the gripper closes (end of approach, or of descend with pre-grasp alignment) and at the end of grasp,
     # finger width (sum of both finger joints, m) at the end of grasp and of lift. A width near 0 means the fingers closed on nothing.
+    # static_steps_pre_close: steps the hand stood still (moved < _STATIC_STEP_M per step) right before the gripper
+    # closed, i.e. a hold a policy sees as an unchanging observation; max_static_steps_pre_grasp: the longest such run
+    # anywhere in approach / align / descend.
     nan3 = lambda: torch.full((env.num_envs, 3), float("nan"), device=env.device)  # noqa: E731
     nan1 = lambda: torch.full((env.num_envs,), float("nan"), device=env.device)  # noqa: E731
     # The approach-target xy offset the state machine drew for each block (v3b perturbation; NaN when off).
     detail = {n: {"hand_minus_obj_pre_align": nan3(), "hand_minus_obj_align": nan3(),
                   "hand_minus_obj_approach": nan3(), "hand_minus_obj_grasp": nan3(),
                   "width_grasp": nan1(), "width_lift": nan1(),
+                  "static_steps_pre_close": nan1(), "max_static_steps_pre_grasp": nan1(),
                   "perturb_xy": torch.full((env.num_envs, 2), float("nan"), device=env.device)} for n in OBJECTS}
     robot = env.scene["robot"]
     finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
+    prev_hand = robot.data.body_pos_w[:, sm._ee_body_idx].clone()
+    static_run = torch.zeros(env.num_envs, device=env.device)
+    max_static = torch.zeros(env.num_envs, device=env.device)
     while not sm.is_episode_done and simulation_app.is_running():
         tick = time.time()
         phase = sm.phase_name  # the phase this step's action belongs to
@@ -99,7 +107,18 @@ def run_round(env, sm, period: float):
         obj = OBJECTS[min(sm._current_object_idx, len(OBJECTS) - 1)]
         if sm._gripper_down_yaw_offset_w is not None:
             yaw_jitter[obj] = sm._gripper_down_yaw_offset_w.clone()
-        hand_rel = robot.data.body_pos_w[:, sm._ee_body_idx] - env.scene[obj].data.root_pos_w
+        hand = robot.data.body_pos_w[:, sm._ee_body_idx]
+        hand_rel = hand - env.scene[obj].data.root_pos_w
+        if phase in ("approach", "align", "descend"):
+            still = torch.linalg.norm(hand - prev_hand, dim=-1) < _STATIC_STEP_M
+            static_run = torch.where(still, static_run + 1, torch.zeros_like(static_run))
+            max_static = torch.maximum(max_static, static_run)
+            detail[obj]["static_steps_pre_close"] = static_run.clone()
+            detail[obj]["max_static_steps_pre_grasp"] = max_static.clone()
+        else:
+            static_run.zero_()
+            max_static.zero_()
+        prev_hand = hand.clone()
         width = robot.data.joint_pos[:, finger_ids].sum(dim=-1)
         if sm._pregrasp_perturb_xy_w is not None:
             detail[obj]["perturb_xy"] = sm._pregrasp_perturb_xy_w.clone()
