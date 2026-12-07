@@ -6,7 +6,7 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-07 16:05 臺灣時間 (第 7 次對話中)
+最後更新：2026-12-07 16:15 臺灣時間 (第 7 次對話結束時)
 
 ---
 
@@ -14,7 +14,7 @@
 
 **目前最佳：act_v3b_200k + temporal ensembling (k 0.01) = 30/50 (60%)**，CI [46%, 72%]，vs act_v1 nas50 43% p=0.050 (experiment_log §10.10)。
 
-**沒有東西在跑** (使用者 16:00 要求 te 係數篩選做完先停；chain20b 已在續訓 300k 前停掉，GPU 閒置)。
+**沒有東西在跑，GPU 閒置** (使用者 16:00 要求 te 係數篩選做完先停；chain20b 已在續訓 300k 前停掉)。**新對話先問使用者選哪個下一步 (§5)**，不要自動開跑。
 可用的 checkpoint：WSL `outputs/train/act_v3b/checkpoints/{020000..200000}` (200k 有 training_state，可續訓)；Windows `outputs/train/act_v3b{,_te}`、`act_v3b_200k{,_te,_te0,_tem01,_tem03}` (te 版只改 config 的 `temporal_ensemble_coeff`、`n_action_steps=1`)
 
 **v3b 系列結果 (§10.5-10.10)**：
@@ -48,7 +48,7 @@
 
 **已知的失敗原因** (§8.5-8.8、9.9、10.6)：act_v1 主要是第一次夾取定位不準 (偏 2-6 cm)，夾空後照示範節奏重試、不修正。act_v3b 定位已解決，主要變成在靜止點卡住 (§10.6，`raw/trace/stalls.py` 量化)。
 
-第 5 次對話的細節見 experiment_log §9.8-9.17 (reset 舊畫面與 rerender、按需渲染擱置、act_v2 分析、act_v1 20k)。
+細節：第 5 次對話 experiment_log §9.8-9.17；第 6 次 §10.1-10.4 (v3b 設計)；第 7 次 §10.5-10.13 (v3b 錄製、act_v3b 卡住分析、te/nas100、續訓 200k、blue 高度、te 係數篩選)。
 
 ## 2. 背景與使用者偏好
 
@@ -94,6 +94,9 @@
   - 合併資料集：`HF_LEROBOT_HOME=$PWD/datasets uv run lerobot-edit-dataset --repo_id local/<out> --operation.type merge --operation.repo_ids "['local/<a>', 'local/<b>']"` (**不要加 `--root`**，否則所有來源都讀同一路徑；已用 v0+v1 驗證過影像/動作逐一相同)
   - 資料驗證：`uv run python scripts/store.py ingest --dataset datasets/local/<ds>`；`verify --store stores/<ds> --spec my_specs/object_pose.ttl my_specs/image_augmentation.ttl`；`compare ... --rollout-log <jsonl>`
   - progress 摘要 (含 missed/dropped)：`python3 notes/act/raw/rollout/progress_summary.py <jsonl>` (只能餵有 `progress` 的 log)
+  - temporal ensembling：複製 `pretrained_model`，config.json 改 `temporal_ensemble_coeff` (k；LeRobot wᵢ = exp(-k·i)，i=0 最舊) 與 `n_action_steps=1`，rollout **不加** `--policy_action_horizon` (範例 `raw/rollout/chain20b.sh` 的 `mkte`)。4 env 50 eps 約 57-66 分鐘；nas100 加 `--policy_action_horizon=100`
+  - 續訓 (ACT 固定 LR，續訓 = 訓練更久)：`uv run lerobot-train --config_path=outputs/train/<job>/checkpoints/<step>/pretrained_model/train_config.json --resume=true --steps=<新總步數>`，寫回同一目錄 (已驗證，§10.5)。v3b 199 eps 約 8.2-9.4 steps/s，100k 步約 3-3.4 小時
+  - trace 細部分析 (`notes/act/raw/trace/`)：`stalls.py <traces>` (卡住段：3 s 內移動 < 1.5 cm)、`grasp_detail.py <traces> --block blue_block` (每次閉合的手高/xy/下降速度/是否抬起)、`phase_positions.py <trace>` (每 2 s 手與方塊位置)、`demo_holds.py <datasets>` (示範靜止段長度)
 - Windows 環境重建：見 `notes/act/windows/` 與 experiment_log §1 (`h5py` 必須 3.14.0)。
 
 ## 4. 現有資產
@@ -104,11 +107,11 @@
 | v2 (seed 2、4 env，149 eps) / 合併 v1+v2 (196 eps) | WSL `datasets/local/toyblocks_v2_extra`、`toyblocks_v2_merged`；store 同名。v2_test (8 eps，不使用) 只在 Windows |
 | v3 測試 (8 eps) / v3b 測試 (8 eps，v3 開關 + `_PREGRASP_PERTURB_MAX_M=0.03`) | WSL `datasets/local/toyblocks_v3_test`、`toyblocks_v3b_test`；Windows `toyblocks_v3_extra` 是中止的半成品 |
 | v3b 正式 (151 + 48) / 合併 199 eps | WSL `datasets/local/toyblocks_v3b_extra`、`toyblocks_v3b_base`、`toyblocks_v3b_merged`；store 同名 (base/extra) |
-| checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)、`act_v3b` (20k-200k，續訓中)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k}/pretrained_model` |
+| checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)、`act_v3b` (20k-200k，200k 有 training_state)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k,act_v3b,act_v3b_te,act_v3b_200k,act_v3b_200k_te,act_v3b_200k_te0,act_v3b_200k_tem01,act_v3b_200k_tem03}/pretrained_model` |
 | state machine | `packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` (`_PREGRASP_*` 常數、`_PREGRASP_XY_SHIFT_PER_OBJECT`、v3b 擾動 `_PREGRASP_PERTURB_*`)；`--sm_const` 覆寫 (`overrides.py`) |
 | 診斷結果 | `notes/act/raw/diagnose/` (基準 `v1dist_seed1_x4`、v3 第一版 `v3align_seed1_x4`、修正版 `v3align2_seed1_x4`、v3b `v3b_seed1_x4`)；容忍度測試產生器 `make_tolerance_cmds.py` |
 | rollout 工具 | `scripts/rollout.py`：`EpisodeProgress`、`StepTrace` (`--trace_dir`)、`--profile_steps`、`--render_check` (`--render_check_round_start`)、`--rerender_on_reset`、`--render_on_demand` (不等價，勿用) |
-| trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te,aug_nas50,020k_nas50}`、`trace_v2_nas50`、`trace_v3b_nas50` (分析結果 `notes/act/raw/trace/analysis_*.txt`；卡住統計 `stalls.py` → `stalls_all.txt`；示範靜止段 `demo_holds.py`) |
+| trace | WSL `outputs/trace/trace_v1_{nas50,nas25,nas100,te,aug_nas50,020k_nas50}`、`trace_v2_nas50`、`trace_v3b_{nas50,te,nas100,200k_nas50,200k_te,200k_te0,200k_tem01,200k_tem03}` (分析結果 `notes/act/raw/trace/analysis_*.txt`；卡住統計 `stalls.py` → `stalls_all.txt`；示範靜止段 `demo_holds.py`) |
 | 背景鏈副本 | `notes/act/raw/rollout/chain*.sh` |
 | 報告素材 | `notes/act/experiment_log.md`、`notes/act/literature.md`、`notes/act/raw/`；給助教的訊息草稿 `notes/act/ta_message_draft.md` |
 
@@ -135,5 +138,8 @@
 - task 的 `num_rerenders_on_reset = 0`：每輪第一次推論的影像是上一輪最後一幀 (歷來所有評估都如此，主要評估維持)；`--rerender_on_reset 3` 可修 (§9.13)
 - 診斷 `diagnose_state_machine.py` 32 eps 約 12-20 分鐘；v3 用 `--sm_const` 開啟，header 會記錄覆寫值
 - bash 對 SIGTERM 要等前景 `sleep` 結束才處理；kill 鏈時連它的 `sleep` 子程序一起 kill。用 python 改寫 .sh 後要重新 `chmod +x`
+- 鏈裡的 `(cd /c/pai && cmd.exe ...)` 子 shell 和主程序**指令列相同** (`/bin/bash /c/pai/chainX.sh`)；只想在某步之後停鏈時，用 `ps -o ppid=` 找主 PID，等該步結束後只 kill 主 PID 和它的 `sleep` (範例：本次停 chain20b)，不要 `pkill -f` 整批 (會殺掉正在跑的 rollout 子 shell)
+- 背景鏈是哪個對話啟動的，就只有那個對話會收到完成通知；新對話要用 `until grep -q ... ; do sleep 60; done` 之類的 waiter (run_in_background) 等 log
+- 50 eps 的設定比較：p 值用 Fisher 雙尾 (WSL 系統 python 沒有 scipy，用 `math.comb` 手算，見 §10.10)
 - 訓練 196 eps (2425 幀) 100k steps 約 3.8 小時 (9.3 → 實際平均約 7.2 steps/s，比 47 eps 慢)
 - `check_record.py --sheet` 產生的 PNG 很大 (v2 13 MB)，存進 notes 前先縮成 JPG (範例 `raw/record/v2_extra_sheet.jpg`)
