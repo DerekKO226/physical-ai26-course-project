@@ -6,27 +6,23 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-08 15:50 臺灣時間 (第 9 次對話)
+最後更新：2026-12-09 08:00 臺灣時間 (第 9 次對話)
 
 ---
 
 ## 1. 現況
 
-**時程**：**12-10 要向組員報告進度**，組內再決定方向 → 12-10 前把 ACT 做到最好 (使用者 12-08 10:15)。報告截止仍是 12-22。
+**時程**：**12-10 要向組員報告進度**，組內再決定方向 (使用者 12-08 10:15)。報告截止仍是 12-22。
 
-**目前最佳：act_v4 (v4short 示範 197 eps，200k) + te (k 0.01) = 40/50 (80%)**，CI [67%, 89%] (experiment_log §10.17)。剩下的瓶頸是 green 第一次夾不中。
+**目前最佳：act_v6 (v6 示範 198 eps，200k) + te (k 0.01) = 100/100**，兩輪各 50/50，CI [96.3%, 100%]；vs act_v4 te 82/100 p = 3.3e-6。act_v6 nas50 43/50 (act_v4 nas50 32/50，p = 0.020) (experiment_log §10.20)。
+- v6 = v4short + green 夾取目標 -x 0.6 cm (`_GRASP_XY_OFFSET_PER_OBJECT` green (-0.011, -0.01))，來自容忍度測試 (§10.18-10.19)：green 對 xy 誤差的容忍度由方向決定，+x 最窄；act_v4 夾 green 時偏 +x
+- act_v6 te 夾 green 時 dx -0.35 到 -0.82 cm，全部抬起；卡住段 0
 
-**第 9 次對話的結論** (experiment_log §10.18-10.19)：
-- §10.18 容忍度測試：green 對 xy 誤差的容忍度由「方向」決定，不是下降深度 → v5 (下降較淺) 沒有改善，**不採用，chain26 未啟動**。-x、+y 偏 1.2 cm 都抬起，+x 約一半夾空，-y 幾乎全被擋住
-- act_v4 夾 green 時相對示範系統性偏 **+x 0.3-0.8 cm** (`raw/trace/green_dxy.py`)，正好是最窄的方向
-- §10.19 **v6 = v4short + green 夾取目標 -x 0.6 cm** (`_GRASP_XY_OFFSET_PER_OBJECT` green (-0.011, -0.01))：診斷 32/32，+x 偏 1.2 cm 抬起 15/16 (v4 8/16)，-x 16/16；blue/red 不變。測試錄製 `toyblocks_v6_test` 正常，腕部畫面 `raw/record/v4short_vs_v6_wrist_green.jpg` 已給使用者看，使用者同意正式錄製
+**正在跑：chain29 (12-09 07:47 起，`setsid nohup`，log `/c/pai/chain29.log`)**：act_v6 100k + te 50 eps (約 35 分鐘)，看訓練長度影響。waiter：`until grep -q "all done" /c/pai/chain29.log; do sleep 60; done`。完成後把 rollout log 複製到 `raw/rollout/act_v6_100k_te_rollout_*.jsonl`，寫進 §10.20 後面 (新小節)
 
-**正在跑：chain28 (15:42 起，`setsid nohup`，log `/c/pai/chain28.log`，副本 `raw/rollout/chain28.sh`)**：錄製 v6_extra 152 + v6_base 48 (約 21:30) → 檢查、合併 → 訓練 act_v6 200k (約 03:30) → act_v6 te、nas50 各 50 eps + trace → act_v6 te、act_v4 te 各再 50 eps (報告 CI)，**約 12-09 09:00 全部完成**。
-新對話用 waiter 等：`until grep -q "all done" /c/pai/chain28.log; do sleep 60; done` (run_in_background)；中途停住時看 log 最後一行 (每步有 stop 檢查)。
-完成後：
-1. 結果：`progress_summary.py` / `failure_breakdown.py` 看 act_v6 te、nas50；與 act_v4 比 (Fisher 雙尾)；act_v4 te 兩輪合併 100 eps 的 CI
-2. trace：`green_dxy.py outputs/trace/trace_v6_te outputs/trace/trace_v6_nas50` 看 green 閉合時 dx 是否落在 -0.1 到 +0.4 cm (示範 v6 約 -0.38)；`grasp_detail.py`、`stalls.py`
-3. 寫 experiment_log §10.20，整理給組員的進度材料 (各版本成功率表、失敗機制、示範設計演進 v1 → v3b → v4 → v6、容忍度測試)
+**下一步**：
+1. 整理 12-10 給組員的進度材料：各版本成功率表 (v0 → v1 → v2 → v3b → v4 → v6，含 CI)、失敗機制 (卡住 / blue 閉合太高 / green 方向性容忍度)、示範設計演進、evaluation feedback loop 的故事 (rollout trace → 失敗拆解 → state machine 診斷 → 改示範)
+2. 之後候選 (等組內決定)：不同評估 seed 的泛化測試、nas50 剩下的失敗、報告撰寫
 
 ## 2. 背景與使用者偏好
 
