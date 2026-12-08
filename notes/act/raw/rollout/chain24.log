@@ -1,0 +1,49 @@
+11:30:32 start gen_v4_extra
+16:34:12 end gen_v4_extra exit=0
+Completed all 152 episodes. Exiting the app.
+16:34:27 start gen_v4_base
+18:03:38 end gen_v4_base exit=0
+Svt[info]: SVT [config]: AQ mode / variance boost 					: 2Completed all 48 episodes. Exiting the app.
+150 episodes, 341250 frames
+OK
+47 episodes, 106925 frames
+OK
+18:04:16 merge
+197 episodes, 448175 frames
+OK
+episodes base/extra/merged 47 150 197
+spot check ok
+18:04:32 start train act_v4 (200k)
+store v4_base exit=0
+store v4_extra exit=0
+23:59:29 end train act_v4 exit=0
+/c/pai/physical-ai26-course-project/outputs/train/act_v4_te/pretrained_model/config.json te 0.01 1
+23:59:34 checkpoints copied
+23:59:34 start act_v4_te
+00:48:48 end act_v4_te exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261208-080034.jsonl
+[Evaluation] Final success rate: 0.800  [40/50]
+00:49:04 start act_v4_nas50
+01:16:28 end act_v4_nas50 exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261208-084932.jsonl
+[Evaluation] Final success rate: 0.640  [32/50]
+01:16:43 start act_v4_nas100
+01:48:46 end act_v4_nas100 exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261208-091713.jsonl
+[Evaluation] Final success rate: 0.200  [10/50]
+01:49:01 start trace_v4_te
+01:57:09 end trace_v4_te exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261208-094929.jsonl
+[Evaluation] Final success rate: 0.750  [6/8]
+01:57:24 start trace_v4_nas50
+02:01:48 end trace_v4_nas50 exit=0
+[rollout] num_rerenders_on_reset = 0
+[rollout] per-episode log: outputs\rollout\20261208-095752.jsonl
+[Evaluation] Final success rate: 0.625  [5/8]
+trace_v4_te copied
+trace_v4_nas50 copied
+02:02:04 all done

@@ -1014,3 +1014,27 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 
 - v4short 8 個 episode 中 ≥ 15 幀的靜止段只剩 1 段 (16 幀，red hover 結尾)
 - v4short 設定：`_PREGRASP_ALIGN_STEPS=30 _PREGRASP_DESCENT_STEPS=70 _PREGRASP_PERTURB_MAX_M=0.03 _PHASE_DURATIONS_PER_OBJECT=(190,60,30,100,200,50,30)`
+
+### 10.17 act_v4 (v4short 示範 197 eps，200k = 3.57 epoch)：**te 40/50 (80%)，新的最佳**；卡住消失，blue 解決，剩下 green (chain24，12-07 19:30 - 12-08 10:02)
+
+- 錄製：`toyblocks_v4_extra` 152 次嘗試存下 150 (seed 2，19:30-00:34)、`toyblocks_v4_base` 48 存下 47 (seed 1，00:34-02:03)，失敗的自動丟棄；check OK；合併 `toyblocks_v4_merged` = 197 eps、448175 幀，抽查通過；ingest/verify 正常結束
+- 訓練 act_v4 02:04-07:59 (200k，約 9.4 steps/s)，最終 loss 0.027；評估 200k checkpoint (每步渲染、rerender 0、4 env、seed 42)；log `raw/rollout/act_v4_{te,nas50,nas100}_x4_rollout_*.jsonl`、trace `trace_v4_{te,nas50}` (`raw/rollout/trace_v4_*_rollout_*.jsonl`)；鏈 `raw/rollout/chain24.sh`、`chain24.log`；拆解 `raw/rollout/failure_breakdown_v4.txt`
+
+| | 成功 | Wilson 95% CI | 對照 act_v3b_200k (Fisher) | green / blue / red 進盒 | 第一個失敗 g/b/r | 成功 episode 中位數 |
+|---|---|---|---|---|---|---|
+| **act_v4 te** | **40/50** | [67%, 89%] | 30/50，p = 0.049；vs act_v1 nas50 65/150 p < 0.0001 | 40 / 42 / 40 | 10 / 0 / 0 | 34.5 s |
+| act_v4 nas50 | 32/50 | [50%, 76%] | 14/50，p < 0.001 | 39 / 36 / 35 | 11 / 4 / 3 | 34.1 s |
+| act_v4 nas100 | 10/50 | [11%, 33%] | 24/50，p = 0.006 (變差) | 20 / 23 / 16 | 30 / 7 / 3 | 35.3 s |
+
+**卡住消失 (§10.6-10.7 的假設得到驗證)**：trace `stalls.py` te 0 段、nas50 0 段 (act_v3b_200k nas50 8 個 episode 有 7 個卡住)；50 eps 的 idle 比例 0.0000-0.0001。去掉示範的靜止段後，nas50 從 14 → 32/50
+
+**blue 解決**：te 下 blue 不再是第一個失敗 (v3b_200k te 15 次 → 0)；trace 的 blue 閉合後最低手高 9.1-10.0 cm (v3b te 失敗的 11.2-12 cm)。剩下的 blue 失敗是 xy 偏大 (te ep04 4.0-4.2 cm 連續 5 次夾空；成功的 2.0-3.3)
+
+**新的瓶頸是 green** (`raw/trace/grasp_green_v4.txt`)：
+- te 的 10 次失敗全是 green 先失敗：(0,0,0) 8、(0,1,0) 2
+- trace te：第一次閉合手高都約 10 cm；**xy 0.5-0.9 cm 都抬起，1.0-1.1 cm 三次都夾空** (寬度 0 mm)。對照 v3b_200k te / v3b te：green 在 11-13.5 cm 閉合，xy 0.3-1.4 cm 全部抬起 (16/17)
+- 假設：v4 的 green 下降加深 (示範閉合結束 11.0 → 10.0 cm，§10.15)，拱橋形方塊在較低處夾取時對 xy 誤差的容忍度變小。v4 只是想讓 blue 變深，green 跟著變深是共用下降步數的副作用。尚未用容忍度測試驗證 (`raw/diagnose/make_tolerance_cmds.py` 可改用)
+- 夾空後的行為：te 幾乎不會成功重試 (green 晚進盒 1 次；trace ep05 原地重夾 4 次、xy 越偏越多 3.7 → 5.2 cm)；**nas50 會重試成功** (green 39 次進盒中 13 次 > 15 s；trace ep04/05/06 都在 26-38 s 重夾成功)
+- nas100 變差：v4 示範比 v3b 快 (episode 37.9 vs 46.4 s)，100 步開迴路涵蓋更多動作；green 只有 20/50
+
+**第一次夾中率 (te 50 eps 估計)**：green 約 39/50 = 78%；有嘗試時 blue、red 約 95% 以上。依 §10.14 的估算，green 若回到 v3b 水準 (≥ 90%)，上限約 45/50

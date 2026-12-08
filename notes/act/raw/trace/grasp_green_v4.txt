@@ -1,0 +1,35 @@
+== outputs/trace/trace_v4_te [green_block] 12 closes, lifted 6
+  ep00 t=  5.4s dz= 10.2cm xy= 0.5cm vz=  -7.2cm/s zmin1s= 10.0cm w0.5s= 33mm LIFT
+  ep01 t=  5.3s dz= 10.7cm xy= 1.0cm vz=  -4.4cm/s zmin1s=  9.9cm w0.5s=  0mm -
+  ep01 t= 28.6s dz= 10.0cm xy= 0.8cm vz=  -0.7cm/s zmin1s= 10.0cm w0.5s= 33mm LIFT
+  ep02 t=  5.3s dz= 10.3cm xy= 0.8cm vz=  -5.3cm/s zmin1s=  9.9cm w0.5s= 34mm LIFT
+  ep03 t=  5.3s dz= 10.5cm xy= 0.8cm vz=  -5.1cm/s zmin1s= 10.0cm w0.5s= 33mm LIFT
+  ep04 t=  5.2s dz= 10.4cm xy= 1.0cm vz=  -3.9cm/s zmin1s=  9.9cm w0.5s=  0mm -
+  ep05 t=  5.2s dz= 10.6cm xy= 1.1cm vz=  -3.6cm/s zmin1s=  9.9cm w0.5s=  0mm -
+  ep05 t= 30.4s dz= 10.1cm xy= 3.7cm vz=   0.7cm/s zmin1s=  9.8cm w0.5s=  0mm -
+  ep05 t= 41.9s dz=  9.9cm xy= 5.2cm vz=  -1.8cm/s zmin1s=  9.8cm w0.5s=  0mm -
+  ep05 t= 53.4s dz= 10.0cm xy= 5.0cm vz=   1.4cm/s zmin1s=  9.8cm w0.5s=  0mm -
+  ep06 t=  5.1s dz= 10.3cm xy= 0.7cm vz=  -4.6cm/s zmin1s= 10.0cm w0.5s= 34mm LIFT
+  ep07 t=  5.2s dz= 10.4cm xy= 0.9cm vz=  -4.9cm/s zmin1s= 10.0cm w0.5s= 34mm LIFT
+== outputs/trace/trace_v4_nas50 [green_block] 21 closes, lifted 9
+  ep00 t=  5.2s dz=  9.9cm xy= 0.4cm vz=  -6.5cm/s zmin1s=  9.9cm w0.5s= 33mm LIFT
+  ep01 t=  5.1s dz= 10.1cm xy= 0.9cm vz= -10.1cm/s zmin1s=  9.9cm w0.5s= 34mm LIFT
+  ep02 t=  4.9s dz= 10.3cm xy= 0.8cm vz=  -4.9cm/s zmin1s= 10.0cm w0.5s= 34mm LIFT
+  ep03 t=  5.1s dz= 10.5cm xy= 0.5cm vz= -10.5cm/s zmin1s=  9.9cm w0.5s= 33mm LIFT
+  ep04 t=  4.2s dz= 10.7cm xy= 0.8cm vz=  -9.6cm/s zmin1s=  9.9cm w0.5s=  0mm -
+  ep04 t= 26.0s dz= 10.2cm xy= 2.0cm vz=   2.6cm/s zmin1s= 10.0cm w0.5s= 42mm -
+  ep04 t= 26.7s dz= 10.2cm xy= 1.8cm vz=   2.6cm/s zmin1s= 10.0cm w0.5s= 42mm -
+  ep04 t= 27.6s dz= 13.7cm xy= 2.2cm vz=   5.3cm/s zmin1s= 10.2cm w0.5s=  0mm -
+  ep04 t= 37.6s dz= 10.1cm xy= 2.1cm vz=  -1.6cm/s zmin1s= 10.0cm w0.5s= 34mm LIFT
+  ep05 t=  5.3s dz= 10.0cm xy= 0.6cm vz=  -2.1cm/s zmin1s=  9.9cm w0.5s=  2mm -
+  ep05 t= 26.1s dz= 10.6cm xy= 2.9cm vz=  -4.3cm/s zmin1s=  9.9cm w0.5s= 34mm LIFT
+  ep05 t= 26.7s dz= 10.2cm xy= 2.6cm vz=   2.4cm/s zmin1s= 10.0cm w0.5s= 32mm LIFT
+  ep05 t= 30.2s dz= 10.1cm xy= 2.1cm vz=  -3.3cm/s zmin1s= 10.0cm w0.5s= 34mm LIFT
+  ep06 t= 16.1s dz= 10.1cm xy= 0.9cm vz=  -2.5cm/s zmin1s= 10.0cm w0.5s= 33mm -
+  ep06 t= 27.8s dz= 10.1cm xy= 0.9cm vz=  -0.7cm/s zmin1s= 10.0cm w0.5s= 33mm LIFT
+  ep07 t=  4.9s dz= 10.2cm xy= 0.9cm vz=  -5.7cm/s zmin1s=  9.9cm w0.5s=  0mm -
+  ep07 t= 26.4s dz= 10.8cm xy= 6.3cm vz=  -7.1cm/s zmin1s=  8.2cm w0.5s=  2mm -
+  ep07 t= 37.5s dz= 10.1cm xy= 5.5cm vz=  -9.6cm/s zmin1s=  8.2cm w0.5s=  2mm -
+  ep07 t= 37.6s dz= 10.1cm xy= 6.2cm vz=   4.1cm/s zmin1s=  8.2cm w0.5s=  1mm -
+  ep07 t= 48.8s dz= 10.8cm xy= 6.3cm vz=  -4.2cm/s zmin1s=  8.2cm w0.5s=  0mm -
+  ep07 t= 59.8s dz= 10.5cm xy= 4.7cm vz=  -7.7cm/s zmin1s=  9.8cm w0.5s= 18mm -
