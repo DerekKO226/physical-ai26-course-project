@@ -6,22 +6,31 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-07 19:35 臺灣時間 (第 8 次對話)
+最後更新：2026-12-08 12:40 臺灣時間 (第 8 次對話結束時)
 
 ---
 
 ## 1. 現況
 
-**chain24 正在跑 (19:30 開始，WSL 背景，log `/c/pai/chain24.log`，副本 `raw/rollout/chain24.sh`)**：v4 正式錄製 `toyblocks_v4_extra` (seed 2 × 152) → `toyblocks_v4_base` (seed 1 × 48) → rsync/check/合併 `toyblocks_v4_merged`/抽查 → 訓練 `act_v4` 200k (同時 ingest/verify) → 複製 100k (`act_v4_100k`)、200k (`act_v4`、`act_v4_te` k 0.01) 到 Windows → 50 eps：te、nas50、nas100 → 8 eps trace：te、nas50 → trace rsync 到 WSL。預估：錄製約 6.5 h、訓練約 7 h、評估約 3 h，**明天 (12-08) 上午 10-11 點完成**。新對話要等它：`until grep -q "all done\|stop\|failed" /c/pai/chain24.log; do sleep 60; done` (run_in_background)
-完成後：用 `raw/rollout/failure_breakdown.py`、`raw/trace/{stalls,grasp_detail}.py` 分析，和 act_v3b_200k (te 30/50) 比較，寫 experiment_log §10.17，再和使用者討論。
+**時程**：**12-10 要向組員報告進度**，組內再決定方向 → 12-10 前把 ACT 做到最好 (使用者 12-08 10:15)。報告截止仍是 12-22。
 
-**目前最佳仍是 act_v3b_200k + te (k 0.01) = 30/50 (60%)**，CI [46%, 72%] (experiment_log §10.10)。
+**目前最佳：act_v4 (v4short 示範 197 eps，200k) + te (k 0.01) = 40/50 (80%)**，CI [67%, 89%]；vs act_v3b_200k te 30/50 p = 0.049、vs act_v1 nas50 43% p < 0.0001 (experiment_log §10.17)。act_v4 nas50 32/50、nas100 10/50 (nas100 不適合快的 v4 示範)。
+- v4 解決了卡住 (trace 0 段) 與 blue (閉合後 9.1-10 cm)。**剩下的瓶頸是 green**：te 的 10 次失敗全是 green 先失敗 (第一次夾中約 78%)；v4 green 在約 10 cm 閉合，xy 1.0-1.1 cm 就夾空；v3b 在 11-13.5 cm 閉合，xy 1.4 cm 仍抬起
+- 夾空後：te 幾乎不會成功重試；nas50 會 (green 13 次重夾成功)
 
-**第 8 次對話的分析與決定** (experiment_log §10.14-10.16)：
-- §10.14：失敗幾乎都是「沒夾起來」；200k te 的失敗 15/20 是 blue 先失敗。blue 抬起與否由閉合後最低手高決定 (門檻約 11.1 cm)；v3b 示範的 blue 閉合結束才 11.0 cm (v1 9.2 cm)，因為 v3b 下降段只到 11.7 cm 就閉合。卡住 = 示範的靜止段 + 頻繁重新推論；te 解決卡住但讓下降變淺 → blue 失敗與卡住是同一個示範設計的兩面
-- §10.15-10.16：**v4 (v4short) 示範** = align 30 (只有擾動修正)、descent 70、approach 60、hover 190、move_above_box 200 → blue 閉合結束 9.7 cm、示範靜止段 (blue/red 閉合前、盒子上方) 30-55 → 8-9 幀、episode 37.9 s。診斷 32/32，測試錄製 8/8。使用者 18:15 同意正式錄製與評估組合
-- 使用者問過要不要加「夾空後重抓」示範：決定**先不放進 v4** (一次一個變因、刻意夾空的示範要另外設計)；act_v4 評估後看每個方塊第一次夾中率，若仍有約 10% 夾空再做重試版 (v4 episode 37.9 s，離 60 s 有 22 s 餘裕)
-- 統計：50 eps CI 約 ±13%；60% → 75% 每組需約 150 eps。8 eps 只看機制指標
+**正在跑：chain25 容忍度測試剩下 8 組 (12:30 起，約 45 分鐘，log `/c/pai/chain25b.log`)**，由上一個對話啟動 → 新對話用 waiter 等：`until grep -q "all done" /c/pai/chain25b.log; do sleep 60; done` (run_in_background)。設計與第一組結果見 experiment_log §10.18 (v4、green +x 1.2 cm：8/16 抬起)。
+完成後：
+1. 複製結果：`for t in $(cat /c/pai/tol5/order.txt); do cp /c/pai/physical-ai26-course-project/outputs/diagnose/$t.jsonl notes/act/raw/diagnose/; done`；每組算 green 抬起數 (jsonl 的 `objects.green_block.lifted`)，v4 vs v5 比較；`compare_diagnose.py v4short_seed1_x4.jsonl v5_seed1_x4.jsonl` 確認 v5 不偏移時 32/32、green 閉合高度回到約 11 cm、blue/red 與 v4 相同、沒有新的靜止段。寫 §10.18 結果
+2. 若 v5 明顯更耐誤差：跑 v5 測試錄製 `cmd.exe /c "C:\pai\gen_v5_test.cmd"` (8 eps，約 15 分鐘) → rsync + `check_record.py` + `demo_holds.py toyblocks_v5_test` + green 腕部畫面 (`raw/record/wrist_frames.py`，green 約 f270-f420) **給使用者看**
+3. 使用者同意後啟動 **`/c/pai/chain26.sh`** (已寫好、未啟動；副本 `raw/rollout/chain26.sh`)：錄製 v5_extra/base (約 5.5 h) → 合併 → 訓練 act_v5 200k (約 6 h) → te、nas50 50 eps + trace → act_v5 te、act_v4 te 各再 50 eps (報告用 CI)。12-08 下午開始的話 12-09 清晨完成
+4. 12-09：分析 act_v5，整理給組員的進度材料 (各版本成功率表、失敗機制、示範設計的演進)
+
+**第 8 次對話的主要結論** (experiment_log §10.14-10.17)：
+- §10.14：失敗幾乎都是「沒夾起來」；v3b 的 blue 失敗與卡住都來自示範設計 (下降只到 11.7 cm 就閉合、示範中的靜止段)
+- §10.15-10.16：v4 (v4short) = align 30、descent 70、approach 60、hover 190、move_above_box 200
+- §10.17：act_v4 結果 (上面)
+- 「夾空後重抓」示範：決定等 green 修正後再看第一次夾中率 (v4 episode 37.9 s，離 60 s 有 22 s 餘裕)
+- 統計：50 eps CI 約 ±13%；8 eps 只看機制指標
 
 ## 2. 背景與使用者偏好
 
@@ -81,6 +90,7 @@
 | v2 (seed 2、4 env，149 eps) / 合併 v1+v2 (196 eps) | WSL `datasets/local/toyblocks_v2_extra`、`toyblocks_v2_merged`；store 同名。v2_test (8 eps，不使用) 只在 Windows |
 | v3 測試 (8 eps) / v3b 測試 (8 eps，v3 開關 + `_PREGRASP_PERTURB_MAX_M=0.03`) | WSL `datasets/local/toyblocks_v3_test`、`toyblocks_v3b_test`；Windows `toyblocks_v3_extra` 是中止的半成品 |
 | v4 測試 (8 eps，v4 2605 幀) / v4short 測試 (8 eps，2275 幀，正式錄製用這個設定) | WSL `datasets/local/toyblocks_v4_test`、`toyblocks_v4short_test`；腕部畫面 `raw/record/v4_test_wrist_{green,blue}.jpg`；正式版 `toyblocks_v4_{extra,base,merged}` 由 chain24 產生 |
+| v4 正式 (150 + 47) / 合併 197 eps | WSL `datasets/local/toyblocks_v4_{extra,base,merged}`；store 同名 (base/extra)；checkpoint WSL `outputs/train/act_v4` (20k-200k)、Windows `act_v4` (200k)、`act_v4_100k`、`act_v4_te`；trace `trace_v4_{te,nas50}`；green/blue/red 閉合 `raw/trace/grasp_*_v4.txt` |
 | v3b 正式 (151 + 48) / 合併 199 eps | WSL `datasets/local/toyblocks_v3b_extra`、`toyblocks_v3b_base`、`toyblocks_v3b_merged`；store 同名 (base/extra) |
 | checkpoint | WSL `outputs/train/{act_v0,act_v1,act_v1_aug,act_v2}` (20k-100k)、`act_v3b` (20k-200k，200k 有 training_state)；Windows `outputs/train/{act_v0,act_v1,act_v1_te,act_v1_aug,act_v2,act_v1_020k,act_v3b,act_v3b_te,act_v3b_200k,act_v3b_200k_te,act_v3b_200k_te0,act_v3b_200k_tem01,act_v3b_200k_tem03}/pretrained_model` |
 | state machine | `packages/simulator/src/simulator/datagen/state_machine/toy_blocks_collection.py` (`_PREGRASP_*` 常數、`_PREGRASP_XY_SHIFT_PER_OBJECT`、v3b 擾動 `_PREGRASP_PERTURB_*`)；`--sm_const` 覆寫 (`overrides.py`) |
@@ -92,9 +102,7 @@
 
 ## 5. 下一步
 
-- 等 chain24，分析 act_v4 (成功率、每個方塊第一次夾中率、卡住段、blue 閉合高度)
-- 依結果與使用者討論：重試示範 (v5)、te 係數、最佳設定重複評估 (報告 CI)、報告撰寫 (12-22 截止)
-- 已有但未做：act_v3b_200k te k=-0.01 50 eps、續訓 300k (v4 若成功就不需要)
+見 §1 的 1-4。之後的候選 (依 act_v5 結果與 12-10 組內討論)：重試示範、te 係數、報告撰寫。
 
 ## 6. 已知問題 / 注意事項
 
@@ -112,6 +120,8 @@
 - 診斷 `diagnose_state_machine.py` 32 eps 約 12-20 分鐘；v3 用 `--sm_const` 開啟，header 會記錄覆寫值
 - bash 對 SIGTERM 要等前景 `sleep` 結束才處理；kill 鏈時連它的 `sleep` 子程序一起 kill。用 python 改寫 .sh 後要重新 `chmod +x`
 - 鏈裡的 `(cd /c/pai && cmd.exe ...)` 子 shell 和主程序**指令列相同** (`/bin/bash /c/pai/chainX.sh`)；只想在某步之後停鏈時，用 `ps -o ppid=` 找主 PID，等該步結束後只 kill 主 PID 和它的 `sleep` (範例：本次停 chain20b)，不要 `pkill -f` 整批 (會殺掉正在跑的 rollout 子 shell)
+- **bash `while read` 迴圈裡呼叫 `cmd.exe` 要加 `< /dev/null`**，否則 cmd.exe 會讀走迴圈的 stdin，只跑一輪就結束 (chain25)
+- `--sm_const` 的 dict / tuple 值：寫進 `.cmd` 檔，dict 用雙引號包住 (範例 `C:\pai\tol5\*.cmd`、`C:\pai\gen_v5_test.cmd`)
 - 背景鏈是哪個對話啟動的，就只有那個對話會收到完成通知；新對話要用 `until grep -q ... ; do sleep 60; done` 之類的 waiter (run_in_background) 等 log
 - 50 eps 的設定比較：p 值用 Fisher 雙尾 (WSL 系統 python 沒有 scipy，用 `math.comb` 手算，見 §10.10)
 - 訓練 196 eps (2425 幀) 100k steps 約 3.8 小時 (9.3 → 實際平均約 7.2 steps/s，比 47 eps 慢)

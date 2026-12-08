@@ -1038,3 +1038,11 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - nas100 變差：v4 示範比 v3b 快 (episode 37.9 vs 46.4 s)，100 步開迴路涵蓋更多動作；green 只有 20/50
 
 **第一次夾中率 (te 50 eps 估計)**：green 約 39/50 = 78%；有嘗試時 blue、red 約 95% 以上。依 §10.14 的估算，green 若回到 v3b 水準 (≥ 90%)，上限約 45/50
+
+### 10.18 green 夾取容忍度測試 v4 vs v5 (chain25，12-08 12:22 起，進行中)
+
+- 目的：驗證 §10.17 的假設 (v4 的 green 下降較深 → 對 xy 誤差容忍度變小)，同時測 v5 設計
+- v5 = v4short + `_PREGRASP_DESCENT_SPEED_PER_OBJECT={'green_block': 0.000857}` (commit `6ca9e83`，新常數；green 用 70 步走 6 cm = v3b 深度，仍每步移動；blue/red 維持 v4 的 7 cm)
+- 方法：diagnose seed 1、4 env、16 eps，只把 green 的 `_GRASP_XY_OFFSET_PER_OBJECT` 偏 +x / -x / +y / -y 1.2 cm (整個 approach/align/descend/grasp 目標一起偏，模擬 policy 偏了 1.2 cm)，v4 與 v5 各 4 組；最後 v5 不偏移 32 eps。指令 `C:\pai\tol5\*.cmd` (順序 `order.txt`)，結果 `raw/diagnose/tol_{v4,v5}_g*.jsonl`、`v5_seed1_x4.jsonl`
+- 第一組：**v4、green +x 1.2 cm：green 只抬起 8/16** (閉合開始 10.7、結束 9.9 cm；blue/red 16/16)。對照不偏移的 v4short 32/32
+- 其餘 8 組 12:30 起執行中 (第一次執行只跑一組就停：`cmd.exe` 讀走了 `while read` 迴圈的 stdin，已加 `< /dev/null` 修正，log `/c/pai/chain25b.log`)
