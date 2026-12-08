@@ -1046,3 +1046,19 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 方法：diagnose seed 1、4 env、16 eps，只把 green 的 `_GRASP_XY_OFFSET_PER_OBJECT` 偏 +x / -x / +y / -y 1.2 cm (整個 approach/align/descend/grasp 目標一起偏，模擬 policy 偏了 1.2 cm)，v4 與 v5 各 4 組；最後 v5 不偏移 32 eps。指令 `C:\pai\tol5\*.cmd` (順序 `order.txt`)，結果 `raw/diagnose/tol_{v4,v5}_g*.jsonl`、`v5_seed1_x4.jsonl`
 - 第一組：**v4、green +x 1.2 cm：green 只抬起 8/16** (閉合開始 10.7、結束 9.9 cm；blue/red 16/16)。對照不偏移的 v4short 32/32
 - 其餘 8 組 12:30 起執行中 (第一次執行只跑一組就停：`cmd.exe` 讀走了 `while read` 迴圈的 stdin，已加 `< /dev/null` 修正，log `/c/pai/chain25b.log`)
+- 中斷：chain25b 跑完第 3 組 (12:39) 後隨上一個對話結束被一起終止 (由 `run_in_background` 啟動的鏈會跟著對話結束)，13:41 用 `setsid nohup` 重啟剩下 6 組 (`/c/pai/chain25c.sh`，log `chain25c.log`)，14:25 完成
+
+**結果** (green 抬起數；hand-obj 是 descend 結束、閉合前的 panda_hand - 方塊中心，world frame，`tol_summary.py` / 下表另算)
+
+| 設定 | v4 green 抬起 | v5 green 抬起 | 閉合前 hand-obj dx, dy (cm) |
+|---|---|---|---|
+| 不偏移 (32 eps) | 32/32 | 32/32 | 0.22, 0.11 |
+| +x 1.2 cm | 8/16 | 6/16 | 1.4, 0.1 |
+| -x 1.2 cm | 16/16 | 16/16 | -1.0, 0.1 |
+| +y 1.2 cm | 16/16 | 16/16 | 0.2, 1.3 |
+| -y 1.2 cm | 1/16 | 1/16 | 失敗的手被擋在約 13 cm (v4 13.2、v5 13.5)，下不去 |
+
+- blue/red 各組皆 16/16 (只有 v5 +x 的 red 15/16)；v5 不偏移 32/32，green 閉合前手高 11.6 cm (v4 10.7)，與設計一致
+- **§10.17 的假設不成立**：v5 (下降較淺) 沒有更耐誤差 (+x 6/16 vs 8/16)。容忍度主要由方向決定，不是下降深度：-x、+y 偏 1.2 cm 完全沒問題，+x 約一半夾空，-y 幾乎全部被擋住
+- **對照 policy**：act_v4 te / nas50 trace 第一次夾 green 時的 hand-obj (`raw/trace/green_dxy.py`)：dx 0.4-1.05、dy -0.05-0.8 cm。te 的 3 次夾空都是 dx 約 1.0、dy 約 0；抬起的多是 dx 約 0.5。也就是 policy 相對示範 (0.22, 0.11) 系統性偏 **+x 0.3-0.8 cm**，正好是容忍度最窄的方向；nas50 的夾空 (dx 0.4-0.8、dy 0.2-0.8) 較不一致，可能還有其他因素 (yaw、下降速度)
+- 推論：與其改下降深度，不如把 green 的夾取目標往 -x 移，讓 policy 的 +x 偏差落在容忍區間中間。chain26 (v5) 不啟動
