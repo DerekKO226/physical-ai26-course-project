@@ -124,6 +124,11 @@ _PHASE_NAMES = ("hover", "approach", "grasp", "lift", "move_above_box", "lower",
 # (a third of the ~3.5 mm/step peak of the direct approach) bring the hand down to it.
 _PREGRASP_Z_OFFSET = 0.17
 _PREGRASP_DESCENT_SPEED = 0.001
+# Per-object override of _PREGRASP_DESCENT_SPEED (m/step). Demo dataset v5: with descent 70 steps the default speed
+# takes every block 7 cm down, which lets the Cylinder close low enough (experiment_log 10.15) but grasps the Bridge
+# 1 cm lower than v3b, where policies with ~1 cm xy error miss it (10.17); 0.06 / 70 keeps the Bridge at the v3b depth
+# while the hand still moves every step.
+_PREGRASP_DESCENT_SPEED_PER_OBJECT: dict[str, float] = {}
 _PREGRASP_ALIGN_STEPS = 0
 _PREGRASP_DESCENT_STEPS = 0
 # World-frame xy shift (m) of the approach / align / descend target when the pre-grasp alignment is on. The
@@ -403,7 +408,8 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         elif phase == "align":
             target_pos_w, gripper_cmd = self._phase_pregrasp(pregrasp_anchor_w, num_envs, device, drop=0.0)
         elif phase == "descend":
-            drop = _PREGRASP_DESCENT_SPEED * (self._step_count + 1)
+            speed = _PREGRASP_DESCENT_SPEED_PER_OBJECT.get(obj_name, _PREGRASP_DESCENT_SPEED)
+            drop = speed * (self._step_count + 1)
             target_pos_w, gripper_cmd = self._phase_pregrasp(pregrasp_anchor_w, num_envs, device, drop=drop)
         elif phase == "grasp":
             target_pos_w, gripper_cmd = self._phase_grasp(
