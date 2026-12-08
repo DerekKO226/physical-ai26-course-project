@@ -6,7 +6,7 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-08 12:40 臺灣時間 (第 8 次對話結束時)
+最後更新：2026-12-08 15:50 臺灣時間 (第 9 次對話)
 
 ---
 
@@ -14,23 +14,19 @@
 
 **時程**：**12-10 要向組員報告進度**，組內再決定方向 → 12-10 前把 ACT 做到最好 (使用者 12-08 10:15)。報告截止仍是 12-22。
 
-**目前最佳：act_v4 (v4short 示範 197 eps，200k) + te (k 0.01) = 40/50 (80%)**，CI [67%, 89%]；vs act_v3b_200k te 30/50 p = 0.049、vs act_v1 nas50 43% p < 0.0001 (experiment_log §10.17)。act_v4 nas50 32/50、nas100 10/50 (nas100 不適合快的 v4 示範)。
-- v4 解決了卡住 (trace 0 段) 與 blue (閉合後 9.1-10 cm)。**剩下的瓶頸是 green**：te 的 10 次失敗全是 green 先失敗 (第一次夾中約 78%)；v4 green 在約 10 cm 閉合，xy 1.0-1.1 cm 就夾空；v3b 在 11-13.5 cm 閉合，xy 1.4 cm 仍抬起
-- 夾空後：te 幾乎不會成功重試；nas50 會 (green 13 次重夾成功)
+**目前最佳：act_v4 (v4short 示範 197 eps，200k) + te (k 0.01) = 40/50 (80%)**，CI [67%, 89%] (experiment_log §10.17)。剩下的瓶頸是 green 第一次夾不中。
 
-**正在跑：chain25 容忍度測試剩下 8 組 (12:30 起，約 45 分鐘，log `/c/pai/chain25b.log`)**，由上一個對話啟動 → 新對話用 waiter 等：`until grep -q "all done" /c/pai/chain25b.log; do sleep 60; done` (run_in_background)。設計與第一組結果見 experiment_log §10.18 (v4、green +x 1.2 cm：8/16 抬起)。
+**第 9 次對話的結論** (experiment_log §10.18-10.19)：
+- §10.18 容忍度測試：green 對 xy 誤差的容忍度由「方向」決定，不是下降深度 → v5 (下降較淺) 沒有改善，**不採用，chain26 未啟動**。-x、+y 偏 1.2 cm 都抬起，+x 約一半夾空，-y 幾乎全被擋住
+- act_v4 夾 green 時相對示範系統性偏 **+x 0.3-0.8 cm** (`raw/trace/green_dxy.py`)，正好是最窄的方向
+- §10.19 **v6 = v4short + green 夾取目標 -x 0.6 cm** (`_GRASP_XY_OFFSET_PER_OBJECT` green (-0.011, -0.01))：診斷 32/32，+x 偏 1.2 cm 抬起 15/16 (v4 8/16)，-x 16/16；blue/red 不變。測試錄製 `toyblocks_v6_test` 正常，腕部畫面 `raw/record/v4short_vs_v6_wrist_green.jpg` 已給使用者看，使用者同意正式錄製
+
+**正在跑：chain28 (15:42 起，`setsid nohup`，log `/c/pai/chain28.log`，副本 `raw/rollout/chain28.sh`)**：錄製 v6_extra 152 + v6_base 48 (約 21:30) → 檢查、合併 → 訓練 act_v6 200k (約 03:30) → act_v6 te、nas50 各 50 eps + trace → act_v6 te、act_v4 te 各再 50 eps (報告 CI)，**約 12-09 09:00 全部完成**。
+新對話用 waiter 等：`until grep -q "all done" /c/pai/chain28.log; do sleep 60; done` (run_in_background)；中途停住時看 log 最後一行 (每步有 stop 檢查)。
 完成後：
-1. 複製結果：`for t in $(cat /c/pai/tol5/order.txt); do cp /c/pai/physical-ai26-course-project/outputs/diagnose/$t.jsonl notes/act/raw/diagnose/; done`；每組算 green 抬起數 (jsonl 的 `objects.green_block.lifted`)，v4 vs v5 比較；`compare_diagnose.py v4short_seed1_x4.jsonl v5_seed1_x4.jsonl` 確認 v5 不偏移時 32/32、green 閉合高度回到約 11 cm、blue/red 與 v4 相同、沒有新的靜止段。寫 §10.18 結果
-2. 若 v5 明顯更耐誤差：跑 v5 測試錄製 `cmd.exe /c "C:\pai\gen_v5_test.cmd"` (8 eps，約 15 分鐘) → rsync + `check_record.py` + `demo_holds.py toyblocks_v5_test` + green 腕部畫面 (`raw/record/wrist_frames.py`，green 約 f270-f420) **給使用者看**
-3. 使用者同意後啟動 **`/c/pai/chain26.sh`** (已寫好、未啟動；副本 `raw/rollout/chain26.sh`)：錄製 v5_extra/base (約 5.5 h) → 合併 → 訓練 act_v5 200k (約 6 h) → te、nas50 50 eps + trace → act_v5 te、act_v4 te 各再 50 eps (報告用 CI)。12-08 下午開始的話 12-09 清晨完成
-4. 12-09：分析 act_v5，整理給組員的進度材料 (各版本成功率表、失敗機制、示範設計的演進)
-
-**第 8 次對話的主要結論** (experiment_log §10.14-10.17)：
-- §10.14：失敗幾乎都是「沒夾起來」；v3b 的 blue 失敗與卡住都來自示範設計 (下降只到 11.7 cm 就閉合、示範中的靜止段)
-- §10.15-10.16：v4 (v4short) = align 30、descent 70、approach 60、hover 190、move_above_box 200
-- §10.17：act_v4 結果 (上面)
-- 「夾空後重抓」示範：決定等 green 修正後再看第一次夾中率 (v4 episode 37.9 s，離 60 s 有 22 s 餘裕)
-- 統計：50 eps CI 約 ±13%；8 eps 只看機制指標
+1. 結果：`progress_summary.py` / `failure_breakdown.py` 看 act_v6 te、nas50；與 act_v4 比 (Fisher 雙尾)；act_v4 te 兩輪合併 100 eps 的 CI
+2. trace：`green_dxy.py outputs/trace/trace_v6_te outputs/trace/trace_v6_nas50` 看 green 閉合時 dx 是否落在 -0.1 到 +0.4 cm (示範 v6 約 -0.38)；`grasp_detail.py`、`stalls.py`
+3. 寫 experiment_log §10.20，整理給組員的進度材料 (各版本成功率表、失敗機制、示範設計演進 v1 → v3b → v4 → v6、容忍度測試)
 
 ## 2. 背景與使用者偏好
 
@@ -122,7 +118,7 @@
 - 鏈裡的 `(cd /c/pai && cmd.exe ...)` 子 shell 和主程序**指令列相同** (`/bin/bash /c/pai/chainX.sh`)；只想在某步之後停鏈時，用 `ps -o ppid=` 找主 PID，等該步結束後只 kill 主 PID 和它的 `sleep` (範例：本次停 chain20b)，不要 `pkill -f` 整批 (會殺掉正在跑的 rollout 子 shell)
 - **bash `while read` 迴圈裡呼叫 `cmd.exe` 要加 `< /dev/null`**，否則 cmd.exe 會讀走迴圈的 stdin，只跑一輪就結束 (chain25)
 - `--sm_const` 的 dict / tuple 值：寫進 `.cmd` 檔，dict 用雙引號包住 (範例 `C:\pai\tol5\*.cmd`、`C:\pai\gen_v5_test.cmd`)
-- 背景鏈是哪個對話啟動的，就只有那個對話會收到完成通知；新對話要用 `until grep -q ... ; do sleep 60; done` 之類的 waiter (run_in_background) 等 log
+- **背景鏈一律用 `setsid nohup /bin/bash /c/pai/chainX.sh > /c/pai/chainX.log 2>&1 < /dev/null &` 啟動**：用 `run_in_background` 啟動的鏈會在該對話結束時一起被終止 (chain25b 12:39 因此中斷，GPU 閒置 1 小時)。啟動後另掛 waiter (`until grep -q "all done" <log>; do sleep 60; done`，run_in_background) 收完成通知；新對話同樣用 waiter 等
 - 50 eps 的設定比較：p 值用 Fisher 雙尾 (WSL 系統 python 沒有 scipy，用 `math.comb` 手算，見 §10.10)
 - 訓練 196 eps (2425 幀) 100k steps 約 3.8 小時 (9.3 → 實際平均約 7.2 steps/s，比 47 eps 慢)
 - `check_record.py --sheet` 產生的 PNG 很大 (v2 13 MB)，存進 notes 前先縮成 JPG (範例 `raw/record/v2_extra_sheet.jpg`)
