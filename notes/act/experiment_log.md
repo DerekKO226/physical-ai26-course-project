@@ -1062,3 +1062,18 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **§10.17 的假設不成立**：v5 (下降較淺) 沒有更耐誤差 (+x 6/16 vs 8/16)。容忍度主要由方向決定，不是下降深度：-x、+y 偏 1.2 cm 完全沒問題，+x 約一半夾空，-y 幾乎全部被擋住
 - **對照 policy**：act_v4 te / nas50 trace 第一次夾 green 時的 hand-obj (`raw/trace/green_dxy.py`)：dx 0.4-1.05、dy -0.05-0.8 cm。te 的 3 次夾空都是 dx 約 1.0、dy 約 0；抬起的多是 dx 約 0.5。也就是 policy 相對示範 (0.22, 0.11) 系統性偏 **+x 0.3-0.8 cm**，正好是容忍度最窄的方向；nas50 的夾空 (dx 0.4-0.8、dy 0.2-0.8) 較不一致，可能還有其他因素 (yaw、下降速度)
 - 推論：與其改下降深度，不如把 green 的夾取目標往 -x 移，讓 policy 的 +x 偏差落在容忍區間中間。chain26 (v5) 不啟動
+
+### 10.19 v6 設計：green 夾取目標往 -x 移 0.6 cm (chain27，12-08 14:46-15:20)
+
+- 使用者 12-08 14:4x 同意 (§10.18 的推論)。v6 = v4short + `_GRASP_XY_OFFSET_PER_OBJECT` green (-0.005, -0.01) → (-0.011, -0.01)；blue/red 不變；下降深度維持 v4 (v5 的改動不採用)
+- 診斷 seed 1、4 env (指令 `C:\pai\tol6\*.cmd`，鏈 `raw/rollout/chain27.sh`，結果 `raw/diagnose/v6_seed1_x4.jsonl`、`tol_v6_gx{p,m}12_gyp00.jsonl`)：
+
+| 設定 | green 抬起 | 閉合前 hand-obj dx (cm) | 對照 v4 |
+|---|---|---|---|
+| v6 不偏移 (32 eps) | 32/32 | -0.38 | v4short 32/32 (0.22) |
+| v6 +x 1.2 cm | **15/16** | 0.81 (唯一夾空 0.89) | v4 +x 1.2：8/16 (1.39) |
+| v6 -x 1.2 cm | 16/16 | -1.59 | v4 -x 1.2：16/16 (-0.99) |
+
+- blue/red 各組全部抬起；`compare_diagnose.py v4short v6`：blue/red 的 xy、z、閉合高度、靜止段與 v4short 相同，green 閉合高度相同 (10.1 cm)，只有 xy 位置改變
+- 容忍區間 (x 方向) 至少涵蓋 hand-obj dx -1.6 到 +0.8 cm；policy 若維持相對示範 +0.3-0.8 cm 的偏差，會落在 -0.1 到 +0.4 cm，接近區間中間。v6 +x 的那一次夾空 (0.89) 與 v4 +x 抬起 (1.39) 有重疊，代表 dx 不是唯一因素 (yaw、方塊初始姿態)
+- 下一步：v6 測試錄製 8 eps (`gen_v6_test.cmd`，seed 2)，腕部畫面給使用者看後啟動 chain28 (= chain26 改成 v6)
