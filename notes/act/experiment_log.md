@@ -1077,3 +1077,26 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - blue/red 各組全部抬起；`compare_diagnose.py v4short v6`：blue/red 的 xy、z、閉合高度、靜止段與 v4short 相同，green 閉合高度相同 (10.1 cm)，只有 xy 位置改變
 - 容忍區間 (x 方向) 至少涵蓋 hand-obj dx -1.6 到 +0.8 cm；policy 若維持相對示範 +0.3-0.8 cm 的偏差，會落在 -0.1 到 +0.4 cm，接近區間中間。v6 +x 的那一次夾空 (0.89) 與 v4 +x 抬起 (1.39) 有重疊，代表 dx 不是唯一因素 (yaw、方塊初始姿態)
 - 下一步：v6 測試錄製 8 eps (`gen_v6_test.cmd`，seed 2)，腕部畫面給使用者看後啟動 chain28 (= chain26 改成 v6)
+
+### 10.20 act_v6 結果 (chain28，12-08 15:42 - 12-09 07:45)
+
+- 流程與 chain24 相同 (`raw/rollout/chain28.sh`)：v6_extra 152 eps (seed 2，實際寫入 150) + v6_base 48 eps (seed 1) → 合併 198 eps (450450 幀)，check 全 OK、合併 spot check OK；訓練 act_v6 200k (7.2 小時)
+- 錄製 6.5 小時 (12-08 15:42-22:10)，比估計的 5.5 小時長
+
+| 評估 (seed 42，4 env) | 成功 | Wilson 95% CI | 第一個失敗 g/b/r |
+|---|---|---|---|
+| **act_v6 te (k 0.01)** | **50/50** | [92.9, 100] | 0/0/0 |
+| **act_v6 te 第二輪** | **50/50** | | 0/0/0 |
+| act_v6 te 合併 | **100/100** | [96.3, 100] | |
+| act_v6 nas50 | 43/50 | [73.8, 93.0] | 4/1/2 |
+| act_v4 te 第二輪 | 42/50 | | 4/4/0 |
+| act_v4 te 合併 (§10.17 + 第二輪) | 82/100 | [73.3, 88.3] | 14/4/0 |
+| trace_v6_te / trace_v6_nas50 (8 eps) | 8/8、8/8 | | |
+
+- Fisher 雙尾：act_v6 te 100/100 vs act_v4 te 82/100 p = 3.3e-6；act_v6 nas50 43/50 vs act_v4 nas50 32/50 p = 0.020；act_v6 te vs act_v6 nas50 p = 3.4e-4；act_v4 te 兩輪 40 vs 42 p = 0.80 (再現性良好)
+- rollout log：`raw/rollout/act_v6_{te,te_r2,nas50}_rollout_*.jsonl`、`trace_v6_{te,nas50}_rollout_*.jsonl`、`act_v4_te_r2_rollout_*.jsonl`
+- **green 夾取位置** (`green_dxy.py`，第一次閉合時 hand-obj)：trace_v6_te dx -0.35 到 -0.82 cm (平均約 -0.6)、dy -0.2 到 0.36，8/8 抬起；trace_v6_nas50 dx -0.47 到 +0.14，8/8 抬起。示範 v6 約 -0.38
+  - 與 §10.18 的推論不完全一致：act_v4 te 相對示範偏 +x 0.3-0.8 cm，act_v6 te 反而在示範的 -x 側 0-0.4 cm，所以偏差不是固定值；但兩者都落在容忍區間內 (-1.6 到 +0.8)，離最窄的 +x 邊界遠，第一次夾 green 不再失敗
+- 卡住段 (`stalls.py`，>= 3 s)：兩個 trace 都是 0
+- 結論：只改 green 夾取目標 0.6 cm (一個變因)，te 從 80-84% 到 100/100；nas50 也從 64% 到 86%。剩下的失敗只出現在 nas50 (4 次 green、1 次 blue、2 次 red)
+- 接著 (chain29，12-09 07:47 起)：act_v6 100k + te 50 eps，看訓練長度的影響
