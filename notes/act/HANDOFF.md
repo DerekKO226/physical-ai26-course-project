@@ -6,7 +6,7 @@
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-09 08:00 臺灣時間 (第 9 次對話)
+最後更新：2026-12-09 17:40 臺灣時間 (第 9 次對話)
 
 ---
 
@@ -14,15 +14,16 @@
 
 **時程**：**12-10 要向組員報告進度**，組內再決定方向 (使用者 12-08 10:15)。報告截止仍是 12-22。
 
-**目前最佳：act_v6 (v6 示範 198 eps，200k) + te (k 0.01) = 100/100**，兩輪各 50/50，CI [96.3%, 100%]；vs act_v4 te 82/100 p = 3.3e-6。act_v6 nas50 43/50 (act_v4 nas50 32/50，p = 0.020) (experiment_log §10.20)。
-- v6 = v4short + green 夾取目標 -x 0.6 cm (`_GRASP_XY_OFFSET_PER_OBJECT` green (-0.011, -0.01))，來自容忍度測試 (§10.18-10.19)：green 對 xy 誤差的容忍度由方向決定，+x 最窄；act_v4 夾 green 時偏 +x
-- act_v6 te 夾 green 時 dx -0.35 到 -0.82 cm，全部抬起；卡住段 0
+**目前最佳：act_v6 (v6 示範 198 eps，200k) + te (k 0.01) = 200/200**，評估 seed 42 / 0 / 123 / 2026 各 50 eps，200 個初始條件互不相同，CI [98.1%, 100%]；act_v4 te 同樣 4 個 seed 167/200 (p = 5.5e-11) (experiment_log §10.20-10.22)。act_v6 nas50 (seed 42) 43/50。
+- v6 = v4short + green 夾取目標 -x 0.6 cm (`_GRASP_XY_OFFSET_PER_OBJECT` green (-0.011, -0.01))，來自容忍度測試 (§10.18-10.19)
+- **注意 (§10.21)**：同一個評估 seed 重跑，初始條件大多相同 (46/50)，兩輪不可合併當獨立樣本；要新情境就換 seed
+- act_v6 100k + te 評估 (chain29) 跑到 12 eps (9/12) 時 Isaac Sim 無錯誤訊息結束，原因不明，未重跑
 
-**正在跑：chain29 (12-09 07:47 起，`setsid nohup`，log `/c/pai/chain29.log`)**：act_v6 100k + te 50 eps (約 35 分鐘)，看訓練長度影響。waiter：`until grep -q "all done" /c/pai/chain29.log; do sleep 60; done`。完成後把 rollout log 複製到 `raw/rollout/act_v6_100k_te_rollout_*.jsonl`，寫進 §10.20 後面 (新小節)
+**沒有正在跑的工作，GPU 閒置。**
 
 **下一步**：
-1. 整理 12-10 給組員的進度材料：各版本成功率表 (v0 → v1 → v2 → v3b → v4 → v6，含 CI)、失敗機制 (卡住 / blue 閉合太高 / green 方向性容忍度)、示範設計演進、evaluation feedback loop 的故事 (rollout trace → 失敗拆解 → state machine 診斷 → 改示範)
-2. 之後候選 (等組內決定)：不同評估 seed 的泛化測試、nas50 剩下的失敗、報告撰寫
+1. 整理 12-10 給組員的進度材料：各版本成功率表 (v0 → v1 → v2 → v3b → v4 → v6，含 CI)、失敗機制 (卡住 / blue 閉合太高 / green 方向性容忍度)、示範設計演進、evaluation feedback loop (rollout trace → 失敗拆解 → state machine 診斷 → 改示範)、換 seed 泛化測試
+2. 之後候選 (等組內決定)：act_v6 100k 重跑 (訓練長度)、分布外測試、nas50 剩下的失敗、報告撰寫
 
 ## 2. 背景與使用者偏好
 
