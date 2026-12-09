@@ -190,9 +190,9 @@ parser.add_argument(
     type=int,
     default=None,
     help=(
-        "Set the task's num_rerenders_on_reset (default: keep the task's value, 0 for the provided tasks). With 0 the"
-        " cameras are not rendered after a reset, so the first inference of every round sees the last frame of the"
-        " previous round; N > 0 renders N times after each reset."
+        "Override num_rerenders_on_reset (default: 5, set by the course fix 99327bf). With 0 the cameras are not"
+        " rendered after a reset, so the first inference of every round sees the last frame of the previous round;"
+        " N > 0 renders N times after each reset."
     ),
 )
 parser.add_argument(
