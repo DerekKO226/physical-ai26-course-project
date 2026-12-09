@@ -10,7 +10,7 @@ table { border-collapse: collapse; width: 100%; margin: 6pt 0 8pt; font-size: 9p
 th, td { border: 1px solid #d4d4d4; padding: 3pt 5pt; text-align: left; vertical-align: top; }
 th { background: #f3f3f3; }
 code { font-family: Consolas, monospace; font-size: 8.5pt; background: #f3f3f3; padding: 0 2px; }
-img { width: 100%; margin: 4pt 0; }
+img { width: 82%; display: block; margin: 4pt auto; }
 li { margin: 2pt 0; }
 p { margin: 4pt 0; }
 """
