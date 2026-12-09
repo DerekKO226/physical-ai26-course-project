@@ -1126,3 +1126,18 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - act_v4 te 的失敗在新 seed 上仍以 green 為主 (21/25 第一個失敗是 green)，與 seed 42 的失敗機制一致；act_v6 te 沒有任何失敗，三個方塊都放進箱子
 - 結論：act_v6 te 的結果不是 seed 42 特有；在評估分布內 (方塊位置 ±3 cm、光照範圍) 的真實成功率 95% 信賴下界約 98%。尚未測分布外條件
 - 報告建議引用：act_v6 te 200/200 (4 個評估 seed，各 50 eps，初始條件互不相同) vs act_v4 te 167/200
+
+### 10.23 合併課程修正 (reset 後重新渲染 5 次) 後重新評估 act_v6 te (chain31，12-09 22:15-23:45)
+
+- 課程原始 repo (HCIS-Lab) 12-09 推了 commit `99327bf`：`rollout.py` 加 `env_cfg.num_rerenders_on_reset = 5`，修正每輪第一次推論看到上一輪最後一幀的問題 (就是 §9.8-9.14 發現的問題)。使用者同意後合併進 `act` (merge `877206c`，無衝突；`--rerender_on_reset` 仍可覆寫，預設變成 5)，Windows clone 已同步
+- **之後所有評估預設都是 rerender 5 (與官方一致)；§10.22 以前的結果都是 rerender 0**
+- 動機：§9.14 只在 nas50 下測過 (無可量測差異)；te 的 k = 0.01 讓舊預測權重較大，每輪開頭看到舊畫面的那次預測影響可能較久，所以在 te 下重新確認
+
+| act_v6 te | rerender 0 (§10.20、10.22) | rerender 5 |
+|---|---|---|
+| seed 42 | 50/50 | **50/50** |
+| seed 0 | 50/50 | **50/50** |
+
+- 初始條件與 rerender 0 的同 seed 執行相同 (seed 42 46/50、seed 0 50/50 個 episode 位置相同)，等於配對比較：**舊畫面修正對 act_v6 te 沒有影響**。第一個失敗 0/0/0，成功 episode 中位數 34.7-34.8 s (與 rerender 0 相同)
+- 執行時間變長：seed 42 40 分鐘、seed 0 49 分鐘 (rerender 0 約 33-38 分鐘)
+- log `raw/rollout/act_v6_te_rr5_s{42,0}_rollout_*.jsonl`，鏈 `raw/rollout/chain31.sh`
