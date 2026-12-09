@@ -1105,5 +1105,5 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 
 - 比對 rollout log 的 `factors.object_position`：act_v6 te 第一、二輪 (seed 42) 有 46/50 個 episode 的三個方塊初始位置完全相同；act_v4 te 第二輪與 act_v6 te 第一輪 26/50 相同。同 seed 的初始條件序列大致重現，只是 4 env 每輪等最慢的 episode，部分 episode 的隨機序列會錯開 (§7.4 說的「不可逐回合重現」是指結果，不是初始條件)
 - act_v4 te 兩輪失敗的 episode 重疊 (4、5、20、41 兩輪都失敗)，表示有固定的難題初始條件
-- **所以 §10.17 / §10.20 把兩輪合併成 100 eps 的 CI 與 p 值高估了證據量**。應以約 50 個不同情境計：act_v6 te 50/50 (CI [92.9, 100])；vs act_v4 te 40/50 p = 0.0013、vs 42/50 p = 0.0058。第二輪只能說明「同樣情境重跑結果穩定」
+- **所以 §10.17 / §10.20 把兩輪合併成 100 eps 的 CI 與 p 值高估了證據量**。應以約 50 個不同情境計：act_v6 te 50/50 (CI [92.9, 100])；vs act_v4 te 40/50 p = 0.0012、vs 42/50 p = 0.0058。第二輪只能說明「同樣情境重跑結果穩定」
 - 換評估 seed 測泛化 (chain30：seed 0 / 123 / 2026，act_v6 te 與 act_v4 te 各 50 eps，`raw/rollout/chain30.sh`) 才是真正新的情境；已確認 seed 0 的初始位置與 seed 42 不同
