@@ -176,6 +176,21 @@ parser.add_argument(
     help="With --trace_dir: also store the policy's camera images every N steps, downsampled (0 = no images).",
 )
 parser.add_argument(
+    "--video_dir",
+    type=str,
+    default=None,
+    help=(
+        "Write one mp4 per episode to <video_dir>/ep<index>_<success|timeout>.mp4: the policy's camera images side"
+        " by side (full resolution), with the episode time, recorded every --video_every steps."
+    ),
+)
+parser.add_argument(
+    "--video_every",
+    type=int,
+    default=2,
+    help="With --video_dir: keep every N-th step (2 at 60 Hz = 30 fps, plays in real time).",
+)
+parser.add_argument(
     "--render_on_demand",
     type=int,
     default=0,
@@ -906,6 +921,80 @@ class StepTrace:
         print(f"[rollout] trace written: {path}", flush=True)
 
 
+class EpisodeVideo:
+    """Optional per-episode videos (--video_dir) of the policy's camera images, for watching the policy.
+
+    Each frame is the camera images of one env side by side (camera_keys order) with the episode time; an env stops
+    recording at its first termination, and its file is renamed with the outcome when the round ends.
+    """
+
+    HOLD_S = 1.0  # last frame repeated with the outcome, so the result is visible at the end of the clip
+
+    def __init__(self, out_dir: str, every: int, camera_keys: list[str], step_dt: float, label: str):
+        import cv2
+        import imageio
+
+        self.cv2, self.imageio = cv2, imageio
+        self.out_dir = out_dir
+        self.every = max(1, every)
+        self.camera_keys = camera_keys
+        self.step_dt = step_dt
+        self.fps = round(1.0 / (step_dt * self.every))
+        self.label = label
+        os.makedirs(out_dir, exist_ok=True)
+        print(f"[rollout] episode videos: {out_dir} ({self.fps} fps)", flush=True)
+        self.writers = {}
+
+    def start_round(self, first_episode: int, batch: int) -> None:
+        self.first_episode = first_episode
+        self.t = 0
+        self.last = {}
+        self.writers = {
+            e: self.imageio.get_writer(
+                os.path.join(self.out_dir, f"ep{first_episode + e:03d}.mp4"),
+                fps=self.fps, codec="libx264", quality=7, macro_block_size=16,
+            )
+            for e in range(batch)
+        }
+
+    def _images(self, policy_obs: dict, e: int) -> np.ndarray:
+        imgs = [policy_obs[k][e].detach().to("cpu").numpy().astype(np.uint8) for k in self.camera_keys]
+        return np.concatenate(imgs, axis=1)
+
+    def _annotate(self, images: np.ndarray, text: str, color) -> np.ndarray:
+        frame = np.ascontiguousarray(images.copy())
+        for (x, y), s in (((10, 28), text), ((10, frame.shape[0] - 12), self.label)):
+            self.cv2.putText(frame, s, (x, y), self.cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, self.cv2.LINE_AA)
+            self.cv2.putText(frame, s, (x, y), self.cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2, self.cv2.LINE_AA)
+        return frame
+
+    def record(self, active: torch.Tensor, policy_obs: dict) -> None:
+        if self.t % self.every == 0:
+            for e, writer in self.writers.items():
+                if bool(active[e]):
+                    text = f"episode {self.first_episode + e}   t = {self.t * self.step_dt:5.1f} s"
+                    images = self._images(policy_obs, e)
+                    self.last[e] = (images, text)
+                    writer.append_data(self._annotate(images, text, (255, 255, 255)))
+        self.t += 1
+
+    def end_round(self, success_mask: torch.Tensor) -> None:
+        # Hold each env's last recorded frame (taken before it terminated; env.step resets a finished env at once)
+        # with the outcome, then rename the file with it.
+        for e, writer in self.writers.items():
+            ok = bool(success_mask[e])
+            if e in self.last:
+                images, text = self.last[e]
+                held = self._annotate(images, f"{text}   {'SUCCESS' if ok else 'TIME OUT'}",
+                                      (80, 220, 80) if ok else (240, 80, 80))
+                for _ in range(int(self.HOLD_S * self.fps)):
+                    writer.append_data(held)
+            writer.close()
+            src = os.path.join(self.out_dir, f"ep{self.first_episode + e:03d}.mp4")
+            os.replace(src, src[:-4] + ("_success" if ok else "_timeout") + ".mp4")
+        self.writers = {}
+
+
 def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
     """Start the per-episode log outputs/rollout/<timestamp>.jsonl, read by `store.py compare --rollout-log`.
 
@@ -1014,6 +1103,14 @@ def main():
         if args_cli.trace_dir
         else None
     )
+    video = (
+        EpisodeVideo(
+            args_cli.video_dir, args_cli.video_every, policy.camera_keys, env.step_dt,
+            f"{os.path.basename(os.path.dirname(os.path.normpath(args_cli.policy_checkpoint_path)))}  seed {args_cli.seed}",
+        )
+        if args_cli.video_dir
+        else None
+    )
 
     rate_limiter = RateLimiter(args_cli.step_hz) if args_cli.step_hz > 0 else None
     render_on_demand = args_cli.render_on_demand
@@ -1087,6 +1184,8 @@ def main():
         round_start_check = args_cli.render_check_round_start
         if trace is not None:
             trace.start_round(episodes_done // num_envs, episodes_done, batch)
+        if video is not None:
+            video.start_round(episodes_done, batch)
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -1118,6 +1217,8 @@ def main():
                     env.cfg.sim.render_interval = 1 if policy.queued_actions < render_on_demand else NO_RENDER_INTERVAL
                 if trace is not None:
                     trace.record(~done_mask, policy.last_new_chunk, actions, policy_obs_dict)
+                if video is not None:
+                    video.record(~done_mask, policy_obs_dict)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
                 newly_done = (reset_terminated | reset_time_outs) & ~done_mask
@@ -1149,6 +1250,8 @@ def main():
         rollout_log.flush()
         if trace is not None:
             trace.end_round(success_mask)
+        if video is not None:
+            video.end_round(success_mask)
 
         round_success = int(success_mask[:batch].sum().item())
         success_count += round_success
