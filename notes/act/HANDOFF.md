@@ -33,7 +33,7 @@
 ## 2. 背景與使用者偏好
 
 - 課程：NYCU Physical AI 期末專題 (spec `../../../docs/Course Project Spec.pdf`)；主題是 evaluation feedback loop。小組選 Toy Blocks，我們負責 **ACT**。報告截止 **2026-12-22** (英文 PDF，15 頁內)
-- 本地分支 `act`，使用者 12-10 要求推到組上 fork 的 **`ACT-Eric`** 分支 (`git push origin act:ACT-Eric`；只在使用者要求時推)；不用 HF / W&B (訓練加 `--wandb.enable=false --policy.push_to_hub=false`)；commit 不加 AI co-author
+- 本地分支 `act`，使用者 12-10 要求推到組上 fork 的 **`ACT-Eric`** 分支 (`git push origin act:ACT-Eric`；只在使用者要求時推；不 merge 進 main)。分支根目錄 `README.md` 是給組員看的英文 ACT 總結 (課程原本的改名為 `COURSE_README.md`)，結果或做法有重大變動時要同步更新；不用 HF / W&B (訓練加 `--wandb.enable=false --policy.push_to_hub=false`)；commit 不加 AI co-author
 - 使用者睡覺或離開時會授權全自動繼續 (先回答待決問題，之後不用問)
 - 使用者在意速度：長工作排成背景鏈 (`/c/pai/chain*.sh`)，GPU 不要閒著；不再提供資訊的實驗可以停
 - 方向：先提升「第一次就夾中」；夾空後補救 (DAgger 式修正) 之後再說。**一次只改一個變因**
