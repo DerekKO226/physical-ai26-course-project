@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import random
 from typing import TYPE_CHECKING
 
@@ -171,6 +173,13 @@ def reset_objects_apart(
         dist = dist + torch.eye(len(names), device=device) * min_distance
         return (dist < min_distance).flatten(1).any(dim=1)
 
+    schedule = _load_cell_schedule()
+    if schedule is not None and num == 1:
+        offsets = _sample_scheduled(schedule, names, ranges, sample, too_close, device)
+        if offsets is not None:
+            _write_offsets(env, env_ids, names, defaults, offsets)
+            return
+
     offsets = sample(num)
     redo = torch.nonzero(too_close(offsets, torch.arange(num, device=device))).flatten()
     for _ in range(max_retries):
@@ -181,6 +190,10 @@ def reset_objects_apart(
             offsets[name][redo] = resampled[name]
         redo = redo[too_close(resampled, redo)]
 
+    _write_offsets(env, env_ids, names, defaults, offsets)
+
+
+def _write_offsets(env, env_ids, names, defaults, offsets) -> None:
     for name in names:
         asset = env.scene[name]
         root = defaults[name]
@@ -189,6 +202,48 @@ def reset_objects_apart(
         orientations = math_utils.quat_mul(root[:, 3:7], rotations)
         asset.write_root_pose_to_sim(torch.cat([positions, orientations], dim=-1), env_ids=env_ids)
         asset.write_root_velocity_to_sim(root[:, 7:13], env_ids=env_ids)
+
+
+# Stratified ("one cell at a time") collection. OBJECT_CELL_SCHEDULE=<path.json> holds a list of entries,
+# one per reset, each {object name: [x_lo, x_hi, y_lo, y_hi]} as offsets from init_state. Each reset
+# takes the next entry (wrapping around) and samples every object uniformly inside its own cell. An entry
+# whose cells cannot keep the objects min_distance apart is moved to the end of the queue and the next
+# one is tried. Unset = plain uniform sampling (unchanged behaviour). Only for num_envs == 1.
+_CELL_SCHEDULE: dict | None = None
+
+
+def _load_cell_schedule() -> dict | None:
+    global _CELL_SCHEDULE
+    path = os.environ.get("OBJECT_CELL_SCHEDULE")
+    if not path:
+        return None
+    if _CELL_SCHEDULE is None:
+        with open(path) as f:
+            _CELL_SCHEDULE = {"queue": list(json.load(f)), "used": 0}
+    return _CELL_SCHEDULE
+
+
+def _sample_scheduled(schedule, names, ranges, sample, too_close, device):
+    queue = schedule["queue"]
+    for _ in range(len(queue)):
+        entry = queue[0]
+        offsets = sample(1)
+        for _ in range(200):
+            for name in names:
+                if name in entry:
+                    x_lo, x_hi, y_lo, y_hi = entry[name]
+                    lo = torch.tensor([x_lo, y_lo], device=device)
+                    hi = torch.tensor([x_hi, y_hi], device=device)
+                    offsets[name][:, 0:2] = lo + (hi - lo) * torch.rand(1, 2, device=device)
+            if not bool(too_close(offsets, torch.arange(1, device=device))[0]):
+                queue.append(queue.pop(0))  # consumed: rotate to the end so the list wraps around
+                schedule["used"] += 1
+                print(f"[cell-schedule] reset {schedule['used']}: {json.dumps(entry)}", flush=True)
+                return offsets
+            # else resample inside the same cells
+        queue.append(queue.pop(0))  # incompatible cells: try the next entry
+        print(f"[cell-schedule] skipped incompatible entry {json.dumps(entry)}", flush=True)
+    return None
 
 
 def randomize_objects_apart(

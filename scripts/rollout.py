@@ -144,6 +144,26 @@ parser.add_argument(
     help="Path to the local LeRobot checkpoint.",
 )
 parser.add_argument(
+    "--video_dir",
+    type=str,
+    default=None,
+    help=(
+        "If set, write one mp4 per episode (front | wrist camera, half size, 30 fps) into this folder. For Toy"
+        " Blocks Collection also write blocks.jsonl there: per episode, whether each block was in the box at"
+        " the end and the step it first entered (same box ranges as the success check, counted per block)."
+    ),
+)
+parser.add_argument(
+    "--rerender_on_reset",
+    type=int,
+    default=0,
+    help=(
+        "Render this many times after each reset before the first observation is read (Isaac Lab"
+        " num_rerenders_on_reset). 0 keeps the original behavior, where the first camera frame of an episode"
+        " still shows the end of the previous episode."
+    ),
+)
+parser.add_argument(
     "--debug_policy_shapes",
     action="store_true",
     help="Print observation and action tensor shapes around each local LeRobot inference call.",
@@ -500,6 +520,34 @@ class LeRobotSyncPolicy:
         return torch.from_numpy(actions)
 
 
+_TOY_BLOCKS = ("green_block", "blue_block", "red_block")
+
+
+def make_block_tracker(env, env_cfg):
+    """For Toy Blocks Collection: a function env -> {block: (num_envs,) bool in the box}, using the success
+    check's own ranges in the box frame. None for other tasks."""
+    names = set(env.scene.keys())
+    if "storage_box" not in names or not all(n in names for n in _TOY_BLOCKS):
+        return None
+    from isaaclab.utils.math import quat_apply_inverse
+
+    params = env_cfg.terminations.success.params
+    ranges = (params["x_range"], params["y_range"], params["z_range"])
+
+    def track(env):
+        box = env.scene["storage_box"].data
+        out = {}
+        for n in _TOY_BLOCKS:
+            off = quat_apply_inverse(box.root_quat_w, env.scene[n].data.root_pos_w - box.root_pos_w)
+            inside = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+            for axis, (lo, hi) in enumerate(ranges):
+                inside &= (off[:, axis] > lo) & (off[:, axis] < hi)
+            out[n] = inside
+        return out
+
+    return track
+
+
 def preprocess_obs_dict(obs_dict: dict, language_instruction: str):
     obs_dict["task_description"] = language_instruction
     return obs_dict
@@ -575,6 +623,8 @@ def main():
             env_cfg.terminations.time_out = None
     max_episode_count = args_cli.eval_rounds
     env_cfg.recorders = None
+    if args_cli.rerender_on_reset > 0:
+        env_cfg.num_rerenders_on_reset = args_cli.rerender_on_reset
 
     env: ManagerBasedRLEnv = gym.make(task_id, cfg=env_cfg).unwrapped
 
@@ -599,6 +649,7 @@ def main():
         obs_dict, _ = env.reset()
         rollout_log = open_rollout_log(env_cfg, task_id, env)
     print("[rollout] env.reset() returned", flush=True)
+    block_tracker = make_block_tracker(env, env_cfg) if args_cli.video_dir else None
 
     def instructions():
         """The task text per env after a reset: --policy_language_instruction for all, or each env's own text."""
@@ -668,6 +719,12 @@ def main():
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        video_frames = [[] for _ in range(batch)] if args_cli.video_dir else None
+        step_in_round = 0
+        track_blocks = block_tracker is not None
+        if track_blocks:
+            block_last_in = {n: torch.zeros(num_envs, dtype=torch.bool, device=env.device) for n in _TOY_BLOCKS}
+            block_first_in = {n: torch.full((num_envs,), -1, dtype=torch.long, device=env.device) for n in _TOY_BLOCKS}
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -678,6 +735,24 @@ def main():
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
+                if video_frames is not None and step_in_round % 2 == 0:
+                    # Cameras refresh at 30 Hz, so every second 60 Hz step is enough.
+                    for e in range(batch):
+                        if not done_mask[e]:
+                            video_frames[e].append(
+                                np.concatenate(
+                                    [policy_obs_dict[k][e, ::2, ::2].cpu().numpy().astype(np.uint8) for k in ("front", "wrist")],
+                                    axis=1,
+                                )
+                            )
+                if track_blocks:
+                    # The env resets inside env.step() when an episode ends, so the state is read before stepping.
+                    for n, inside in block_tracker(env).items():
+                        alive = ~done_mask
+                        block_last_in[n] = torch.where(alive, inside, block_last_in[n])
+                        newly_in = alive & inside & (block_first_in[n] < 0)
+                        block_first_in[n] = torch.where(newly_in, torch.full_like(block_first_in[n], step_in_round), block_first_in[n])
+                step_in_round += 1
                 actions = policy.get_action(policy_obs_dict).to(env.device)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
@@ -694,6 +769,30 @@ def main():
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
             rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
+            if track_blocks:
+                import json as _json
+
+                os.makedirs(args_cli.video_dir, exist_ok=True)
+                with open(os.path.join(args_cli.video_dir, "blocks.jsonl"), "a") as bf:
+                    # A success ends the episode inside env.step(), so all blocks count as in the box then.
+                    rec = {
+                        "episode": episodes_done + e,
+                        "status": status,
+                        "in_box": {n: bool(success_mask[e]) or bool(block_last_in[n][e]) for n in _TOY_BLOCKS},
+                        "first_in_step": {n: int(block_first_in[n][e]) for n in _TOY_BLOCKS},
+                        "steps": step_in_round,
+                    }
+                    rec["n_in_box"] = sum(rec["in_box"].values())
+                    bf.write(_json.dumps(rec) + "\n")
+            if video_frames is not None and video_frames[e]:
+                import imageio
+
+                os.makedirs(args_cli.video_dir, exist_ok=True)
+                imageio.mimwrite(
+                    os.path.join(args_cli.video_dir, f"ep{episodes_done + e:03d}_{status}.mp4"),
+                    video_frames[e],
+                    fps=30,
+                )
         rollout_log.flush()
 
         round_success = int(success_mask[:batch].sum().item())

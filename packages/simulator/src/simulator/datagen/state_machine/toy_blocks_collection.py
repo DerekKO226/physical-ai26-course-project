@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 
 import torch
 from isaaclab.utils.math import (
@@ -46,6 +47,14 @@ _RELEASE_Z_OFFSET = 0.15
 _GRIPPER_DOWN_ROLL_W = math.pi
 _GRIPPER_DOWN_PITCH_W = 0.0
 _GRIPPER_DOWN_YAW_OFFSET_RANGE = (-0.15, 0.15)
+# Per-object override of the random grasp-yaw jitter. Green slips when the
+# jitter is below ~-0.10 or above ~+0.12 (diag 2026-12-08), so its range can be
+# narrowed via TOY_GREEN_YAW_JITTER="lo,hi". Unset = default range for all.
+_GRIPPER_DOWN_YAW_OFFSET_RANGE_PER_OBJECT: dict[str, tuple[float, float]] = (
+    {"green_block": tuple(float(v) for v in os.environ["TOY_GREEN_YAW_JITTER"].split(","))}
+    if os.environ.get("TOY_GREEN_YAW_JITTER")
+    else {}
+)
 # Grasp yaw bias (rad) on top of the object's world yaw, before the random
 # jitter. π/2 because the gripper's fingers open along the EE local Y axis,
 # 90° from the detected object +x heading. Per-USD orientation correction
@@ -81,6 +90,15 @@ _GRASP_XY_OFFSET_PER_OBJECT: dict[str, tuple[float, float]] = {
     "blue_block": (-0.04, 0.015),
     "red_block": (0.0, 0.0),
 }
+# Bridge.usd's mesh (and convex-hull COM) is offset from the body origin by
+# local (+0.0155, +0.006) -> world (-0.006, +0.0155) at the spawn yaw. The
+# (-0.005, -0.01) above lands the fingers ~2.4 cm from the COM, i.e. on the
+# block's edge, and the block can spin out on lift (diag 2026-12-09).
+# TOY_GREEN_GRASP_XY="dx,dy" overrides it for testing. Unset = unchanged.
+if os.environ.get("TOY_GREEN_GRASP_XY"):
+    _GRASP_XY_OFFSET_PER_OBJECT["green_block"] = tuple(
+        float(v) for v in os.environ["TOY_GREEN_GRASP_XY"].split(",")
+    )
 # Per-object world-frame xy offset added to the storage box position when
 # placing each object. Triangle layout so the three blocks land in clearly
 # separated quadrants of the box rather than along the same line.
@@ -304,7 +322,10 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
             device,
             obj_quat_w.dtype,
             #yaw_offset=_GRASP_YAW_OFFSET,
-            yaw_offset=_GRASP_YAW_OFFSET_PER_OBJECT.get(obj_name, 0.0)
+            yaw_offset=_GRASP_YAW_OFFSET_PER_OBJECT.get(obj_name, 0.0),
+            jitter_range=_GRIPPER_DOWN_YAW_OFFSET_RANGE_PER_OBJECT.get(
+                obj_name, _GRIPPER_DOWN_YAW_OFFSET_RANGE
+            ),
         )
 
         grasp_anchor_w = _retreat_xy_toward(
@@ -503,12 +524,13 @@ class ToyBlocksCollectionStateMachine(StateMachineBase):
         device: torch.device,
         dtype: torch.dtype,
         yaw_offset: float = 0.0,
+        jitter_range: tuple[float, float] = _GRIPPER_DOWN_YAW_OFFSET_RANGE,
     ) -> torch.Tensor:
         if self._gripper_down_yaw_w is None or self._gripper_down_yaw_w.shape[0] != num_envs:
             base_yaw = _yaw_from_quat_wxyz(obj_quat_w).to(device=device, dtype=dtype)
             self._gripper_down_yaw_offset_w = torch.empty(num_envs, device=device, dtype=dtype).uniform_(
-                _GRIPPER_DOWN_YAW_OFFSET_RANGE[0],
-                _GRIPPER_DOWN_YAW_OFFSET_RANGE[1],
+                jitter_range[0],
+                jitter_range[1],
             )
             self._gripper_down_yaw_w = (
                 base_yaw + yaw_offset + self._gripper_down_yaw_offset_w

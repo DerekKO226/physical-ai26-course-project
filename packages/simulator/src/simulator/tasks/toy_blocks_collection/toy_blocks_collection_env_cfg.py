@@ -1,4 +1,5 @@
 import math
+import os
 
 import isaaclab.sim as sim_utils
 import torch
@@ -64,7 +65,7 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
-            pos=(3.25, 0.95, 0.45),
+            pos=(3.45, 0.82, 0.45),  # v2: eval nominal; v1 (3.25, 0.95)
             rot=(0.707, 0.0, 0.0, 0.707),
         ),
     )
@@ -76,7 +77,7 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
-            pos=(3.4, 0.8, 0.45),
+            pos=(3.33, 0.82, 0.45),  # v2: eval nominal; v1 (3.4, 0.8)
             rot=(0.707, 0.0, 0.0, 0.707),
         ),
     )
@@ -88,7 +89,7 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
-            pos=(3.5, 0.9, 0.45),
+            pos=(3.39, 0.72, 0.45),  # v2: eval nominal; v1 (3.5, 0.9)
             rot=(0.26788, -0.2733, 0.65215, 0.65441),
         ),
     )
@@ -217,17 +218,20 @@ class ToyBlocksCollectionEnvCfg(SingleArmFrankaTaskEnvCfg):
                 randomize_objects_apart(
                     pose_ranges={
                         "green_block": {
-                            "x": (-0.05, 0.05),
+                            # TOY_GREEN_X_RANGE="lo,hi" overrides this for diagnostic runs only.
+                            "x": tuple(float(v) for v in os.environ["TOY_GREEN_X_RANGE"].split(","))
+                            if os.environ.get("TOY_GREEN_X_RANGE")
+                            else (-0.05, 0.05),  # v2: +-5 cm, wider than eval's +-3 cm
                             "y": (-0.05, 0.05),
                             "z": (0.0, 0.0),
                         },
                         "blue_block": {
-                            "x": (-0.05, 0.05),
+                            "x": (-0.05, 0.05),  # v2: +-5 cm, wider than eval's +-3 cm
                             "y": (-0.05, 0.05),
                             "z": (0.0, 0.0),
                         },
                         "red_block": {
-                            "x": (-0.05, 0.05),
+                            "x": (-0.05, 0.05),  # v2: +-5 cm, wider than eval's +-3 cm
                             "y": (-0.05, 0.05),
                             "z": (0.0, 0.0),
                         },
@@ -238,10 +242,10 @@ class ToyBlocksCollectionEnvCfg(SingleArmFrankaTaskEnvCfg):
                 # should cover; the evaluation files use intensity 2500-8000 and 3000-6500 K.
                 randomize_light_conditions(
                     "rect_light",
-                    intensity_range=(4500.0, 5500.0),
+                    intensity_range=(2500.0, 8000.0),  # v2: eval range; v1 4500-5500
                     color_variation=0.0,
                     textures=[],
-                    color_temperature_range=(5300.0, 5900.0),
+                    color_temperature_range=(3000.0, 6500.0),  # v2: eval range; v1 5300-5900
                 ),
                 choose_object_reference_forms(self.reference_weights),
             ],
