@@ -1141,3 +1141,28 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 初始條件與 rerender 0 的同 seed 執行相同 (seed 42 46/50、seed 0 50/50 個 episode 位置相同)，等於配對比較：**舊畫面修正對 act_v6 te 沒有影響**。第一個失敗 0/0/0，成功 episode 中位數 34.7-34.8 s (與 rerender 0 相同)
 - 執行時間變長：seed 42 40 分鐘、seed 0 49 分鐘 (rerender 0 約 33-38 分鐘)
 - log `raw/rollout/act_v6_te_rr5_s{42,0}_rollout_*.jsonl`，鏈 `raw/rollout/chain31.sh`
+
+## 11. 第 10 次對話 (2026-12-10，meeting 當天；沒有新的 rollout，只做分析與整理)
+
+### 11.1 評估情境 vs 訓練示範：有沒有重疊 (報告 Experimental Results 素材)
+
+- 腳本 `raw/analysis/overlap.py` (在 repo 根目錄執行)：訓練端讀 `stores/toyblocks_v6_{base,extra}/dataset.ttl` 的方塊位置 (落定後)，評估端讀 act_v6 te 四個 seed 的 rollout log `factors.object_position` (生成時)
+- 198 個示範 vs 200 個評估 episode：**三個方塊都差 < 0.5 mm 的 0 個**。每個評估 episode 對最近的示範，「三個方塊中最大的 xy 差」最小 1.05、中位數 2.11、最大 3.25 cm；示範彼此之間的同一指標中位數 2.38 cm
+- 單看一個方塊：最近示範的距離中位數約 0.3 cm (green 0.35、blue 0.32、red 0.31)
+- 結論：評估是 held-out 初始條件、但取自同一分布 (in-distribution)；三方塊的組合是新的，單一方塊位置附近都有示範 → 報告寫「分布內、未見過的組合」，不要寫成分布外泛化
+- 評估初始條件不是預設清單：每次 reset 由 `randomize_objects_apart` 在 ±3 cm 內均勻抽 (兩方塊 < 8 cm 重抽，最多 5 次)，光照也每次抽；序列由 `--seed` 決定
+
+### 11.2 示範落在評估範圍內的比例 (`raw/analysis/coverage.py`)
+
+- v6 198 eps，各方塊在評估中心 ±3 cm 內：green 67 (34%)、blue 78 (39%)、red 73 (37%) (理論 (6/10)² = 36%)；**三個方塊同時在內只有 15 (8%)**；最大偏移 5.0 cm
+
+### 11.3 其他確認事項 (組員問題)
+
+- **FPS 一致**：錄製與評估都是 `decimation=1`、`step_dt=1/60` (trace meta `step_dt` 0.016667)，資料集 `fps=60`；相機兩邊都 `update_period=1/30` (每 2 步更新一次影像)。沒有組員說的 FPS 不一致問題
+- **推論慢於 60 Hz 不影響結果**：rollout 同步執行 (推論完才 `env.step`)，`RateLimiter` 只在比 60 Hz 快時 sleep。te 實際約 10 steps/s，仍 200/200
+- **ACT 參數量** (載入 act_v6 policy 數 `named_parameters`)：總計 51,602,312，全部可訓練；backbone 11.17M、VAE encoder 17.38M (只在訓練用) → 推論約 34.2M；buffer 另約 7 萬；`model.safetensors` 207 MB
+
+### 11.4 分享給組員
+
+- 本地 `act` 推到組上 fork 的 `ACT-Eric` 分支 (不 merge 進 main)；根目錄 `README.md` 改為英文 ACT 總結 (流程、模型、資料集、程式改動、結果、發現、評估設定、重現指令)，課程原本的改名為 `COURSE_README.md`
+- 模型權重未上傳 (207 MB 超過 GitHub 單檔 100 MB)；建議用 GitHub Release，使用者尚未決定

@@ -1,18 +1,18 @@
 # HANDOFF: ACT x Toy Blocks
 
-開新對話時先讀這份，再讀 [experiment_log.md](experiment_log.md) (實驗細節與報告素材，§10 是最新的)。
+開新對話時先讀這份，再讀 [experiment_log.md](experiment_log.md) (實驗細節與報告素材，§11 是最新的)。
 
 **維護規則**：每次交接時「改寫」本檔成為最新狀態 (不是往後追加)；實驗結果寫進 experiment_log.md (只增不改)。
 本檔只放接手所需資訊：現在在哪、怎麼跑、下一步、要注意什麼。
 
 **時間一律用臺灣時間 (UTC+8) 報給使用者**；log 裡的時間戳多半是 UTC (`date -u`)，回報時要換算。
-最後更新：2026-12-10 臺灣時間 (第 9 次對話結束時)
+最後更新：2026-12-10 臺灣時間 (第 10 次對話結束時)
 
 ---
 
 ## 1. 現況
 
-**時程**：**12-10 要向組員報告進度**，組內再決定方向 (使用者 12-08 10:15)。報告截止仍是 12-22。
+**時程**：12-10 組內 meeting **已結束**，但**本對話沒有得知 meeting 的決定**：新對話開始時先問使用者組上選了什麼方向、ACT 接下來要做什麼。報告截止 12-22 (英文 PDF，15 頁內)。
 
 **目前最佳：act_v6 (v6 示範 198 eps，200k) + te (k 0.01) = 200/200**，評估 seed 42 / 0 / 123 / 2026 各 50 eps，200 個初始條件互不相同，CI [98.1%, 100%]；act_v4 te 同樣 4 個 seed 167/200 (p = 5.5e-11) (experiment_log §10.20-10.22)。act_v6 nas50 (seed 42) 43/50。
 - v6 = v4short + green 夾取目標 -x 0.6 cm (`_GRASP_XY_OFFSET_PER_OBJECT` green (-0.011, -0.01))，來自容忍度測試 (§10.18-10.19)
@@ -21,14 +21,16 @@
 - **注意 (§10.21)**：同一個評估 seed 重跑，初始條件大多相同 (46/50)，兩輪不可合併當獨立樣本；要新情境就換 seed
 - act_v6 100k + te 評估 (chain29) 跑到 12 eps (9/12) 時 Isaac Sim 無錯誤訊息結束，原因不明，未重跑
 
-**12-10 meeting 材料 (已完成，使用者自己改過 md)**：
-- 進度報告 `notes/act/progress_1210/progress_report.md` → PDF：`cd` 到 scratch 目錄後 `uv run --no-project --with markdown python notes/act/progress_1210/md2html.py <md> /c/pai/report/progress_report.html`，再用 Windows Chrome `--headless=new --print-to-pdf` (需 `--user-data-dir` 指到暫存目錄，否則不輸出)；副本放 `C:\pai\report\` 給使用者開。巢狀清單要縮排 4 格
-- 示範影片 `notes/act/progress_1210/act_v6_te_seed42_ep001.mp4` (= `C:\pai\report\`)；使用者只要一條，不要對照組或拼貼
-- 錄影功能：`rollout.py --video_dir=<dir> [--video_every 2]`，每個 episode 一個 mp4 (腕部 + 前方相機並排，結束標 SUCCESS / TIME OUT)
+**第 10 次對話 (12-10) 做了什麼** (細節 experiment_log §11)：
+- 回答組員/使用者問題並記錄：評估情境與訓練示範沒有重疊 (分布內、未見過的組合)、示範只有 15/198 三方塊都在評估範圍內、FPS 一致 (都 60 Hz)、rollout 同步所以推論慢不影響、ACT 51.6M 參數 (推論 34.2M)。分析腳本 `notes/act/raw/analysis/{overlap,coverage}.py`
+- 推到組上 fork 的 **`ACT-Eric`** 分支，根目錄 `README.md` 改成給組員看的英文總結 (使用者要求刪掉「Not done yet」一節，不要加回)
+- **模型權重還沒上傳**：207 MB 超過 GitHub 100 MB 上限。建議 GitHub Release (tag 例如 `act-v6`，只放 `pretrained_model` + te 版 config)，**等使用者決定**，上傳後把連結補進 README
+
+**之前的 meeting 材料** (已用過)：進度報告 `notes/act/progress_1210/progress_report.md` (轉 PDF：`cd` 到 scratch 目錄後 `uv run --no-project --with markdown python notes/act/progress_1210/md2html.py <md> /c/pai/report/progress_report.html`，再用 Windows Chrome `--headless=new --print-to-pdf`，需 `--user-data-dir` 指到暫存目錄)、示範影片 `act_v6_te_seed42_ep001.mp4`；錄影功能 `rollout.py --video_dir=<dir> [--video_every 2]`
 
 **沒有正在跑的工作，GPU 閒置。**
 
-**下一步**：等 12-10 組內 meeting 的決定 (7 人各負責不同模型，會選出組上最後的做法)。候選：分布外測試 (更大位置範圍、光照)、act_v6 100k 重跑 (訓練長度)、nas50 剩下的失敗、期末報告撰寫 (12-22 截止，英文 15 頁內)
+**下一步**：先問使用者 meeting 的決定。候選：期末報告撰寫 (README 和 experiment_log 開頭的「報告章節對照」可當骨架)、權重上傳 (GitHub Release)、分布外測試 (更大位置範圍、光照)、act_v6 100k 重跑 (訓練長度)、nas50 剩下的失敗
 
 ## 2. 背景與使用者偏好
 
