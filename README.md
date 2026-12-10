@@ -201,14 +201,7 @@ python scripts/rollout.py --task=eval/toy_blocks_collection_eval.py --policy_typ
 - With temporal ensembling, **do not** pass `--policy_action_horizon`. To test replanning every 50 steps, use the original checkpoint with `--policy_action_horizon=50`.
 - Add `--video_dir=<folder>` to record videos.
 
-## 9. Not done yet / known limitations
-
-- **Out-of-distribution conditions are untested** (wider position range, darker or brighter lighting). The leaderboard's test settings are not public, so this is the biggest unknown.
-- Replanning every 50 steps still fails 7/50 (green 4, blue 1, red 2). Temporal ensembling has no failures.
-- The evaluation of the act_v6 100k checkpoint stopped halfway: Isaac Sim exited without an error message, cause unknown. So there is no training-length comparison yet.
-- The demos include correcting a perturbed approach, but **not** retrying after a missed grasp. With temporal ensembling the first grasp always succeeds, so this has not mattered so far.
-
-## 10. Where things are
+## 9. Where things are
 
 | Location | Contents |
 |---|---|
