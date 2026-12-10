@@ -53,8 +53,8 @@ parser.add_argument(
     type=str,
     default=None,
     help=(
-        "If set, append one JSON line per attempt (successful or not) to this file: start and end cup poses,"
-        " success, and a coarse failure reason. Cup Stacking and Toy Blocks Collection."
+        "If set, append one JSON line per attempt (successful or not) to this file: per-block lift,"
+        " in-box and end position, success, and a coarse failure reason. Toy Blocks Collection only."
     ),
 )
 parser.add_argument(
@@ -208,76 +208,6 @@ def _any_object_fell(env, object_names, z_threshold: float) -> bool:
         if torch.any(obj.data.root_pos_w[:, 2] < z_threshold).item():
             return True
     return False
-
-
-class AttemptLog:
-    """Per-attempt record for Cup Stacking: where the cups started, how it ended, and why it failed."""
-
-    def __init__(self, path):
-        import json
-
-        self._json = json
-        if os.path.dirname(path):
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-        self._file = open(path, "a")
-        self._start = None
-
-    @staticmethod
-    def _poses(env):
-        blue = env.scene["blue_cup"].data
-        pink = env.scene["pink_cup"].data
-        return blue.root_pos_w.clone(), pink.root_pos_w.clone(), pink.root_quat_w.clone()
-
-    def start(self, env):
-        blue, pink, _ = self._poses(env)
-        self._start = (blue, pink)
-        self._blue_max_z = blue[:, 2].clone()
-        self._blue_min_z = blue[:, 2].clone()
-
-    def step(self, env):
-        if self._start is not None:
-            z = env.scene["blue_cup"].data.root_pos_w[:, 2]
-            self._blue_max_z = torch.maximum(self._blue_max_z, z)
-            # The cups spawn slightly above the table and settle, so lift is measured from the lowest point.
-            self._blue_min_z = torch.minimum(self._blue_min_z, z)
-
-    def end(self, env, attempt_idx, successes, fell):
-        """Write one line per env. Call before env.reset(), with the success list from the state machine."""
-        if self._start is None:
-            return
-        blue0, pink0 = self._start
-        blue, pink, pink_q = self._poses(env)
-        origin = env.scene.env_origins
-        # z component of the pink cup's up axis; 1 = upright.
-        pink_up = 1.0 - 2.0 * (pink_q[:, 1] ** 2 + pink_q[:, 2] ** 2)
-        for e, ok in enumerate(successes):
-            lift = float(self._blue_max_z[e] - self._blue_min_z[e])
-            pink_moved = float(torch.linalg.norm(pink[e, :2] - pink0[e, :2]))
-            if ok:
-                reason = "success"
-            elif fell:
-                reason = "object_fell"
-            elif lift < 0.05:
-                reason = "grasp_missed"
-            elif pink_up[e] < 0.9 or pink_moved > 0.02:
-                reason = "pink_disturbed"
-            else:
-                reason = "place_missed"
-            rec = {
-                "attempt": attempt_idx + e,
-                "success": bool(ok),
-                "reason": reason,
-                "blue_start": (blue0[e] - origin[e]).tolist(),
-                "pink_start": (pink0[e] - origin[e]).tolist(),
-                "blue_end": (blue[e] - origin[e]).tolist(),
-                "pink_end": (pink[e] - origin[e]).tolist(),
-                "blue_lift": lift,
-                "pink_moved": pink_moved,
-                "pink_up": float(pink_up[e]),
-            }
-            self._file.write(self._json.dumps(rec) + "\n")
-        self._file.flush()
-        self._start = None
 
 
 class BlocksAttemptLog:
@@ -537,7 +467,7 @@ def main():
     success_ID = []
     attempt_log = None
     if args_cli.attempt_log:
-        attempt_log = BlocksAttemptLog(args_cli.attempt_log) if "storage_box" in env.scene.keys() else AttemptLog(args_cli.attempt_log)
+        attempt_log = BlocksAttemptLog(args_cli.attempt_log)
     video_frames = [[] for _ in range(env.num_envs)] if args_cli.attempt_video_dir else None
     video_step = 0
     fell = False
@@ -620,7 +550,7 @@ def main():
                         video_step += 1
                     sm.advance()
                     if attempt_log is not None:
-                        attempt_log.step(env, sm) if isinstance(attempt_log, BlocksAttemptLog) else attempt_log.step(env)
+                        attempt_log.step(env, sm)
 
                     if fall_check_object_names and _any_object_fell(
                         env, fall_check_object_names, _FALL_THRESHOLD_Z

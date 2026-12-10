@@ -78,8 +78,8 @@ run/train_act.sh local/toy-blocks-v2 toy_act_v2 60000   # 輸出在 outputs/trai
 ## 評估
 
 ```bash
-run/rollout_act.sh toy_act_v2 30 060000 --task=eval/toy_blocks_collection_eval.py \
-  --rerender_on_reset 2 --seed 42 --video_dir outputs/videos/v2_60k_s42
+run/rollout_act.sh toy_act_v2 30 060000 --rerender_on_reset 2 \
+  --seed 42 --video_dir outputs/videos/v2_60k_s42
 ```
 
 `--video_dir` 會為每一集輸出 front 和 wrist 影片，並寫出每個積木的結果 `blocks.jsonl`。
@@ -89,7 +89,6 @@ run/rollout_act.sh toy_act_v2 30 060000 --task=eval/toy_blocks_collection_eval.p
 環境 reset 之後，第一個觀測拿到的相機影像還是 reset 之前的舊畫面。
 ACT 會根據這一幀一次輸出 100 步動作，所以開頭約 1.7 秒都照著錯誤的畫面在動。
 `--rerender_on_reset N` 會在 reset 後先多渲染 N 次，再把觀測交給 policy。預設值是 0，也就是原本的行為。
-在 Cup Stacking 上，修正前成功 8/50，修正後 29/50。
 官方評分能不能使用這個修正，還在等助教回覆。
 
 ## 遇到的問題
@@ -104,5 +103,4 @@ ACT 會根據這一幀一次輸出 100 步動作，所以開頭約 1.7 秒都照
 ## 進行中
 
 - **Temporal ensembling：** 每步都推論，`temporal_ensemble_coeff=0.01`、`n_action_steps=1`，不需要重新訓練。用 v2 60k 測試 seed 42、7、123，以及關掉第一幀修正的情況。
-  之前在 Cup Stacking 上試過：改用 ensembling 後成功 8/10，不用時是 7/20。
 - **v2 收法補到 200 集**，從頭訓練 80k 步，每 10k 存一次，再做多個 seed 的評估。

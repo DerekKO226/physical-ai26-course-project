@@ -154,20 +154,16 @@ class CupStackingEnvCfg(SingleArmFrankaTaskEnvCfg):
             self,
             random_options=[
                 # Resample when the cups land closer than 11 cm (they would overlap).
-                # v3: offsets from init_state chosen so each cup samples exactly the public eval area
-                # (nominal +-0.10 m, same min_distance), so the relative position dx/dy matches eval too.
-                # blue: x 8.80-9.00, y 6.38-6.58; pink: x 9.00-9.20, y 6.38-6.58.
-                # v2 used eval area + 1 cm margin; v1 used blue +-0.05 and pink (0.02, 0.05).
                 randomize_objects_apart(
                     pose_ranges={
                         "blue_cup": {
-                            "x": (-0.15, 0.05),
-                            "y": (-0.14, 0.06),
+                            "x": (-0.05, 0.05),
+                            "y": (-0.05, 0.05),
                             "z": (0.0, 0.0),
                         },
                         "pink_cup": {
-                            "x": (-0.07, 0.13),
-                            "y": (-0.05, 0.15),
+                            "x": (0.02, 0.05),
+                            "y": (0.02, 0.05),
                             "z": (0.0, 0.0),
                         },
                     },
