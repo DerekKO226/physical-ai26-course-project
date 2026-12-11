@@ -1166,3 +1166,37 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 
 - 本地 `act` 推到組上 fork 的 `ACT-Eric` 分支 (不 merge 進 main)；根目錄 `README.md` 改為英文 ACT 總結 (流程、模型、資料集、程式改動、結果、發現、評估設定、重現指令)，課程原本的改名為 `COURSE_README.md`
 - 模型權重未上傳 (207 MB 超過 GitHub 單檔 100 MB)；建議用 GitHub Release，使用者尚未決定
+
+## 12. Advanced level：Toy Blocks Color Sorting (第 11 次對話，2026-12-11)
+
+### 12.1 題目與設計決定 (使用者 12-11 確認)
+
+- 題目：Toy Blocks 的三種形狀 (bridge / cylinder / triangle)，顏色隨機，放進同色的箱子；箱子尺寸固定、位置固定，但每個位置的箱子顏色每輪隨機
+- 第一版：6 色 (紅、黃、綠、青、藍、紫) 每輪抽 3 色不重複；以後可能改成完全隨機的顏色
+- 先只做 ACT (組員的 SmolVLA 之後再說)；示範資料共用，任務文字寫出每輪的顏色 ("put the yellow bridge into the yellow bin, ...")，ACT 不讀文字
+- 不開新分支：在本地 `act` 上 commit (不推)
+- 課程規定不能重用 entry level 的 USD → 物件自己用幾何產生
+
+### 12.2 實作 (commit b44817c - 02cc3fb)
+
+- 物件 `scripts/assets/make_color_sorting_assets.py` (WSL 用 `uv run --no-project --with usd-core` 執行；Windows 的 `.venv-sim` 在 Isaac Sim 啟動前 import 不到 `pxr`)，輸出 `packages/simulator/assets/objects/color_sorting/*.usda`：bridge 5.0 x 3.0 x 4.0 cm (拱形開口朝下)、cylinder 長 7.0 直徑 3.6 cm (橫躺)、triangle 邊長 5.0 厚 3.5 cm (立著)、bin 13 x 13 x 6 cm (牆與底 0.6 cm，5 個 box collider，kinematic)。原物件 (量測)：bridge 4.8 x 4.8 x 6.4、cylinder 7.2 x 3.6、triangle 邊 5 厚 3.5、storage box 29.6 x 20.9 x 10.9 cm
+- 三個積木的窄邊都沿 world x (yaw 90°)，夾爪都從同一方向夾
+- 任務 `HCIS-ToyBlocksColorSorting-SingleArm-v0` (`packages/simulator/src/simulator/tasks/toy_blocks_color_sorting/`)：場景、相機、手臂與積木起始位置同 Toy Blocks；箱子在積木右側沿 y 排一列 `bin_1/2/3` = (3.02, 0.67 / 0.83 / 0.99)，bin_1 最靠近手臂；換色 event `sorting.assign_sorting_colors` (改材質 `inputs:diffuseColor`，RNG 種子 `{seed}:sorting_colors`)；成功 = 每個積木都在同色箱子內 (箱內 ±5.4 cm、z 0-6 cm)；錄製器自動記錄 `object_color.<6 個物件>`
+- 保留顏色組合 (`sorting.HELDOUT_COLOR_SETS`)：(紅黃青)、(紅藍紫)、(黃綠紫)、(綠青藍)。每色出現兩次、12 個顏色配對不重複 → 訓練的 16 組裡每色出現 8 次、每個配對 3-4 次。評估檔 `eval/toy_blocks_color_sorting_eval.py` (見過的 16 組) 與 `_heldout_eval.py` (保留 4 組)，位置 ±3 cm；錄製 ±5 cm
+- 畫面確認 `scripts/advanced/preview_color_sorting.py` (3000/6500 K x 2500/8000)：6 色都分得開；前方相機看得到三個箱子 (排成一列會互相擋一部分，牆面同色不影響)；腕部相機在初始姿勢看得到積木與 bin_1/2。使用者 12-11 看過，沒問題
+- State machine `datagen/state_machine/toy_blocks_color_sorting.py`：依形狀固定順序抓 (bridge → cylinder → triangle)，放進 `env.sorting_target_bin` 指定的箱子；沿用 v6 示範設計 (align 30、descend 70、擾動 0.03、hover 190、move 200)，夾取偏移全部 0 (物件原點在 bbox 中心)
+
+### 12.3 State machine 診斷 (`scripts/advanced/diagnose_color_sorting.py`，4 env；log `raw/advanced/cs*.jsonl`)
+
+| run | 設定 | 成功 | 失敗 | lower 結束時手 - 箱子 |xy| 平均 / 最大 (cm)、高度平均 |
+|---|---|---|---|---|
+| cs1 seed 1 | lower 50 步 (同 v6) | 7/8 | triangle 掉在牆上 | - |
+| cs2 seed 2 | lower 50 | 14/16 | bridge、triangle 掉在牆上 | 2.2 / 10.6、25.4 cm (目標 15) |
+| cs3/cs4 seed 2 | lower 100 | 15/16 | ep11 triangle 卡在 bin_1 +x 牆頂 | 0.9 / 8.8、13.8 |
+| **cs5 seed 2** | **lower 100 + 70 步線性下降** | **16/16** | - | 0.6 / 2.0、15.2 |
+| **cs6 seed 3** | 同 cs5 | **32/32** | - | 0.6 / 1.2、15.2 |
+
+- 抓取一開始就沒問題 (24/24 抬起；閉合時夾爪寬 2.5 / 2.9 / 3.0 cm 對應三個積木的窄邊)
+- 失敗原因不是積木在手裡晃 (抬起後傾斜 2-9°)，而是放下時手還沒到箱子正上方：lower 50 步結束時手還在 16-29 cm 高、水平落後 1-10 cm (+x、-y，就是移動方向的後方)。原本 30 x 21 cm 的 storage box 容得下，13 cm 的箱子不行
+- cs4 ep11 不是關節極限 (7 軸都離極限 > 0.05 rad)：IK 每步位移上限 1.8 cm 是 xyz 共用，lower 目標直接設在放開高度時 z 誤差吃掉預算、xy 收斂慢，積木先碰到牆頂卡住。改成 70 步線性下降後解決
+- 每個 episode 2430 步 = 40.5 s (episode 上限 60 s)
