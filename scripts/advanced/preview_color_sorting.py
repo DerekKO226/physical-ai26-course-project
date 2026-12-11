@@ -43,10 +43,11 @@ from simulator.utils.scene_factors import env_prims  # noqa: E402
 
 
 def hold_action(env) -> torch.Tensor:
-    """Joint targets that keep the arm where it is, gripper open."""
+    """Joint targets that hold the arm at its home pose, gripper open."""
     robot = env.scene["robot"]
+    ids = [list(robot.data.joint_names).index(f"panda_joint{i}") for i in range(1, 8)]
     action = torch.zeros(env.num_envs, 8, device=env.device)
-    action[:, :7] = robot.data.joint_pos[:, :7]
+    action[:, :7] = robot.data.default_joint_pos[:, ids]
     action[:, 7] = 1.0
     return action
 
