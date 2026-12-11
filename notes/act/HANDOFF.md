@@ -4,25 +4,29 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-11 傍晚，第 11 次對話結束)
+## 最新 (2026-12-11 17:30，第 12 次對話)
 
-**這次做了什麼**：組上定了 advanced 題目 (Toy Blocks Color Sorting，見全貌)，使用者要先只做 ACT。已完成：自製物件、新任務、畫面確認 (使用者看過 OK)、state machine (修正放置問題後診斷 48/48)、保留 4 組顏色組合與兩個評估檔、**錄製測試 8/8 成功** (Windows `datasets/local/sorting_test`，`C:\pai\adv\gen_cs_test.log`)。全部 commit 在本地 `act` (最後 `750cb1a` 之後還有本次交接的 commit)，Windows clone 已同步到 `02cc3fb` (之後只有 notes 變動)。
+**這次做了什麼**：檢查 `sorting_test` 全部正確 (experiment_log §12.4)，使用者看過關鍵畫面 OK。用 entry 經驗檢查示範靜止段，沒有問題。使用者決定**正式錄製 300 eps，資料量實驗之後再做**。
 
-**正在跑的東西**：沒有。GPU 閒置。
+**正在跑的東西**：正式錄製 `sorting_v1` (Windows，seed 3、4 env、300 eps)，17:29 開始，預估約 10 小時 (12-12 03:30 前後)。鏈 `/c/pai/adv/chain_cs_v1.sh` (setsid)，log `chain_cs_v1.log` (結束印 `all done`)、`gen_cs_v1.log`。新對話用 waiter 等：`until grep -q "all done" /c/pai/adv/chain_cs_v1.log; do sleep 60; done`
 
 **接下來**：
-1. 檢查 `sorting_test`：rsync 到 WSL (`--exclude images`)，跑 `notes/act/raw/record/check_record.py datasets/local/sorting_test --sheet <png>` (縮成 JPG 再存 notes)，確認 `object_color.*` 6 欄與每集 task 文字有顏色、幀數約 2430
-2. 從 sorting_test 取幾張關鍵腕部/前方畫面 (抓取前、夾住、放下前) 給使用者看 (`raw/record/wrist_frames.py` 可參考)，**使用者確認後**才正式錄製
-3. 正式錄製 (建議約 300 eps，seed 與測試不同；耗時用 sorting_test 的 log 時間估，參考 entry v6 198 eps 錄了 6.5 小時；診斷不錄影時 4 env 一輪約 80 s) → 訓練 → 評估 (見過 / 保留組合)
+1. 錄製期間 (WSL，不用 GPU)：資料驗證 ontology spec 擴充 (流程第 6 步)；確認 `rollout.py` `EpisodeProgress` 在 sorting 不會壞
+2. 錄完：rsync (`--exclude images`)、檢查 (同 §12.4 的方法：落點對色、顏色組合、`demo_holds.py`)、確認前 75 集涵蓋 16 組 (之後資料量實驗用)
+3. 訓練 → 評估 (見過 / 保留組合)
 
 **要使用者決定的事**：
-- 資料量實驗：使用者問能不能「75 → 150 → 300 接續練」。我建議主實驗各自從頭練 (同步數)，接續練當另一個實驗 (理由見全貌 §決定)。**使用者還沒回答**：用哪種、哪幾個資料量。這會影響正式錄製的量與順序，錄製前要問到
-- 正式錄製的 episode 數
+- 訓練步數：entry act_v6 是 batch 8、200k = 3.55 epoch；300 eps (約 72.8 萬幀) 200k 只有 2.2 epoch，要 3.5 epoch 約 320k (約 10 小時)。entry 教訓：epoch 太少會訓練不足 (§9.15 act_v2 1.68 epoch、§9.17)。我的建議 300k、每 20k 存 checkpoint
+
+**entry 經驗對照 (後續步驟要守)**：
+- 示範不能有長靜止段 (§10.15-10.16) → 已檢查 OK
+- 評估：te k 0.01 為主、rerender 5 (預設)、換多個評估 seed 才算新情境 (§10.21-10.23)；比較用 Wilson CI / Fisher；成功率要用約 50 個不同情境
+- 4 env rollout 不能和訓練同時跑；背景鏈用 setsid nohup
+- 失敗分析先看第一個失敗的物件與夾取時的 hand-obj 偏移 (§10.17-10.18)；新形狀的夾取容忍度尚未測，若某形狀常夾空，用 `make_tolerance_cmds.py` 式的偏移測試找方向
 
 **馬上會踩到的陷阱**：
-- `rollout.py` 的 `EpisodeProgress` (約 736-850 行) 假設 success term 有 `storage_box_cfg`；sorting 的 success term 沒有，rollout 前要確認不會壞，需要時擴充成多箱子
-- 從 checkpoint 換更多資料接續練，LeRobot 用哪個參數、正規化統計會不會變，還沒查證
-- 背景鏈要用 `setsid nohup` 啟動 (runbook §6)，一次只跑一個 Isaac Sim，且不和訓練同時跑
+- `rollout.py` 的 `EpisodeProgress` (約 736-850 行) 假設 success term 有 `storage_box_cfg`；sorting 沒有
+- 從 checkpoint 換更多資料接續練，LeRobot 用哪個參數、正規化統計會不會變，還沒查證 (資料量實驗才需要)
 
 ## 計畫全貌
 
@@ -47,7 +51,7 @@
 
 ### 流程 (← 現在位置)
 1. 自製物件 ✔ 2. 新任務 ✔ 3. 畫面確認 ✔ 4. state machine + 診斷 ✔ (cs5 16/16、cs6 32/32，`raw/advanced/`)
-5. 錄製測試 ✔ 8/8 → **檢查資料 + 給使用者看畫面 ←**
+5. 錄製測試 ✔ 8/8、檢查 + 使用者確認畫面 ✔ → **正式錄製 300 eps 進行中 ←**
 6. 資料驗證：擴充 ontology spec 支援顏色 (spec §2.2 要求 4；`specs/<task>/` 三個 ttl，object_property 原本檢查顏色不變，sorting 要改成檢查顏色分布)
 7. 正式錄製 → 8. 訓練 (每 20k 存 checkpoint) → 9. 評估三層
 
