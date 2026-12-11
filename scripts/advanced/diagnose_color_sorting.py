@@ -101,8 +101,10 @@ def run_round(env, sm, rnd: int):
                   "width_grasp": nan1(), "width_lift": nan1(), "bin_at_release": nan1(),
                   # at the last step of lower (just before the gripper opens), relative to the target bin's floor center
                   "hand_minus_bin_lower": nan3(), "obj_minus_bin_lower": nan3(), "tilt_deg_lower": nan1(),
-                  "tilt_deg_lift": nan1()} for n in BLOCK_NAMES}
+                  "tilt_deg_lift": nan1(), "arm_joints_lower": torch.full((env.num_envs, 7), float("nan"), device=env.device),
+                  "yaw_jitter": nan1()} for n in BLOCK_NAMES}
     robot = env.scene["robot"]
+    arm_ids = [list(robot.data.joint_names).index(f"panda_joint{i}") for i in range(1, 8)]
     finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
     obs = None
     while not sm.is_episode_done and simulation_app.is_running():
@@ -127,6 +129,9 @@ def run_round(env, sm, rnd: int):
             detail[block]["hand_minus_bin_lower"] = (hand - bin_pos).clone()
             detail[block]["obj_minus_bin_lower"] = (env.scene[block].data.root_pos_w - bin_pos).clone()
             detail[block]["tilt_deg_lower"] = tilt_deg(env, block)
+            detail[block]["arm_joints_lower"] = robot.data.joint_pos[:, arm_ids].clone()
+        if sm._gripper_down_yaw_offset_w is not None:
+            detail[block]["yaw_jitter"] = sm._gripper_down_yaw_offset_w.clone()
         elif phase == "release":
             detail[block]["bin_at_release"] = bin_of(env, block).float()
         if args_cli.snapshot_dir and rnd == 0 and last_step_of_phase and phase in ("grasp", "lower"):
@@ -155,7 +160,11 @@ def main():
     out_path = args_cli.out or os.path.join("outputs", "diagnose", time.strftime("cs_%Y%m%d_%H%M%S") + ".jsonl")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     out = open(out_path, "w", encoding="utf-8")
+    robot = env.scene["robot"]
+    arm_ids = [list(robot.data.joint_names).index(f"panda_joint{i}") for i in range(1, 8)]
+    limits = robot.data.soft_joint_pos_limits[0, arm_ids].tolist()
     out.write(json.dumps({"type": "header", "task": args_cli.task, "seed": args_cli.seed, "num_envs": args_cli.num_envs,
+                          "arm_soft_limits": [[round(a, 3), round(b, 3)] for a, b in limits],
                           "overrides": {k: repr(v) for k, v in overrides.items()}}) + "\n")
 
     sm = sm_module.ToyBlocksColorSortingStateMachine()
