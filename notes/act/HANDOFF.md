@@ -8,15 +8,17 @@
 
 **這次做了什麼**：檢查 `sorting_test` 全部正確 (experiment_log §12.4)，使用者看過關鍵畫面 OK。用 entry 經驗檢查示範靜止段，沒有問題。使用者決定**正式錄製 300 eps，資料量實驗之後再做**。
 
-**正在跑的東西**：正式錄製 `sorting_v1` (Windows，seed 3、4 env、300 eps)，17:29 開始，預估約 10 小時 (12-12 03:30 前後)。鏈 `/c/pai/adv/chain_cs_v1.sh` (setsid)，log `chain_cs_v1.log` (結束印 `all done`)、`gen_cs_v1.log`。新對話用 waiter 等：`until grep -q "all done" /c/pai/adv/chain_cs_v1.log; do sleep 60; done`
+**正在跑的東西** (都用 setsid 啟動，對話結束不受影響)：
+- 正式錄製 `sorting_v1` (Windows，seed 3、4 env、300 eps)，17:29 開始，預估約 10 小時 (12-12 03:30 前後)。鏈 `/c/pai/adv/chain_cs_v1.sh`，log `chain_cs_v1.log`、`gen_cs_v1.log`
+- 接在後面的 `/c/pai/adv/chain_cs_train.sh` (log `chain_cs_train.log`，結束印 `all done`)：等錄製 → rsync → `raw/advanced/check_sorting.py` (log `outputs/check_sorting_v1.log`，不是 OK 就停) → 訓練 `act_cs_v1` 300k、每 20k checkpoint (log `outputs/train_act_cs_v1.log`，約 9-10 小時，預估 12-12 中午後)
+- 新對話用 waiter 等：`until grep -q "all done" /c/pai/adv/chain_cs_train.log; do sleep 60; done`
 
 **接下來**：
 1. 錄製期間 (WSL，不用 GPU)：資料驗證 ontology spec 擴充 (流程第 6 步)；確認 `rollout.py` `EpisodeProgress` 在 sorting 不會壞
-2. 錄完：rsync (`--exclude images`)、檢查 (同 §12.4 的方法：落點對色、顏色組合、`demo_holds.py`)、確認前 75 集涵蓋 16 組 (之後資料量實驗用)
-3. 訓練 → 評估 (見過 / 保留組合)
+2. 錄完 (鏈自動做 rsync、檢查、訓練)：看 `outputs/check_sorting_v1.log` (含前 75 / 150 集涵蓋幾組顏色，資料量實驗用)；鏈停下就查原因
+3. 訓練完 → 評估 (見過 / 保留組合；te k 0.01，checkpoint 200k / 300k)
 
-**要使用者決定的事**：
-- 訓練步數：entry act_v6 是 batch 8、200k = 3.55 epoch；300 eps (約 72.8 萬幀) 200k 只有 2.2 epoch，要 3.5 epoch 約 320k (約 10 小時)。entry 教訓：epoch 太少會訓練不足 (§9.15 act_v2 1.68 epoch、§9.17)。我的建議 300k、每 20k 存 checkpoint
+**使用者已決定**：訓練 300k (300 eps 約 72.8 萬幀，batch 8 → 約 3.3 epoch；entry act_v6 3.55 epoch，epoch 太少會訓練不足 §9.15/9.17)，每 20k 存 checkpoint
 
 **entry 經驗對照 (後續步驟要守)**：
 - 示範不能有長靜止段 (§10.15-10.16) → 已檢查 OK
