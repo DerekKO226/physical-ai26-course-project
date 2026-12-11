@@ -314,12 +314,24 @@ def test_shipped_specs_parse_and_only_lack_values(path: Path) -> None:
     assert len(errors) == 1 and errors[0].startswith("Spec still has TODO values"), errors
 
 
+# The axes each task ships a spec for: Object Properties needs objects that keep their color, Color Assignment
+# objects whose color changes (Toy Blocks Color Sorting, the advanced-level task).
+TASK_AXES = {
+    "cup_stacking": {"object_pose", "image_augmentation", "object_property"},
+    "cutlery_arrangement": {"object_pose", "image_augmentation", "object_property"},
+    "toy_blocks_collection": {"object_pose", "image_augmentation", "object_property"},
+    "toy_blocks_color_sorting": {"object_pose", "image_augmentation", "color_assignment"},
+}
+
+
 def test_every_task_ships_a_spec_per_axis() -> None:
     from data_verification import registry
 
     root = Path(__file__).resolve().parents[1] / "specs"
-    for task in ("cup_stacking", "cutlery_arrangement", "toy_blocks_collection"):
-        assert sorted(p.stem for p in (root / task).glob("*.ttl")) == sorted(v.name for v in registry.VERIFIERS)
+    assert sorted(p.name for p in root.iterdir() if p.is_dir()) == sorted(TASK_AXES)
+    assert set().union(*TASK_AXES.values()) == {v.name for v in registry.VERIFIERS}
+    for task, axes in TASK_AXES.items():
+        assert {p.stem for p in (root / task).glob("*.ttl")} == axes, task
 
 
 # ---- Reference forms (simulator/utils/scene_factors.py, loaded without the simulator) ----------

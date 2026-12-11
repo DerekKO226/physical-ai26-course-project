@@ -33,6 +33,12 @@ factor; the dataset columns and the rollout-log keys use the factor's name.
 | Object Poses, VB-POSE (visual and behavioral) | object position (STAR-Gen: manipulated object pose; position only) | `cp:ObjectPoseAxis` / `object_pose.ttl` | `object_position.<obj>` `[x, y, z]` | [Object Poses](object_pose.md) |
 | Image Augmentations, V-AUG (visual) | lighting | `cp:ImageAugmentationAxis` / `image_augmentation.ttl` | `lighting.<light>` `[intensity, color_temperature]` | [Image Augmentations](image_augmentation.md) |
 | Object Properties, S-PROP (semantic) | referencing objects based on color | `cp:ObjectPropertyAxis` / `object_property.ttl` | episode task text, `object_color.<obj>` `[r, g, b]` | [Object Properties](object_property.md) |
+| V-OBJ factors (visual), behavior-relevant: Toy Blocks Color Sorting only | manipulated object color, container color | `cp:ColorAssignmentAxis` / `color_assignment.ttl` | `object_color.<obj>` `[r, g, b]`, episode task text | [Color Assignment](color_assignment.md) |
+
+The first three axes apply to the course tasks. Color Assignment was added for
+the advanced-level task Toy Blocks Color Sorting, whose block and bin colors
+change every episode; it is the only axis that task uses besides Object Poses
+and Image Augmentations (Object Properties needs objects that keep their color).
 
 Axes are chosen by passing one spec file per axis; an axis without a spec is
 not checked ([section 3](#3-specs)).
@@ -457,13 +463,14 @@ This section is not needed to use the tool.
 | **SHACL** | Rules: each rule selects nodes (every episode, every cell, ...) and states what must hold | `shapes/dataset.ttl`, `shapes/rollout.ttl` (any axis) and `axes/<axis>/shapes.ttl`, `rollout_shapes.ttl` |
 | **Verifier** | One per axis: its ontology, its SHACL rules, the checks of its spec, and optional Python steps (counts, tables, run placements, hints), registered in `registry.py` | `verifier.py`, `registry.py`, `axes/<axis>/` |
 
-The three axis modules:
+The axis modules:
 
 | Directory | Verifier name | Axis class (`cp:starGenAxis`) | Requirement class (`cp:starGenFactor`) |
 |---|---|---|---|
 | `axes/object_pose/` | `object_pose` | `cp:ObjectPoseAxis` (`VB-POSE`) | `cp:ObjectPositionRequirement` (`manipulated object pose (position only)`) |
 | `axes/image_augmentation/` | `image_augmentation` | `cp:ImageAugmentationAxis` (`V-AUG`) | `cp:LightingRequirement` (`lighting`) |
 | `axes/object_property/` | `object_property` | `cp:ObjectPropertyAxis` (`S-PROP`) | `cp:ColorReferenceRequirement` (`referencing objects based on color`) |
+| `axes/color_assignment/` | `color_assignment` | `cp:ColorAssignmentAxis` (`V-OBJ`) | `cp:ColorAssignmentRequirement` (`manipulated object color, container color`) |
 
 `cp:starGenAxis` and `cp:starGenFactor` are annotations on the classes in each
 `ontology.ttl`; they link the repository's names to the taxonomy.

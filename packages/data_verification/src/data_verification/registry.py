@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from rdflib import URIRef
 
+from .axes.color_assignment import ColorAssignmentVerifier
 from .axes.image_augmentation import ImageAugmentationVerifier
 from .axes.object_property import ObjectPropertyVerifier
 from .axes.object_pose import ObjectPoseVerifier
@@ -18,6 +19,7 @@ VERIFIERS: list[Verifier] = [
     ObjectPoseVerifier(),
     ImageAugmentationVerifier(),
     ObjectPropertyVerifier(),
+    ColorAssignmentVerifier(),
 ]
 
 

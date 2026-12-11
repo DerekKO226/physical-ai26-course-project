@@ -1,0 +1,68 @@
+# Color Assignment axis (STAR-Gen V-OBJ factors: manipulated object color,
+# container color), for Toy Blocks Color Sorting.
+#
+# Every episode the three blocks take three distinct colors of the palette, and
+# the three bins (fixed positions) take the same three colors in another
+# order; each block goes into the bin of its own color. The palette, the
+# held-out color sets and the task-text phrases below are already filled in
+# from the task (packages/simulator/src/simulator/tasks/toy_blocks_color_sorting/
+# sorting.py: PALETTE, HELDOUT_COLOR_SETS, sorting_task_text); leave them
+# unchanged. Fill in every "TODO" (the minimums) in a copy of this file, then
+# verify your dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# The checks, per episode: every block and bin color is a palette color, the
+# blocks have distinct colors, the bins have exactly the blocks' colors, and
+# the task text says "<color> <phrase>" for each block. Over the dataset: each
+# block and each bin has each palette color in at least
+# minEpisodesPerObjectColor episodes; each color set (the three block colors,
+# unordered) that is not held out has at least minEpisodesPerColorSet
+# episodes; a held-out set has none (it is kept for the held-out evaluation,
+# eval/toy_blocks_color_sorting_heldout_eval.py).
+#
+# Guide: docs/color_assignment.md
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:color_assignment_axis a cp:ColorAssignmentAxis ;
+    cp:hasRequirement spec:sorting_colors .
+
+spec:sorting_colors a cp:ColorAssignmentRequirement ;
+    cp:hasTaskObject spec:bridge , spec:cylinder , spec:triangle ;
+    cp:hasContainer spec:bin_1 , spec:bin_2 , spec:bin_3 ;
+    cp:hasPaletteColor spec:red , spec:yellow , spec:green , spec:cyan , spec:blue , spec:purple ;
+    cp:excludesColorSet spec:heldout_red_yellow_cyan , spec:heldout_red_blue_purple ,
+                        spec:heldout_yellow_green_purple , spec:heldout_green_cyan_blue ;
+
+    # Minimum number of episodes in which each block, and each bin, has each
+    # palette color. Whole number, e.g. 10.
+    cp:minEpisodesPerObjectColor "TODO" ;
+
+    # Minimum number of episodes per color set that is not held out (16 of
+    # the 20 sets of 3 colors). Whole number, e.g. 5.
+    cp:minEpisodesPerColorSet "TODO" .
+
+# Task objects: cp:name matches the dataset column object_color.<name>;
+# cp:phrase is the word the task text puts after the color ("the red bridge").
+spec:bridge a cp:TaskObject ; cp:name "bridge" ; cp:phrase "bridge" .
+spec:cylinder a cp:TaskObject ; cp:name "cylinder" ; cp:phrase "cylinder" .
+spec:triangle a cp:TaskObject ; cp:name "triangle" ; cp:phrase "triangle" .
+spec:bin_1 a cp:TaskObject ; cp:name "bin_1" .
+spec:bin_2 a cp:TaskObject ; cp:name "bin_2" .
+spec:bin_3 a cp:TaskObject ; cp:name "bin_3" .
+
+# Palette: the color word of the task text and the recorded diffuse RGB.
+spec:red a cp:PaletteColor ; cp:colorName "red" ; cp:colorR 0.75 ; cp:colorG 0.04 ; cp:colorB 0.04 .
+spec:yellow a cp:PaletteColor ; cp:colorName "yellow" ; cp:colorR 0.85 ; cp:colorG 0.65 ; cp:colorB 0.02 .
+spec:green a cp:PaletteColor ; cp:colorName "green" ; cp:colorR 0.05 ; cp:colorG 0.50 ; cp:colorB 0.06 .
+spec:cyan a cp:PaletteColor ; cp:colorName "cyan" ; cp:colorR 0.02 ; cp:colorG 0.55 ; cp:colorB 0.60 .
+spec:blue a cp:PaletteColor ; cp:colorName "blue" ; cp:colorR 0.04 ; cp:colorG 0.12 ; cp:colorB 0.80 .
+spec:purple a cp:PaletteColor ; cp:colorName "purple" ; cp:colorR 0.42 ; cp:colorG 0.06 ; cp:colorB 0.62 .
+
+# Held-out color sets (sorting.HELDOUT_COLOR_SETS): no episode may have them.
+spec:heldout_red_yellow_cyan a cp:ColorSet ; cp:hasPaletteColor spec:red , spec:yellow , spec:cyan .
+spec:heldout_red_blue_purple a cp:ColorSet ; cp:hasPaletteColor spec:red , spec:blue , spec:purple .
+spec:heldout_yellow_green_purple a cp:ColorSet ; cp:hasPaletteColor spec:yellow , spec:green , spec:purple .
+spec:heldout_green_cyan_blue a cp:ColorSet ; cp:hasPaletteColor spec:green , spec:cyan , spec:blue .

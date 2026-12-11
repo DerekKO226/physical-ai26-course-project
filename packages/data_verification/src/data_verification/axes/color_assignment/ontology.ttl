@@ -1,0 +1,145 @@
+# OWL vocabulary of the Color Assignment axis (extends ontology/core.ttl).
+#
+# STAR-Gen axis V-OBJ, Visual Task Object: "visual changes to task-relevant
+# objects that do not affect behavior", with the factors "manipulated object
+# color, other task-relevant object color (e.g., container an object is placed
+# in)". This axis checks those two factors for a task in which the colors DO
+# affect the behavior: each object goes into the container of its own color
+# (Toy Blocks Color Sorting). So it is V-OBJ's factors without V-OBJ's "does
+# not affect behavior"; STAR-Gen has no axis for that combination.
+#
+# A ColorAssignmentAxis has ColorAssignmentRequirements. A requirement names
+# the TaskObjects whose colors change (the manipulated objects), optionally the
+# containers that receive them, the PaletteColors an object may take, the
+# ColorSets held out of the dataset (for evaluation), and two minimums:
+#   minEpisodesPerObjectColor  episodes in which each object (and each
+#                              container) has each palette color;
+#   minEpisodesPerColorSet     episodes per color set (the unordered set of
+#                              the objects' colors) that is not held out.
+# Every color set of the palette with as many colors as there are objects is
+# derived when the spec is loaded (cp:hasColorSet); held-out ones are marked
+# cp:heldOut true and must have no episode.
+#
+# Each episode must also be consistent: every object and container color is a
+# palette color, the objects have distinct colors, the containers have exactly
+# the objects' colors (so each object has one container of its color), and,
+# for an object with a cp:phrase, the task text says "<color name> <phrase>".
+#
+# Recorded facts (ingest):
+#   an Episode has an ObjectColor per recorded object (first frame; ingested by
+#   the Object Properties axis, which owns cp:ObjectColor), and its task text;
+#   a Run has an ObjectColor per object in its rollout log factor object_color.
+# Derived by the verifier, never written by hand:
+#   spec load  one ColorSet per palette combination (cp:hasColorSet);
+#   verify     each ColorSet's episodeCount, one ObjectColorCoverage per object
+#              and palette color (Verification), and one ColorSetPlacement per
+#              finished run (Comparison).
+
+@prefix cp:      <http://taica.course/cp/ontology#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<http://taica.course/cp/ontology/color_assignment> a owl:Ontology ;
+    dcterms:title "Color Assignment axis (STAR-Gen V-OBJ factors, behavior-relevant)"@en ;
+    owl:imports <http://taica.course/cp/ontology> , <http://taica.course/cp/ontology/object_property> ;
+    owl:versionIRI <http://taica.course/cp/ontology/color_assignment/1.0.0> .
+
+# ---- Requirements -------------------------------------------------------------
+
+cp:ColorAssignmentAxis a owl:Class ;
+    rdfs:subClassOf
+        cp:GeneralizationAxis ,
+        [ a owl:Restriction ; owl:onProperty cp:hasRequirement ; owl:allValuesFrom cp:ColorAssignmentRequirement ] ;
+    rdfs:label "Color Assignment"@en ;
+    cp:starGenAxis "V-OBJ" ;
+    rdfs:comment "The colors of the task objects and of the containers they go into change from episode to episode, drawn from a palette. STAR-Gen's V-OBJ factors (manipulated object color, container color), here in a task where the colors decide the behavior (which container). Its requirements are color assignment requirements."@en .
+
+cp:ColorAssignmentRequirement a owl:Class ;
+    rdfs:subClassOf
+        cp:AxisRequirement ,
+        [ a owl:Restriction ; owl:onProperty cp:hasTaskObject ; owl:someValuesFrom cp:TaskObject ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasContainer ; owl:allValuesFrom cp:TaskObject ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasPaletteColor ; owl:someValuesFrom cp:PaletteColor ] ,
+        [ a owl:Restriction ; owl:onProperty cp:excludesColorSet ; owl:allValuesFrom cp:ColorSet ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerObjectColor ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerColorSet ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
+    rdfs:label "Color Assignment Requirement"@en ;
+    cp:starGenFactor "manipulated object color, container color" ;
+    rdfs:comment "The objects whose colors change, the containers that take the same colors, the palette, the held-out color sets, and the minimum episodes per object color and per color set."@en .
+
+cp:PaletteColor a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:colorName ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:colorR ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:colorG ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:colorB ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ;
+    rdfs:label "Palette Color"@en ;
+    rdfs:comment "One color an object may take: its name, as the task text says it, and its diffuse RGB, as recorded in object_color.<name>. A recorded color within 0.001 per channel is this color."@en .
+
+cp:ColorSet a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:hasPaletteColor ; owl:someValuesFrom cp:PaletteColor ] ,
+        [ a owl:Restriction ; owl:onProperty cp:heldOut ; owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Color Set"@en ;
+    rdfs:comment "An unordered set of palette colors, one per task object: the colors of an episode regardless of which object has which. Written in the spec for a held-out set (cp:excludesColorSet); derived for every combination (cp:hasColorSet, cp:heldOut). Its episodeCount is added by verify."@en .
+
+# ---- Verification results -----------------------------------------------------
+
+cp:ObjectColorCoverage a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:hasTaskObject ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:TaskObject ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasPaletteColor ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:PaletteColor ] ,
+        [ a owl:Restriction ; owl:onProperty cp:episodeCount ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:covered ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Object Color Coverage"@en ;
+    rdfs:comment "How many dataset episodes give one object (or container) one palette color, and whether that reaches minEpisodesPerObjectColor."@en .
+
+cp:ColorSetPlacement a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:ofRun ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:Run ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:ColorAssignmentRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:inColorSet ; owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:ColorSet ] ,
+        [ a owl:Restriction ; owl:onProperty cp:covered ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Color Set Placement"@en ;
+    rdfs:comment "The color set of a finished run's objects (none when a color is not in the palette or two objects share one), and whether that set is covered: not held out and with at least minEpisodesPerColorSet dataset episodes."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( cp:ColorAssignmentRequirement cp:PaletteColor cp:ColorSet cp:ObjectColorCoverage cp:ColorSetPlacement
+                  cp:ObjectColor cp:Dataset cp:Episode cp:Rollout cp:Run cp:TaskObject cp:Position cp:Finding ) .
+
+# ---- Object properties --------------------------------------------------------
+
+cp:hasContainer a owl:ObjectProperty ;
+    rdfs:label "has container"@en ;
+    rdfs:comment "A container of the requirement: it takes the same colors as the task objects, and each object goes into the container of its own color."@en .
+cp:hasPaletteColor a owl:ObjectProperty ;
+    rdfs:label "has palette color"@en ;
+    rdfs:comment "On a requirement: a color the objects may take. On a color set or an object color coverage: one of its colors."@en .
+cp:excludesColorSet a owl:ObjectProperty ;
+    rdfs:label "excludes color set"@en ;
+    rdfs:comment "A color set held out of the dataset (kept for evaluation): no episode may have it."@en .
+cp:hasColorSet a owl:ObjectProperty ;
+    rdfs:label "has color set"@en ;
+    rdfs:comment "Derived when the spec is loaded: every set of palette colors with one color per task object."@en .
+cp:inColorSet a owl:ObjectProperty ; rdfs:label "in color set"@en .
+
+# ---- Datatype properties ------------------------------------------------------
+
+cp:colorName a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "color name"@en ;
+    rdfs:comment "The word for a palette color as the task text uses it, e.g. \"red\"."@en .
+cp:heldOut a owl:DatatypeProperty ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "held out"@en ;
+    rdfs:comment "On a derived color set: whether the requirement excludes it from the dataset."@en .
+cp:minEpisodesPerObjectColor a owl:DatatypeProperty ;
+    rdfs:range xsd:positiveInteger ;
+    rdfs:label "minimum episodes per object color"@en ;
+    rdfs:comment "Dataset episodes in which each task object, and each container, needs each palette color."@en .
+cp:minEpisodesPerColorSet a owl:DatatypeProperty ;
+    rdfs:range xsd:positiveInteger ;
+    rdfs:label "minimum episodes per color set"@en ;
+    rdfs:comment "Dataset episodes every color set that is not held out needs to be seen."@en .
