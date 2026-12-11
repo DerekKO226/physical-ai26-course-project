@@ -1214,3 +1214,13 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - rollout 評估紀錄 (commit `db2123f`)：`EpisodeProgress` 支援 sorting：每個積木 `placed_in` (最後在哪個箱子，None = 不在箱內)、`target_bin`、`objects_in_box` (= 在目標箱)、`lift_m`、`first_in_box_s`，以及開局時的 `block_colors` / `bin_colors` (env 結束後會自動 reset 換色，所以在開局先存)；rollout log 的 `factors` 新增 `object_color` (同資料集 `object_color.*`)。`StepTrace` 在 sorting 改用 `tracked_object_names` 記錄積木位置。測試 `tests/test_color_sorting_progress.py` (假 isaaclab，含放錯箱子、自動 reset 換色)
 - 資料驗證 (課程 advanced 要求 4，使用者選「新增一個軸」；commit `b7543d5`)：新軸 Color Assignment (`axes/color_assignment/`，對應 STAR-Gen V-OBJ 的因子「被操作物件顏色、容器顏色」，但本任務顏色會影響行為，V-OBJ 定義是不影響，ontology 註明)。檢查：每集顏色在調色盤內、積木顏色不重複、箱子顏色 = 積木顏色、task 文字寫 "<顏色> <形狀>"；每個積木/箱子每種顏色 >= N 集；每個非保留組合 >= M 集；保留組合 0 集。compare 依顏色組合分組 rollout (seen / unseen / held out / unknown)，held-out 的成功率另列。spec 樣板 `specs/toy_blocks_color_sorting/` (位置、光照、顏色)；說明 `docs/color_assignment.md`；測試 `tests/test_color_assignment.py` (12 個)。全部測試 167 passed
 - 在 `sorting_test` (8 eps) 上端到端試跑 (N = M = 1)：一致性全部通過；7/16 組合、保留 4 組 0 集，與 §12.4 手算一致
+
+### 12.6 sorting_v1 錄製結果、檢查與資料驗證 (12-11 17:29 - 12-12 04:26 臺灣時間)
+
+- 錄製 `sorting_v1` (seed 3、4 env)：17:29:46 - 04:23:54 (約 10.9 小時，平均約 28 集/小時)，300/300 success，record exit 0
+- `check_sorting.py` (`outputs/check_sorting_v1.log`)：OK。300 集 727500 幀，每集 2425 幀；最長靜止段中位數 10、最大 21 幀；顏色組合涵蓋：前 75 集 16/16 (每組 2-7 集)、前 150 集 16/16 (6-16)、全部 16/16 (15-26)；影片在 ep 0/150/299 首末幀解碼正常
+- 資料驗證 (`my_specs/color_sorting/*.ttl`，門檻使用者 12-11 18:00 定；`outputs/verify_sorting_v1.log`、`stores/sorting_v1/figures/`)：**三軸都 met**
+  - 位置 (評估範圍 ±3 cm、2x2、每格 >= 1)：三個積木 4/4 格。WARNING 544+ 行是示範 ±5 cm 落在評估範圍外的集，不算覆蓋，屬預期
+  - 光照 (2500-8000、3000-6500 K、3x3、每格 >= 2)：9/9 格
+  - 顏色 (每積木/箱子每色 >= 30、每訓練組合 >= 10、保留組合 0)：每色最少 39 集 (triangle purple)、最多 69 (cylinder blue)；每組 15-26 集；保留 4 組都是 0 集
+- 訓練 `act_cs_v1` 300k 04:25:33 開始。**速度只有約 3.5-3.8 steps/s** (entry 7-9)：資料格式與 v6 相同 (兩路 480x640 av1、batch 8、4 workers)，原因是 Windows 上開著遊戲 PathOfExile.exe (PID 35544)，04:47 量 GPU 3D 引擎：該遊戲約 56%、WSL 約 43%。不是我們開的程式，沒有關。照此速度 300k 約 23-24 小時 (約 12-13 04:00 完成)；遊戲關掉後應回到約 9-10 小時
