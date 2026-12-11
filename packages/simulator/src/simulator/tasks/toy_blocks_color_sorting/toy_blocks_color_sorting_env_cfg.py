@@ -27,7 +27,14 @@ from simulator.tasks.template.single_arm_franka_cfg import (
 )
 from simulator.utils.domain_randomization import randomize_light_conditions, randomize_objects_apart
 
-from .sorting import BIN_NAMES, BLOCK_NAMES, all_blocks_sorted, assign_sorting_colors_event, sorting_task_text
+from .sorting import (
+    BIN_NAMES,
+    BLOCK_NAMES,
+    TRAIN_COLOR_SETS,
+    all_blocks_sorted,
+    assign_sorting_colors_event,
+    sorting_task_text,
+)
 
 SORTING_ASSETS = ASSETS_ROOT / "objects" / "color_sorting"
 TABLE_USD = str(ASSETS_ROOT / "scenes" / "table_0000" / "table_0000.usd")
@@ -133,9 +140,8 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
         "bin_3": {"name": "third bin"},
     }
     reference_weights: dict[str, float] = {"name": 1.0}
-    # Color sets the episodes draw from (None: all 20 sets of 3 of the 6 colors). The evaluation configuration
-    # can hold some sets out of training.
-    color_sets: list[tuple[str, str, str]] | None = None
+    # Color sets the episodes draw from: the 16 training sets (sorting.HELDOUT_COLOR_SETS are kept for evaluation).
+    color_sets: list[tuple[str, str, str]] = list(TRAIN_COLOR_SETS)
     # Start-position range of every block (m, offsets from BLOCK_START_POS).
     block_xy_range: float = 0.05
 

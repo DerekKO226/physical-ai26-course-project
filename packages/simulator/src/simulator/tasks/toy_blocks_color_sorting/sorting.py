@@ -42,6 +42,18 @@ PALETTE: dict[str, tuple[float, float, float]] = {
 }
 
 ALL_COLOR_SETS: tuple[tuple[str, str, str], ...] = tuple(itertools.combinations(PALETTE, 3))
+# Color sets held out of the demonstrations, for the evaluation of unseen color combinations. Every color is in two
+# of them and no pair of colors is in two, so every color is in 8 of the 16 training sets and every pair of colors in
+# 3 or 4: the held-out sets are new combinations of colors and color pairs the training data has.
+HELDOUT_COLOR_SETS: tuple[tuple[str, str, str], ...] = (
+    ("red", "yellow", "cyan"),
+    ("red", "blue", "purple"),
+    ("yellow", "green", "purple"),
+    ("green", "cyan", "blue"),
+)
+TRAIN_COLOR_SETS: tuple[tuple[str, str, str], ...] = tuple(
+    s for s in ALL_COLOR_SETS if frozenset(s) not in {frozenset(h) for h in HELDOUT_COLOR_SETS}
+)
 
 
 def _set_diffuse(stage, root_path: str, rgb: tuple[float, float, float]) -> None:
