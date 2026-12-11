@@ -1207,3 +1207,10 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 關鍵畫面 `raw/advanced/cs_test_{wrist,front}.jpg` (ep 0/3/5，每個積木抓取前、夾住後、放下前 + 結束)：使用者 17:2x 看過，OK。ep0 黃色三角最後在箱內傾倒 (仍在箱內)；最後放開到結束只有 30 幀
 - 吸收 entry 經驗 (§10.15-10.16 靜止段造成卡住)：`demo_holds.py` 每次夾爪切換前最長靜止段中位數 [3 2 6 5 5 2] 幀 (v6_base [3 6 9 12 6 2])；8 集中 >= 15 幀的靜止段只有 1 段 (ep0 第 1468 幀，16 幀)。lower 加長到 100 步沒有帶回靜止段
 - 使用者決定：正式錄製 300 eps；資料量實驗 (75/150/300 各自從頭練) 之後再做。正式錄製 `sorting_v1` (seed 3、4 env，`C:\pai\adv\gen_cs_v1.cmd`、鏈 `chain_cs_v1.sh`)，17:29 開始，預估約 10 小時
+
+### 12.5 錄製期間的程式擴充 (12-11 17:30-19:00，只在 WSL，Windows clone 尚未同步)
+
+- 訓練鏈 `chain_cs_train.sh`：錄完自動 rsync → `raw/advanced/check_sorting.py` (落點對色、顏色組合、保留組合、task 文字、靜止段、重複起始位置、影片解碼；最後一行 OK 才繼續) → 訓練 `act_cs_v1` 300k (使用者同意；300 eps 約 72.8 萬幀，batch 8 約 3.3 epoch)
+- rollout 評估紀錄 (commit `db2123f`)：`EpisodeProgress` 支援 sorting：每個積木 `placed_in` (最後在哪個箱子，None = 不在箱內)、`target_bin`、`objects_in_box` (= 在目標箱)、`lift_m`、`first_in_box_s`，以及開局時的 `block_colors` / `bin_colors` (env 結束後會自動 reset 換色，所以在開局先存)；rollout log 的 `factors` 新增 `object_color` (同資料集 `object_color.*`)。`StepTrace` 在 sorting 改用 `tracked_object_names` 記錄積木位置。測試 `tests/test_color_sorting_progress.py` (假 isaaclab，含放錯箱子、自動 reset 換色)
+- 資料驗證 (課程 advanced 要求 4，使用者選「新增一個軸」；commit `b7543d5`)：新軸 Color Assignment (`axes/color_assignment/`，對應 STAR-Gen V-OBJ 的因子「被操作物件顏色、容器顏色」，但本任務顏色會影響行為，V-OBJ 定義是不影響，ontology 註明)。檢查：每集顏色在調色盤內、積木顏色不重複、箱子顏色 = 積木顏色、task 文字寫 "<顏色> <形狀>"；每個積木/箱子每種顏色 >= N 集；每個非保留組合 >= M 集；保留組合 0 集。compare 依顏色組合分組 rollout (seen / unseen / held out / unknown)，held-out 的成功率另列。spec 樣板 `specs/toy_blocks_color_sorting/` (位置、光照、顏色)；說明 `docs/color_assignment.md`；測試 `tests/test_color_assignment.py` (12 個)。全部測試 167 passed
+- 在 `sorting_test` (8 eps) 上端到端試跑 (N = M = 1)：一致性全部通過；7/16 組合、保留 4 組 0 集，與 §12.4 手算一致

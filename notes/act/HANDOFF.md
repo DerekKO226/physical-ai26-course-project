@@ -4,9 +4,9 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-11 17:30，第 12 次對話)
+## 最新 (2026-12-11 19:00，第 12 次對話)
 
-**這次做了什麼**：檢查 `sorting_test` 全部正確 (experiment_log §12.4)，使用者看過關鍵畫面 OK。用 entry 經驗檢查示範靜止段，沒有問題。使用者決定**正式錄製 300 eps，資料量實驗之後再做**。
+**這次做了什麼**：檢查 `sorting_test` 全部正確 (experiment_log §12.4)，使用者看過關鍵畫面 OK。用 entry 經驗檢查示範靜止段，沒有問題。使用者決定**正式錄製 300 eps，資料量實驗之後再做**。錄製期間擴充了 rollout 紀錄 (放進哪個箱子、顏色) 與資料驗證新軸 Color Assignment (§12.5)。
 
 **正在跑的東西** (都用 setsid 啟動，對話結束不受影響)：
 - 正式錄製 `sorting_v1` (Windows，seed 3、4 env、300 eps)，17:29 開始，預估約 10 小時 (12-12 03:30 前後)。鏈 `/c/pai/adv/chain_cs_v1.sh`，log `chain_cs_v1.log`、`gen_cs_v1.log`
@@ -14,9 +14,9 @@
 - 新對話用 waiter 等：`until grep -q "all done" /c/pai/adv/chain_cs_train.log; do sleep 60; done`
 
 **接下來**：
-1. 錄製期間 (WSL，不用 GPU)：資料驗證 ontology spec 擴充 (流程第 6 步)；確認 `rollout.py` `EpisodeProgress` 在 sorting 不會壞
-2. 錄完 (鏈自動做 rsync、檢查、訓練)：看 `outputs/check_sorting_v1.log` (含前 75 / 150 集涵蓋幾組顏色，資料量實驗用)；鏈停下就查原因
-3. 訓練完 → 評估 (見過 / 保留組合；te k 0.01，checkpoint 200k / 300k)
+1. 錄完 (鏈自動做 rsync、檢查、訓練)：看 `outputs/check_sorting_v1.log` (含前 75 / 150 集涵蓋幾組顏色，資料量實驗用)；鏈停下就查原因
+2. 資料驗證 (Color Assignment 軸已完成，§12.5)：跟使用者確認門檻後填 `my_specs/color_sorting/{object_pose,image_augmentation,color_assignment}.ttl`，`store.py ingest` + `verify` sorting_v1 (CPU，可和訓練同時)
+3. 評估前：Windows clone 要 pull (`db2123f` 起 rollout.py 記錄 placed_in / 顏色)；訓練完評估見過 / 保留組合 (te k 0.01，checkpoint 200k / 300k)，compare 用 Color Assignment 軸分組
 
 **使用者已決定**：訓練 300k (300 eps 約 72.8 萬幀，batch 8 → 約 3.3 epoch；entry act_v6 3.55 epoch，epoch 太少會訓練不足 §9.15/9.17)，每 20k 存 checkpoint
 
@@ -27,7 +27,7 @@
 - 失敗分析先看第一個失敗的物件與夾取時的 hand-obj 偏移 (§10.17-10.18)；新形狀的夾取容忍度尚未測，若某形狀常夾空，用 `make_tolerance_cmds.py` 式的偏移測試找方向
 
 **馬上會踩到的陷阱**：
-- `rollout.py` 的 `EpisodeProgress` (約 736-850 行) 假設 success term 有 `storage_box_cfg`；sorting 沒有
+- 舊的 rollout log 沒有 `object_color` factor，不能用 Color Assignment 軸 compare
 - 從 checkpoint 換更多資料接續練，LeRobot 用哪個參數、正規化統計會不會變，還沒查證 (資料量實驗才需要)
 
 ## 計畫全貌
@@ -54,7 +54,7 @@
 ### 流程 (← 現在位置)
 1. 自製物件 ✔ 2. 新任務 ✔ 3. 畫面確認 ✔ 4. state machine + 診斷 ✔ (cs5 16/16、cs6 32/32，`raw/advanced/`)
 5. 錄製測試 ✔ 8/8、檢查 + 使用者確認畫面 ✔ → **正式錄製 300 eps 進行中 ←**
-6. 資料驗證：擴充 ontology spec 支援顏色 (spec §2.2 要求 4；`specs/<task>/` 三個 ttl，object_property 原本檢查顏色不變，sorting 要改成檢查顏色分布)
+6. 資料驗證：新軸 Color Assignment ✔ (§12.5)；sorting_v1 的 spec 門檻待填、待 verify
 7. 正式錄製 → 8. 訓練 (每 20k 存 checkpoint) → 9. 評估三層
 
 ### 評估設計 (使用者同意的方案)
