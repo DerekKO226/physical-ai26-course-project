@@ -15,11 +15,10 @@
 
 **接下來**：
 1. 等鏈。錄完後看 `outputs/check_sorting_v1.log` (含前 75 / 150 集涵蓋幾組顏色)；鏈停下就查原因，報告使用者
-2. 資料驗證 sorting_v1 (CPU，可和訓練同時)：門檻待使用者決定 (下面)，填 `my_specs/color_sorting/{object_pose,image_augmentation,color_assignment}.ttl` (樣板 `specs/toy_blocks_color_sorting/`)，`store.py ingest --dataset datasets/local/sorting_v1` + `verify`
+2. 資料驗證 sorting_v1 (CPU，可和訓練同時)：spec 已填 `my_specs/color_sorting/*.ttl` (`8e03e80`，在 sorting_test 試跑過，解析正常)。錄完跑 `store.py ingest --dataset datasets/local/sorting_v1`，再 `verify --store stores/sorting_v1 --spec my_specs/color_sorting/object_pose.ttl my_specs/color_sorting/image_augmentation.ttl my_specs/color_sorting/color_assignment.ttl`，結果寫 §12
 3. 訓練完：Windows clone pull (runbook 指令)，評估見過 / 保留組合 (te k 0.01、rerender 5、checkpoint 200k / 300k)，log 用 `store.py compare` 依顏色組合分組
 
-**要使用者決定的事**：
-- 驗證門檻。我的建議 (已告知、未回覆)：顏色軸每積木/箱子每色 >= 30 集 (300 eps 預期約 50)、每訓練組合 >= 10 集 (預期約 19)；位置/光照照 entry 做法 (評估範圍 ±3 cm、2x2 格、每格 >= 1；評估光照範圍)
+**要使用者決定的事** (驗證門檻 12-11 18:00 已定：顏色每色 >= 30、每組 >= 10；位置/光照照 entry)：
 - 資料量實驗的資料量 (做法已定：各自從頭練；之後再做)
 
 **馬上會踩到的陷阱**：
