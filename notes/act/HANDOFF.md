@@ -4,7 +4,7 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-11 19:00，第 12 次對話)
+## 最新 (2026-12-11 17:50，第 12 次對話)
 
 **這次做了什麼**：檢查 `sorting_test` 全部正確 (experiment_log §12.4)，使用者看過關鍵畫面 OK。用 entry 經驗檢查示範靜止段，沒有問題。使用者決定**正式錄製 300 eps，資料量實驗之後再做**。錄製期間擴充了 rollout 紀錄 (放進哪個箱子、顏色) 與資料驗證新軸 Color Assignment (§12.5)。
 
