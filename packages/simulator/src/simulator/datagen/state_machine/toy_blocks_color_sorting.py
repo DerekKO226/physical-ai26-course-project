@@ -219,8 +219,9 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
         if phase == "hover":
             target = obj_pos_w.clone()
             target[:, 2] += _HOVER_Z_OFFSET
-            alpha = min(self._step_count / max(self._events_dt[self._event] - 1, 1), 1.0)
-            target = (1.0 - alpha) * self._initial_ee_pos_w + alpha * target
+            if self._initial_ee_pos_w is not None:  # first block only, as in the Toy Blocks state machine
+                alpha = min(self._step_count / max(self._events_dt[self._event] - 1, 1), 1.0)
+                target = (1.0 - alpha) * self._initial_ee_pos_w + alpha * target
             gripper = _GRIPPER_OPEN
         elif phase == "approach":
             target = pregrasp_anchor_w.clone()
