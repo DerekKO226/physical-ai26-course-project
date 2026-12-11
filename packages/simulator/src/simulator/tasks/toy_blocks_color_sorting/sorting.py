@@ -1,0 +1,137 @@
+"""Color assignment, success check and task text of the Toy Blocks Color Sorting task.
+
+At every reset each env draws three distinct colors from ``PALETTE`` (optionally only from an allowed list of
+color sets, to hold some sets out for evaluation). The three blocks get the three colors in random order, and
+the three bins, which stay at fixed positions, get the same three colors in an independent random order. A block
+belongs in the bin of its own color.
+
+The assignment of the current episode is kept on the env:
+
+- ``env.sorting_block_colors[env_id]``: ``{block: color name}``;
+- ``env.sorting_bin_colors[env_id]``: ``{bin: color name}``;
+- ``env.sorting_target_bin``: ``(num_envs, num_blocks)`` long tensor, the index (in ``BIN_NAMES`` order) of the
+  bin each block (in ``BLOCK_NAMES`` order) belongs in.
+"""
+
+from __future__ import annotations
+
+import itertools
+import random
+from typing import TYPE_CHECKING
+
+import torch
+from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import ManagerTermBase
+from isaaclab.utils.math import quat_apply_inverse
+
+if TYPE_CHECKING:
+    from isaaclab.envs import ManagerBasedEnv
+
+BLOCK_NAMES = ("bridge", "cylinder", "triangle")
+BIN_NAMES = ("bin_1", "bin_2", "bin_3")
+
+# Linear RGB of the UsdPreviewSurface diffuse color. Six hues spread around the color wheel, saturated, so that
+# they stay apart under the 3000-6500 K lighting.
+PALETTE: dict[str, tuple[float, float, float]] = {
+    "red": (0.75, 0.04, 0.04),
+    "yellow": (0.85, 0.65, 0.02),
+    "green": (0.05, 0.50, 0.06),
+    "cyan": (0.02, 0.55, 0.60),
+    "blue": (0.04, 0.12, 0.80),
+    "purple": (0.42, 0.06, 0.62),
+}
+
+ALL_COLOR_SETS: tuple[tuple[str, str, str], ...] = tuple(itertools.combinations(PALETTE, 3))
+
+
+def _set_diffuse(stage, root_path: str, rgb: tuple[float, float, float]) -> None:
+    from pxr import Gf
+
+    from simulator.utils.scene_factors import diffuse_shaders
+
+    shaders = diffuse_shaders(stage, root_path)
+    if not shaders:
+        raise RuntimeError(f"No material with a diffuse color under {root_path}")
+    for shader in shaders:
+        shader.GetAttribute("inputs:diffuseColor").Set(Gf.Vec3f(*rgb))
+
+
+class assign_sorting_colors(ManagerTermBase):
+    """Reset event: recolor the blocks and the bins (see the module docstring).
+
+    Samples come from a private RNG seeded with ``env.cfg.seed``, as in ``randomize_light``, so the color sequence
+    is reproducible for a given seed and independent of the other random draws.
+    """
+
+    def __init__(self, cfg: EventTerm, env: ManagerBasedEnv):
+        super().__init__(cfg, env)
+        seed = env.cfg.seed if env.cfg.seed is not None else 0
+        self._rng = random.Random(f"{seed}:sorting_colors")
+        color_sets = cfg.params.get("color_sets") or ALL_COLOR_SETS
+        unknown = sorted({c for s in color_sets for c in s} - set(PALETTE))
+        if unknown or any(len(set(s)) != len(BLOCK_NAMES) for s in color_sets):
+            raise ValueError(f"color_sets must hold {len(BLOCK_NAMES)} distinct colors of {list(PALETTE)}; got {color_sets}")
+        self._color_sets = [tuple(s) for s in color_sets]
+        default_blocks = dict(zip(BLOCK_NAMES, self._color_sets[0]))
+        env.sorting_block_colors = [dict(default_blocks) for _ in range(env.num_envs)]
+        env.sorting_bin_colors = [dict(zip(BIN_NAMES, self._color_sets[0])) for _ in range(env.num_envs)]
+        env.sorting_target_bin = torch.arange(len(BLOCK_NAMES), device=env.device).repeat(env.num_envs, 1)
+
+    def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None):
+        import omni.usd
+
+        from simulator.utils.scene_factors import object_prim_path
+
+        stage = omni.usd.get_context().get_stage()
+        ids = range(env.num_envs) if env_ids is None else sorted(env_ids.tolist())
+        for env_id in ids:
+            colors = list(self._rng.choice(self._color_sets))
+            self._rng.shuffle(colors)
+            block_colors = dict(zip(BLOCK_NAMES, colors))
+            bin_order = list(colors)
+            self._rng.shuffle(bin_order)
+            bin_colors = dict(zip(BIN_NAMES, bin_order))
+            env.sorting_block_colors[env_id] = block_colors
+            env.sorting_bin_colors[env_id] = bin_colors
+            for b, block in enumerate(BLOCK_NAMES):
+                env.sorting_target_bin[env_id, b] = bin_order.index(block_colors[block])
+            for name, color in {**block_colors, **bin_colors}.items():
+                _set_diffuse(stage, object_prim_path(env.scene, name, env_id), PALETTE[color])
+
+
+def assign_sorting_colors_event(color_sets: list[tuple[str, str, str]] | None = None) -> EventTerm:
+    """Reset event term for ``assign_sorting_colors``; ``color_sets`` limits the draws (None: all 20 sets)."""
+    return EventTerm(func=assign_sorting_colors, mode="reset", params={"color_sets": color_sets})
+
+
+def blocks_in_bins(env, x_range, y_range, z_range) -> torch.Tensor:
+    """``(num_envs, num_blocks)`` bool: each block root lies within the ranges of its own bin, in the bin frame.
+
+    The bin root is the center of the bin's floor bottom, so the ranges are the bin's inside.
+    """
+    bin_pos = torch.stack([env.scene[n].data.root_pos_w for n in BIN_NAMES], dim=1)  # (E, 3 bins, 3)
+    bin_quat = torch.stack([env.scene[n].data.root_quat_w for n in BIN_NAMES], dim=1)
+    target = getattr(env, "sorting_target_bin", None)
+    if target is None:
+        target = torch.arange(len(BLOCK_NAMES), device=env.device).repeat(env.num_envs, 1)
+    inside = []
+    for b, block in enumerate(BLOCK_NAMES):
+        idx = target[:, b]
+        rows = torch.arange(env.num_envs, device=env.device)
+        offset = quat_apply_inverse(bin_quat[rows, idx], env.scene[block].data.root_pos_w - bin_pos[rows, idx])
+        ok = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+        for axis, (low, high) in enumerate((x_range, y_range, z_range)):
+            ok &= (offset[:, axis] > low) & (offset[:, axis] < high)
+        inside.append(ok)
+    return torch.stack(inside, dim=1)
+
+
+def all_blocks_sorted(env, x_range, y_range, z_range) -> torch.Tensor:
+    """Success: every block is inside the bin of its own color."""
+    return blocks_in_bins(env, x_range, y_range, z_range).all(dim=1)
+
+
+def sorting_task_text(env, env_id: int) -> str:
+    colors = env.sorting_block_colors[env_id]
+    parts = [f"the {colors[block]} {block} into the {colors[block]} bin" for block in BLOCK_NAMES]
+    return f"put {parts[0]}, {parts[1]} and {parts[2]}."
