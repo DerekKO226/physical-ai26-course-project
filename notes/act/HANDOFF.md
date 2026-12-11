@@ -4,27 +4,25 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-11 17:50，第 12 次對話結束)
+## 最新 (2026-12-12 04:50，第 13 次對話，使用者 /away)
 
-**這次做了什麼**：`sorting_test` 檢查全對，使用者看過關鍵畫面 OK (§12.4)；正式錄製 300 eps 已啟動；錄完自動檢查 + 訓練的鏈已排好；rollout 紀錄擴充 (每積木放進哪個箱子、開局顏色) 與資料驗證新軸 Color Assignment 完成並測過 (§12.5)。全部 commit 在本地 `act` (最後 `1917be0` 之後還有本次交接)，未推。Windows clone 仍在 `02cc3fb` (錄製在跑，不要動)。
+**這次做了什麼**：使用者定了驗證門檻 (顏色每色 >= 30、每組 >= 10；位置/光照照 entry)，spec 填在 `my_specs/color_sorting/*.ttl`。`sorting_v1` 錄完 300/300 (04:24)，check OK，資料驗證三軸都 met，詳見 experiment_log §12.6。commit 都在本地 `act` 上，沒有推。Windows clone 仍在 `02cc3fb`。
 
-**正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim)：
-- 錄製 `sorting_v1` (Windows，seed 3、4 env、300 eps)：17:29 開始，17:50 時 8/300，每輪 (4 eps) 約 8-10 分鐘 → 預估 12-12 04:00-06:00 完成。進度 `grep "Data Usage" /c/pai/adv/gen_cs_v1.log | tail -1`；鏈 `/c/pai/adv/chain_cs_v1.sh`，結束時 `chain_cs_v1.log` 印 `all done`
-- `/c/pai/adv/chain_cs_train.sh` (log `/c/pai/adv/chain_cs_train.log`) 正在等錄製 → rsync → `notes/act/raw/advanced/check_sorting.py` (`outputs/check_sorting_v1.log`，最後一行不是 OK 就停) → 訓練 `act_cs_v1` 300k、每 20k checkpoint (`outputs/train_act_cs_v1.log`，約 9-10 小時) → 印 `all done`
-- 新對話掛 waiter：`until grep -q "all done" /c/pai/adv/chain_cs_train.log; do sleep 60; done` (run_in_background)
+**正在跑的東西**：
+- 訓練 `act_cs_v1` 300k，04:25 開始 (`outputs/train_act_cs_v1.log`，每 20k 存 checkpoint，鏈 `/c/pai/adv/chain_cs_train.sh` 結束時印 `all done`)。**速度約 3.5 steps/s，只有 entry 的一半**：原因是 Windows 開著遊戲 PathOfExile.exe，佔 GPU 3D 約 56%。不是我們開的，不要關，要告訴使用者。照此速度約 12-13 04:00 完成；遊戲關掉後總長約 9-10 小時
+- 背景 waiter：等 `chain_cs_train.log` 出現 `all done`
 
 **接下來**：
-1. 等鏈。錄完後看 `outputs/check_sorting_v1.log` (含前 75 / 150 集涵蓋幾組顏色)；鏈停下就查原因，報告使用者
-2. 資料驗證 sorting_v1 (CPU，可和訓練同時)：spec 已填 `my_specs/color_sorting/*.ttl` (`8e03e80`，在 sorting_test 試跑過，解析正常)。錄完跑 `store.py ingest --dataset datasets/local/sorting_v1`，再 `verify --store stores/sorting_v1 --spec my_specs/color_sorting/object_pose.ttl my_specs/color_sorting/image_augmentation.ttl my_specs/color_sorting/color_assignment.ttl`，結果寫 §12
-3. 訓練完：Windows clone pull (runbook 指令)，評估見過 / 保留組合 (te k 0.01、rerender 5、checkpoint 200k / 300k)，log 用 `store.py compare` 依顏色組合分組
+1. 等訓練。Isaac Sim 這時可以開，但邊訓練邊 rollout 會互相拖慢 (runbook §6)，所以評估等訓練完再做
+2. 訓練完：Windows clone pull (runbook 指令；要先 pull，舊 code 沒有 `object_color` factor)，再評估見過組合和保留組合 (te k 0.01、rerender 5、checkpoint 200k / 300k)。`rollout.py` 的 sorting progress 欄位第一次真跑，先跑 1 輪確認欄位。log 用 `store.py compare --spec my_specs/color_sorting/...` 依顏色組合分組
+3. 跑 store.py 時，訓練中用 `.venv/bin/python`，不要用 `uv run`：`uv run` 會同步套件 (曾重裝 2 個)
 
-**要使用者決定的事** (驗證門檻 12-11 18:00 已定：顏色每色 >= 30、每組 >= 10；位置/光照照 entry)：
+**要使用者決定的事**：
 - 資料量實驗的資料量 (做法已定：各自從頭練；之後再做)
 
 **馬上會踩到的陷阱**：
-- 錄製中不要 pull Windows clone、不要開第二個 Isaac Sim；WSL 跑重測試會拖慢錄製 (本次每輪從 8 分鐘變約 10 分鐘)
-- 舊 rollout log 沒有 `object_color` factor，不能用 Color Assignment 軸 compare；評估前 Windows 一定要先 pull
-- `rollout.py` progress 的 sorting 欄位是新寫的，只有離線測試 (`tests/test_color_sorting_progress.py`)，第一次真跑先跑 1 輪確認欄位
+- 舊 rollout log 沒有 `object_color` factor，不能用 Color Assignment 軸 compare
+- 位置驗證會有 544+ 行 WARNING：示範 ±5 cm 超出評估範圍 ±3 cm，屬正常
 
 ## 計畫全貌
 
@@ -42,8 +40,8 @@
 
 ### 流程 (← 現在位置)
 1-4. 物件、任務、畫面、state machine ✔ 5. 測試錄製 + 使用者確認 ✔ (§12.4)
-6. 資料驗證工具：Color Assignment 軸 ✔ (§12.5)；sorting_v1 驗證待門檻
-7. **正式錄製 300 eps 進行中 ←** → 8. 訓練 act_cs_v1 300k (鏈自動) → 9. 評估三層 → 10. 資料量實驗 (之後)
+6. 資料驗證工具：Color Assignment 軸 ✔ (§12.5)；sorting_v1 驗證三軸都 met ✔ (§12.6)
+7. 正式錄製 300 eps ✔ (§12.6) → 8. **訓練 act_cs_v1 300k 進行中 ←** → 9. 評估三層 → 10. 資料量實驗 (之後)
 
 ### 評估設計 (使用者同意)
 | 層 | 評估檔 | 測什麼 |
