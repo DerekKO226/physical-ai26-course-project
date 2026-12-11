@@ -71,6 +71,15 @@ def bin_of(env, name: str) -> torch.Tensor:
     return result
 
 
+def tilt_deg(env, name: str) -> torch.Tensor:
+    """(num_envs,) angle (deg) between the block's local z axis and world z (0 = as it started, upright)."""
+    from isaaclab.utils.math import quat_apply
+
+    q = env.scene[name].data.root_quat_w
+    z = quat_apply(q, torch.tensor([0.0, 0.0, 1.0], device=env.device).expand(q.shape[0], 3))
+    return torch.rad2deg(torch.acos(z[:, 2].clamp(-1.0, 1.0)))
+
+
 def save_snapshot(obs, rnd: int, block: str, phase: str) -> None:
     from PIL import Image
 
@@ -89,7 +98,10 @@ def run_round(env, sm, rnd: int):
     nan3 = lambda: torch.full((env.num_envs, 3), float("nan"), device=env.device)  # noqa: E731
     nan1 = lambda: torch.full((env.num_envs,), float("nan"), device=env.device)  # noqa: E731
     detail = {n: {"hand_minus_obj_pre_close": nan3(), "hand_minus_obj_grasp": nan3(),
-                  "width_grasp": nan1(), "width_lift": nan1(), "bin_at_release": nan1()} for n in BLOCK_NAMES}
+                  "width_grasp": nan1(), "width_lift": nan1(), "bin_at_release": nan1(),
+                  # at the last step of lower (just before the gripper opens), relative to the target bin's floor center
+                  "hand_minus_bin_lower": nan3(), "obj_minus_bin_lower": nan3(), "tilt_deg_lower": nan1(),
+                  "tilt_deg_lift": nan1()} for n in BLOCK_NAMES}
     robot = env.scene["robot"]
     finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
     obs = None
@@ -109,6 +121,12 @@ def run_round(env, sm, rnd: int):
             detail[block]["width_grasp"] = width.clone()
         elif phase == "lift":
             detail[block]["width_lift"] = width.clone()
+            detail[block]["tilt_deg_lift"] = tilt_deg(env, block)
+        elif phase == "lower":
+            bin_pos = sm.target_bin_pos_w(env, sm._current_object_idx)
+            detail[block]["hand_minus_bin_lower"] = (hand - bin_pos).clone()
+            detail[block]["obj_minus_bin_lower"] = (env.scene[block].data.root_pos_w - bin_pos).clone()
+            detail[block]["tilt_deg_lower"] = tilt_deg(env, block)
         elif phase == "release":
             detail[block]["bin_at_release"] = bin_of(env, block).float()
         if args_cli.snapshot_dir and rnd == 0 and last_step_of_phase and phase in ("grasp", "lower"):
