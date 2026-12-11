@@ -74,8 +74,12 @@ _PREGRASP_XY_SHIFT_PER_OBJECT: dict[str, tuple[float, float]] = {
 # Release point offset from the bin center (m).
 _DROP_XY_OFFSET: tuple[float, float] = (0.0, 0.0)
 
-# Steps per phase: hover, approach, grasp, lift, move_above_bin, lower, release (v6: hover 190, move 200).
-_PHASE_DURATIONS_PER_OBJECT = (190, 60, 30, 100, 200, 50, 30)
+# Steps per phase: hover, approach, grasp, lift, move_above_bin, lower, release (v6: hover 190, move 200). lower is
+# 100 steps (v6: 50): with 50 the hand was still 16-29 cm above the bin floor and up to 10 cm off its center when the
+# gripper opened, and blocks landed on the walls of the 13 cm bins (diagnose seed 2, runs cs2 / cs3).
+_PHASE_DURATIONS_PER_OBJECT = (190, 60, 30, 100, 200, 100, 30)
+# Steps over which the lower phase brings its target from the transport height down to the release height.
+_LOWER_DESCENT_STEPS = 70
 _PHASE_NAMES = ("hover", "approach", "grasp", "lift", "move_above_bin", "lower", "release")
 _PREGRASP_ALIGN_STEPS = 30
 _PREGRASP_DESCENT_STEPS = 70
@@ -245,8 +249,12 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
             target[:, 2] += _LIFT_Z_OFFSET
             gripper = _GRIPPER_CLOSE
         elif phase == "lower":
+            # Descend linearly from the transport height so that most of the per-step motion budget
+            # (_MAX_CARTESIAN_DELTA, shared by xy and z) stays available to center the hand over the bin first; a
+            # target straight at the release height lets the block come down on a bin wall.
+            frac = min((self._step_count + 1) / max(_LOWER_DESCENT_STEPS, 1), 1.0)
             target = drop_pos_w.clone()
-            target[:, 2] += _RELEASE_Z_OFFSET
+            target[:, 2] += _LIFT_Z_OFFSET - frac * (_LIFT_Z_OFFSET - _RELEASE_Z_OFFSET)
             gripper = _GRIPPER_CLOSE
         else:  # release: open and move back up
             target = drop_pos_w.clone()

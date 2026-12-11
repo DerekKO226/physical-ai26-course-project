@@ -100,7 +100,7 @@ def run_round(env, sm, rnd: int):
     detail = {n: {"hand_minus_obj_pre_close": nan3(), "hand_minus_obj_grasp": nan3(),
                   "width_grasp": nan1(), "width_lift": nan1(), "bin_at_release": nan1(),
                   # at the last step of lower (just before the gripper opens), relative to the target bin's floor center
-                  "hand_minus_bin_lower": nan3(), "obj_minus_bin_lower": nan3(), "tilt_deg_lower": nan1(),
+                  "hand_minus_bin_lower": nan3(), "hand_minus_bin_move": nan3(), "obj_minus_bin_lower": nan3(), "tilt_deg_lower": nan1(),
                   "tilt_deg_lift": nan1(), "arm_joints_lower": torch.full((env.num_envs, 7), float("nan"), device=env.device),
                   "yaw_jitter": nan1()} for n in BLOCK_NAMES}
     robot = env.scene["robot"]
@@ -124,6 +124,8 @@ def run_round(env, sm, rnd: int):
         elif phase == "lift":
             detail[block]["width_lift"] = width.clone()
             detail[block]["tilt_deg_lift"] = tilt_deg(env, block)
+        elif phase == "move_above_bin":
+            detail[block]["hand_minus_bin_move"] = (hand - sm.target_bin_pos_w(env, sm._current_object_idx)).clone()
         elif phase == "lower":
             bin_pos = sm.target_bin_pos_w(env, sm._current_object_idx)
             detail[block]["hand_minus_bin_lower"] = (hand - bin_pos).clone()
