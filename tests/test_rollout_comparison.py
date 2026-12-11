@@ -355,6 +355,17 @@ def test_log_rejects_position_without_z(tmp_path: Path) -> None:
         read_rollout_log(log)
 
 
+def test_log_reads_object_colors_and_rejects_malformed_ones(tmp_path: Path) -> None:
+    log = write_log(tmp_path / "episodes.jsonl", [(0.05, 0.05, "succeeded")])
+    record = json.loads(log.read_text().splitlines()[1])
+    record["factors"]["object_color"] = {"cube": [0.75, 0.04, 0.04]}
+    log.write_text(log.read_text().splitlines(keepends=True)[0] + json.dumps(record) + "\n")
+    assert read_rollout_log(log).runs[0].object_colors == {"cube": (0.75, 0.04, 0.04)}
+    log.write_text(log.read_text().replace("[0.75, 0.04, 0.04]", "[0.75, 0.04]"))
+    with pytest.raises(RolloutLogError, match=r"must be \[r, g, b\]"):
+        read_rollout_log(log)
+
+
 def test_positions_in_store_have_x_y_z(tmp_path: Path, spec: Path) -> None:
     store = store_with(tmp_path, spec)
     compare(store, write_log(tmp_path / "run.jsonl", [(0.05, 0.05, "succeeded")]))

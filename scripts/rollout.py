@@ -728,13 +728,16 @@ class EpisodeProgress:
 
     Tracked for each env until its first termination (IsaacLab auto-resets a terminated env inside
     ``env.step``, so the step that ends an episode already shows the reset scene and is not tracked):
-    - which objects lie in the storage box, with the success term's own ranges, at the last tracked step
-      (all of them for a succeeded episode), and the step each one first entered the box;
+    - which objects lie in their target container, with the success term's own ranges, at the last tracked step
+      (all of them for a succeeded episode), and the step each one first entered it;
     - idle time: steps whose arm joint speed is below IDLE_JOINT_SPEED, as a fraction and as the longest run;
     - lift: for each object, its highest point minus its height at the start of the episode (m), which tells a
-      missed grasp (never lifted) from a dropped one (lifted, then not in the box).
-    The box check and lift need a success term with storage_box_cfg and x/y/z_range params (Toy Blocks); other tasks
-    get only the idle fields.
+      missed grasp (never lifted) from a dropped one (lifted, then not in the container).
+    Containers: Toy Blocks has one storage box (success term with storage_box_cfg and x/y/z_range params). Toy Blocks
+    Color Sorting has three bins and a target bin per block (``env.sorting_target_bin``); there ``placed_in`` also
+    tells which bin each block ended in (None: no bin), so a block in a bin of the wrong color shows, and
+    ``block_colors`` / ``bin_colors`` are the color names of the episode, taken at the reset that started it. Other
+    tasks get only the idle fields.
     """
 
     # rad/s, norm over the 7 arm joints. In the Toy Blocks demonstrations only 4.5% of frames are below it.
@@ -746,15 +749,24 @@ class EpisodeProgress:
         robot = env.scene["robot"]
         self.arm_ids = [robot.data.joint_names.index(name) for name in FRANKA_JOINT_NAMES if "finger" not in name]
         params = getattr(getattr(getattr(env_cfg, "terminations", None), "success", None), "params", None) or {}
-        self.box_params = None
-        if "storage_box_cfg" in params and all(k in params for k in ("x_range", "y_range", "z_range")):
+        ranges = all(k in params for k in ("x_range", "y_range", "z_range"))
+        self.box_params = None  # x/y/z ranges (and storage_box_cfg for Toy Blocks) when objects are tracked
+        self.sorting = None  # Color Sorting: sorting module
+        if "storage_box_cfg" in params and ranges:
             self.box_params = params
             self.object_names = [
                 cfg.name for key, cfg in params.items() if key.endswith("_cfg") and key != "storage_box_cfg"
             ]
+        elif hasattr(env, "sorting_target_bin") and ranges:
+            from simulator.tasks.toy_blocks_color_sorting import sorting
+
+            self.box_params = params
+            self.sorting = sorting
+            self.object_names = list(sorting.BLOCK_NAMES)
         self.reset()
 
     def reset(self) -> None:
+        """Call right after the reset that starts a round."""
         device = self.env.device
         self.steps = torch.zeros(self.num_envs, dtype=torch.long, device=device)
         self.idle_steps = torch.zeros_like(self.steps)
@@ -766,6 +778,12 @@ class EpisodeProgress:
             self.first_in_box = torch.full((self.num_envs, n), -1, dtype=torch.long, device=device)
             self.start_z = self._object_heights()
             self.max_z = self.start_z.clone()
+        if self.sorting is not None:
+            # A terminated env is reset (and recolored) inside env.step: keep this round's assignment.
+            self.target = self.env.sorting_target_bin.clone()
+            self.placed = torch.full((self.num_envs, len(self.object_names)), -1, dtype=torch.long, device=device)
+            self.block_colors = [dict(c) for c in self.env.sorting_block_colors]
+            self.bin_colors = [dict(c) for c in self.env.sorting_bin_colors]
 
     def _object_heights(self) -> torch.Tensor:
         return torch.stack([self.env.scene[name].data.root_pos_w[:, 2] for name in self.object_names], dim=1)
@@ -793,7 +811,13 @@ class EpisodeProgress:
         self.idle_run = torch.where(idle, self.idle_run + 1, torch.where(tracked, 0, self.idle_run))
         self.max_idle_run = torch.maximum(self.max_idle_run, self.idle_run)
         if self.box_params is not None:
-            now = self._objects_in_box()
+            if self.sorting is not None:
+                p = self.box_params
+                placed = self.sorting.block_bins(self.env, p["x_range"], p["y_range"], p["z_range"])
+                self.placed = torch.where(tracked[:, None], placed, self.placed)
+                now = placed == self.target
+            else:
+                now = self._objects_in_box()
             self.in_box = torch.where(tracked[:, None], now, self.in_box)
             entered = now & tracked[:, None] & (self.first_in_box < 0)
             self.first_in_box = torch.where(entered, self.steps[:, None], self.first_in_box)
@@ -818,6 +842,14 @@ class EpisodeProgress:
             }
             lift = (self.max_z[e] - self.start_z[e]).tolist()
             out["lift_m"] = {name: round(v, 3) for name, v in zip(self.object_names, lift)}
+        if self.sorting is not None:
+            bins = self.sorting.BIN_NAMES
+            # A succeeded episode's last block enters its bin on the final (untracked) step.
+            placed = self.target[e].tolist() if succeeded else self.placed[e].tolist()
+            out["placed_in"] = {name: (bins[k] if k >= 0 else None) for name, k in zip(self.object_names, placed)}
+            out["target_bin"] = {name: bins[k] for name, k in zip(self.object_names, self.target[e].tolist())}
+            out["block_colors"] = self.block_colors[e]
+            out["bin_colors"] = self.bin_colors[e]
         return out
 
 
@@ -847,7 +879,7 @@ class StepTrace:
         self.box_name = params["storage_box_cfg"].name if "storage_box_cfg" in params else None
         self.object_names = [
             cfg.name for key, cfg in params.items() if key.endswith("_cfg") and key != "storage_box_cfg"
-        ]
+        ] or list(getattr(env_cfg, "tracked_object_names", []))
         meta = {
             "step_dt": env.step_dt,
             "joint_names": list(robot.data.joint_names),

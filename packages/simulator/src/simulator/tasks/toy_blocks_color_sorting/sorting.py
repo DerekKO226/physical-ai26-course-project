@@ -116,26 +116,42 @@ def assign_sorting_colors_event(color_sets: list[tuple[str, str, str]] | None = 
     return EventTerm(func=assign_sorting_colors, mode="reset", params={"color_sets": color_sets})
 
 
-def blocks_in_bins(env, x_range, y_range, z_range) -> torch.Tensor:
-    """``(num_envs, num_blocks)`` bool: each block root lies within the ranges of its own bin, in the bin frame.
+def _inside_bin(env, block: str, bin_index: torch.Tensor, x_range, y_range, z_range) -> torch.Tensor:
+    """``(num_envs,)`` bool: ``block`` lies within the ranges of bin ``bin_index[e]`` (``BIN_NAMES`` index), bin frame.
 
     The bin root is the center of the bin's floor bottom, so the ranges are the bin's inside.
     """
-    bin_pos = torch.stack([env.scene[n].data.root_pos_w for n in BIN_NAMES], dim=1)  # (E, 3 bins, 3)
-    bin_quat = torch.stack([env.scene[n].data.root_quat_w for n in BIN_NAMES], dim=1)
+    rows = torch.arange(env.num_envs, device=env.device)
+    bin_pos = torch.stack([env.scene[n].data.root_pos_w for n in BIN_NAMES], dim=1)[rows, bin_index]
+    bin_quat = torch.stack([env.scene[n].data.root_quat_w for n in BIN_NAMES], dim=1)[rows, bin_index]
+    offset = quat_apply_inverse(bin_quat, env.scene[block].data.root_pos_w - bin_pos)
+    ok = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+    for axis, (low, high) in enumerate((x_range, y_range, z_range)):
+        ok &= (offset[:, axis] > low) & (offset[:, axis] < high)
+    return ok
+
+
+def blocks_in_bins(env, x_range, y_range, z_range) -> torch.Tensor:
+    """``(num_envs, num_blocks)`` bool: each block lies inside the bin of its own color."""
     target = getattr(env, "sorting_target_bin", None)
     if target is None:
         target = torch.arange(len(BLOCK_NAMES), device=env.device).repeat(env.num_envs, 1)
-    inside = []
-    for b, block in enumerate(BLOCK_NAMES):
-        idx = target[:, b]
-        rows = torch.arange(env.num_envs, device=env.device)
-        offset = quat_apply_inverse(bin_quat[rows, idx], env.scene[block].data.root_pos_w - bin_pos[rows, idx])
-        ok = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
-        for axis, (low, high) in enumerate((x_range, y_range, z_range)):
-            ok &= (offset[:, axis] > low) & (offset[:, axis] < high)
-        inside.append(ok)
-    return torch.stack(inside, dim=1)
+    return torch.stack(
+        [_inside_bin(env, block, target[:, b], x_range, y_range, z_range) for b, block in enumerate(BLOCK_NAMES)], dim=1
+    )
+
+
+def block_bins(env, x_range, y_range, z_range) -> torch.Tensor:
+    """``(num_envs, num_blocks)`` long: the ``BIN_NAMES`` index of the bin each block lies in, -1 for none.
+
+    Any bin counts, so a block in a bin of another color shows up here (``blocks_in_bins`` only checks its own).
+    """
+    placed = torch.full((env.num_envs, len(BLOCK_NAMES)), -1, dtype=torch.long, device=env.device)
+    for k in range(len(BIN_NAMES)):
+        index = torch.full((env.num_envs,), k, dtype=torch.long, device=env.device)
+        for b, block in enumerate(BLOCK_NAMES):
+            placed[:, b] = torch.where(_inside_bin(env, block, index, x_range, y_range, z_range), k, placed[:, b])
+    return placed
 
 
 def all_blocks_sorted(env, x_range, y_range, z_range) -> torch.Tensor:

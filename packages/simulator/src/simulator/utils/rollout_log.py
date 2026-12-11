@@ -5,7 +5,8 @@
 * the first line is the header: ``{"type": "header", "version": 1, "eval_file": ..., "eval_sha256": ..., ...,
   "robot_base": {"pos": [x, y, z], "rot": [w, x, y, z]}, "fixed_objects": {"<name>": {"pos": ..., "rot": ...}, ...}}``;
 * then one line per episode: ``{"type": "episode", "episode": 0, "status": "succeeded" | "failed" | "aborted",
-  "factors": {"object_position": {"<name>": [x, y, z], ...}, "lighting": {"<light>": [intensity, color_temperature]}},
+  "factors": {"object_position": {"<name>": [x, y, z], ...}, "lighting": {"<light>": [intensity, color_temperature]},
+  "object_color": {"<name>": [r, g, b], ...}},
   "instruction": "<the episode's task text>"}``.
 
 Positions are each object's root position right after the reset that starts the
@@ -22,11 +23,14 @@ and the comparison ignores both.
 ``lighting`` is read from the scene at the same moment, for the task's
 ``recorded_light_names`` (same values as the dataset's ``lighting.<light>``
 columns; see ``scene_factors.py``); a task without lights logs none.
+``object_color`` is read at the same moment for the task's ``object_references`` (same values as the dataset's
+``object_color.<name>`` columns); an object without a diffuse color is left out.
 ``instruction`` is the text the policy was given (the Object Properties axis
 reads which reference form it used).
 
 ``factors`` is keyed by factor (STAR-Gen): ``object_position`` (axis Object
-Poses), ``lighting`` (axis Image Augmentations). A further factor logs its value
+Poses), ``lighting`` (axis Image Augmentations), ``object_color`` (axis Object
+Properties). A further factor logs its value
 under its own key.
 
 Read back by ``data_verification.rollout_log``; keep ``ROLLOUT_LOG_VERSION`` and
@@ -37,11 +41,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 ROLLOUT_LOG_VERSION = 1
 OBJECT_POSITION_FACTOR = "object_position"
 LIGHTING_FACTOR = "lighting"
+OBJECT_COLOR_FACTOR = "object_color"
 
 
 def file_sha256(path: str | Path) -> str:
@@ -94,17 +100,21 @@ def object_positions(scene, env_ids, names: list[str] | None = None) -> dict[str
 
 
 def start_factors(scene, env_cfg, env_ids) -> list[dict[str, dict]]:
-    """The ``factors`` of each env in ``env_ids`` right after a reset: object positions and lighting."""
-    from .scene_factors import light_values
+    """The ``factors`` of each env in ``env_ids`` right after a reset: object positions, lighting and object colors."""
+    from .scene_factors import light_values, object_colors
 
     ids = list(env_ids)
     positions = object_positions(scene, ids, getattr(env_cfg, "tracked_object_names", None))
     lights = {name: light_values(scene, name, ids) for name in getattr(env_cfg, "recorded_light_names", [])}
+    colors = object_colors(scene, list(getattr(env_cfg, "object_references", {})), ids)
     factors = []
     for k in range(len(ids)):
         entry = {OBJECT_POSITION_FACTOR: {name: values[k] for name, values in positions.items()}}
         if lights:
             entry[LIGHTING_FACTOR] = {name: values[k] for name, values in lights.items()}
+        known = {name: values[k] for name, values in colors.items() if all(math.isfinite(v) for v in values[k])}
+        if known:
+            entry[OBJECT_COLOR_FACTOR] = known
         factors.append(entry)
     return factors
 
