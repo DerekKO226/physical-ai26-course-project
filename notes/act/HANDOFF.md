@@ -4,12 +4,12 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-12 23:20，第 13 次對話)
+## 最新 (2026-12-12 22:55，第 13 次對話)
 
 **這次做了什麼**：驗證門檻由使用者決定，spec 在 `my_specs/color_sorting/`。`sorting_v1` 300/300，驗證三軸都 met (§12.6)。`act_cs_v1` 300k 已練完。評估 4 組已跑完 (§12.7)：300k 見過 11/50、保留 10/50；200k 見過 7/50、保留 8/50。**動作接近 100% 都做到 (幾乎都抬起並一箱放一個)，但選箱子約等於亂選** (放對 29-39%，亂選 1/3)，所以見過和保留組合沒有差別。
 
 **正在跑的東西** (使用者 12-12 22:40 選「照建議」：P0 → P1 主線，同時準備 P2)：
-- 續訓 act_cs_v1 300k → 600k (pid 2870543，`outputs/train_act_cs_v1_resume600k.log`，預估 12-13 06:20 練完)。原本的 `chain_cs_resume.sh` 已停掉 (只停 bash，訓練程式照跑)，3 組 rollout 評估改成只評 600k 一組
+- 續訓 act_cs_v1 300k → 600k (pid 2870543，`outputs/train_act_cs_v1_resume600k.log`，預估 12-13 06:40 練完)。原本的 `chain_cs_resume.sh` 已停掉 (只停 bash，訓練程式照跑)，3 組 rollout 評估改成只評 600k 一組
 - `/c/pai/adv/chain_cs_next.sh` (log `chain_cs_next.log`)：等訓練程式結束 → rollout 600k 見過組合 50 集 → 錄 P0 驗證集 `sorting_val` 40 集 (seed 5) → rsync + check
 - `/c/pai/adv/chain_cs_paired.sh` (log `chain_cs_paired.log`)：等 chain_cs_next → 測試錄製成對資料 `sorting_paired_test` 12 集 (seed 6) → `check_sorting.py --paired` → **等 `/c/pai/adv/GO_PAIRED` 這個檔案出現** (使用者看過測試錄製才建立) → 正式錄製 `sorting_paired_v1` 300 集 (seed 7，約 11 小時) → 檢查 → 從頭訓練 `act_csp_v1` 300k
 - 背景 probe：400k / 500k / 600k checkpoint 一出現，就在 sorting_test 上跑 `latent_shortcut.py`
