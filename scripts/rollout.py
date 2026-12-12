@@ -152,6 +152,15 @@ parser.add_argument(
     help="Print observation and action tensor shapes around each local LeRobot inference call.",
 )
 parser.add_argument(
+    "--state_sorting_target",
+    action="store_true",
+    help=(
+        "Toy Blocks Color Sorting: append each block's target bin (one-hot, names target.<block>.<bin>, from"
+        " env.sorting_target_bin) to observation.state, for checkpoints trained on"
+        " scripts/advanced/add_sorting_target_state.py datasets."
+    ),
+)
+parser.add_argument(
     "--num_envs",
     type=int,
     default=1,
@@ -489,10 +498,13 @@ class LeRobotSyncPolicy:
         actions_per_chunk: int | None,
         device: str,
         debug_policy_shapes: bool = False,
+        extra_state_names: list[str] | None = None,
     ):
         self.device = device
         self.debug_policy_shapes = debug_policy_shapes
         self.state_joint_names = FRANKA_JOINT_NAMES
+        # Values appended to the joint positions in observation.state, read from observation_dict["extra_state"].
+        self.extra_state_names = list(extra_state_names or [])
         self.action_dim = 8
 
         self.lerobot_features = self._build_lerobot_features(camera_infos)
@@ -566,8 +578,8 @@ class LeRobotSyncPolicy:
         features = {
             "observation.state": {
                 "dtype": "float32",
-                "shape": (len(self.state_joint_names),),
-                "names": [f"{joint_name}.pos" for joint_name in self.state_joint_names],
+                "shape": (len(self.state_joint_names) + len(self.extra_state_names),),
+                "names": [f"{joint_name}.pos" for joint_name in self.state_joint_names] + self.extra_state_names,
             }
         }
         for camera_key, camera_image_shape in camera_infos.items():
@@ -594,6 +606,8 @@ class LeRobotSyncPolicy:
 
         for joint_index, joint_name in enumerate(self.state_joint_names):
             raw_observation[f"{joint_name}.pos"] = joint_pos[env_index, joint_index].item()
+        for i, name in enumerate(self.extra_state_names):
+            raw_observation[name] = float(cpu_observation["extra_state"][env_index, i])
 
         return raw_observation
 
@@ -680,6 +694,8 @@ class LeRobotSyncPolicy:
             key: observation_dict[key].cpu().numpy() for key in [*self.camera_keys, "joint_pos"]
         }
         cpu_observation["task_description"] = observation_dict["task_description"]
+        if self.extra_state_names:
+            cpu_observation["extra_state"] = observation_dict["extra_state"].cpu().numpy()
         obs_batch = []
         for env_index in range(num_envs):
             raw_observation = self._build_raw_observation(cpu_observation, env_index)
@@ -694,9 +710,23 @@ class LeRobotSyncPolicy:
         return torch.from_numpy(actions)
 
 
-def preprocess_obs_dict(obs_dict: dict, language_instruction: str):
+def preprocess_obs_dict(obs_dict: dict, language_instruction: str, extra_state: torch.Tensor | None = None):
     obs_dict["task_description"] = language_instruction
+    if extra_state is not None:
+        obs_dict["extra_state"] = extra_state
     return obs_dict
+
+
+SORTING_TARGET_NAMES = [
+    f"target.{block}.{b}" for block in ("bridge", "cylinder", "triangle") for b in ("bin_1", "bin_2", "bin_3")
+]
+
+
+def sorting_target_state(env) -> torch.Tensor:
+    """``(num_envs, 9)`` one-hot of each block's target bin (``SORTING_TARGET_NAMES`` order), the
+    ``scripts/advanced/add_sorting_target_state.py`` encoding."""
+    target = env.sorting_target_bin  # (num_envs, 3 blocks), bin index
+    return torch.nn.functional.one_hot(target, num_classes=3).float().flatten(1)
 
 
 def get_policy_type(policy_type_arg: str) -> str:
@@ -1046,6 +1076,7 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "episode_length_s": env_cfg.episode_length_s,
         "num_rerenders_on_reset": env_cfg.num_rerenders_on_reset,
         "render_on_demand": args_cli.render_on_demand,
+        "state_sorting_target": bool(args_cli.state_sorting_target),
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
@@ -1113,7 +1144,10 @@ def main():
         return getattr(env_cfg, "task_description", None)
 
     language_instruction = instructions()
-    policy_obs_dict = preprocess_obs_dict(obs_dict["policy"], language_instruction)
+    def extra_state():
+        return sorting_target_state(env) if args_cli.state_sorting_target else None
+
+    policy_obs_dict = preprocess_obs_dict(obs_dict["policy"], language_instruction, extra_state())
     camera_infos = get_camera_infos(env, policy_obs_dict)
     print(
         f"[rollout] camera_infos = {camera_infos}; loading policy...",
@@ -1127,6 +1161,7 @@ def main():
         actions_per_chunk=args_cli.policy_action_horizon,
         device=args_cli.device,
         debug_policy_shapes=args_cli.debug_policy_shapes,
+        extra_state_names=SORTING_TARGET_NAMES if args_cli.state_sorting_target else None,
     )
 
     progress = EpisodeProgress(env, env_cfg)
@@ -1240,7 +1275,7 @@ def main():
                     render_check(env, int(env.episode_length_buf[0].item()), check_cameras)
                 round_start_check = False
                 policy_obs_dict = preprocess_obs_dict(
-                    obs_dict["policy"], language_instruction
+                    obs_dict["policy"], language_instruction, extra_state()
                 )
                 actions = policy.get_action(policy_obs_dict).to(env.device)
                 if render_on_demand > 0:
