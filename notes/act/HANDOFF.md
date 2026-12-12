@@ -4,17 +4,13 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-12 14:32，第 13 次對話)
+## 最新 (2026-12-12 18:45，第 13 次對話)
 
-**這次做了什麼**：驗證門檻由使用者決定，spec 在 `my_specs/color_sorting/`。`sorting_v1` 300/300，check OK，驗證三軸都 met (§12.6)。`act_cs_v1` 300k 在 14:22 練完 (loss 0.023；前段因 Windows 開遊戲變慢，關掉後回到 9 steps/s)。Windows clone 已 pull 到 `5272206`，checkpoint 複製到 Windows 的 `outputs/train/act_cs_v1_{200k,300k}_te` (te k 0.01)。冒煙測試 1 集 (`outputs/rollout/20261212-142556.jsonl`)：progress 和 factors 欄位都正確。結果 0/1：三個都抬起，cylinder 放對，bridge 和 triangle 互放錯箱。**注意 `--eval_rounds` 是集數，不是輪數**。
+**這次做了什麼**：驗證門檻由使用者決定，spec 在 `my_specs/color_sorting/`。`sorting_v1` 300/300，驗證三軸都 met (§12.6)。`act_cs_v1` 300k 已練完。評估 4 組已跑完 (§12.7)：300k 見過 11/50、保留 10/50；200k 見過 7/50、保留 8/50。**動作接近 100% 都做到 (幾乎都抬起並一箱放一個)，但選箱子約等於亂選** (放對 29-39%，亂選 1/3)，所以見過和保留組合沒有差別。
 
-**正在跑的東西**：
-- 評估鏈 `/c/pai/adv/chain_cs_eval.sh` (副本 `raw/advanced/`；log `/c/pai/adv/chain_cs_eval.log`)，14:30 開始：300k seen → 300k heldout → 200k seen → 200k heldout，每組 50 集、seed 42。各組 log 在 `/c/pai/adv/cs_v1_*_s42.log`，結束時印 `all done`
-- 背景 waiter：等 `chain_cs_eval.log` 出現 `all done`
+**正在跑的東西**：無 (GPU 閒置)。Windows clone 在 `5272206`。
 
-**接下來**：
-1. 評估完：把各組 jsonl rsync 到 WSL，彙整每個積木 抬起 / 放對 / 放錯 / 掉外面、顏色混淆矩陣、Wilson CI。`store.py compare --store stores/sorting_v1 --spec my_specs/color_sorting/*.ttl --rollout-log <jsonl>` (跑完刪 findings)。結果寫 §12.7
-2. 失敗如果主要是放錯箱：policy 可能沒有照顏色決定目標。先看放錯是不是有固定模式 (例如照示範的順序或位置放)，再提改進方向，問使用者
+**接下來**：等使用者決定改進方向 (已提出選項，見對話)。候選：(a) 從 300k 續訓到 600k，看選箱是否繼續變好 (300k 比 200k 好一點)；(b) 把 task 的顏色資訊直接給 policy (ACT 不讀文字)；(c) 加資料。一次只改一個變因
 
 **要使用者決定的事**：
 - 資料量實驗的資料量 (做法已定：各自從頭練；之後再做)
@@ -40,7 +36,7 @@
 ### 流程 (← 現在位置)
 1-4. 物件、任務、畫面、state machine ✔ 5. 測試錄製 + 使用者確認 ✔ (§12.4)
 6. 資料驗證工具：Color Assignment 軸 ✔ (§12.5)；sorting_v1 驗證三軸都 met ✔ (§12.6)
-7. 正式錄製 300 eps ✔ (§12.6) → 8. 訓練 act_cs_v1 300k ✔ → 9. **評估 (見過 / 保留) 進行中 ←** → 10. 資料量實驗 (之後)
+7. 正式錄製 300 eps ✔ (§12.6) → 8. 訓練 act_cs_v1 300k ✔ → 9. 評估 (見過 / 保留) ✔ (§12.7)：選箱子約等於亂選 **← 決定改進方向** → 10. 資料量實驗 (之後)
 
 ### 評估設計 (使用者同意)
 | 層 | 評估檔 | 測什麼 |
