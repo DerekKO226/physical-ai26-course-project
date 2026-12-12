@@ -7,7 +7,11 @@ arm (entry lesson: long holds in demos made the policy stall, experiment_log 10.
 block start positions, how many of the 16 training color sets the first 75 / 150 / all episodes cover. Decodes both
 videos at the first and last frame of a few episodes.
 
-Usage (WSL, repo root): .venv/bin/python notes/act/raw/advanced/check_sorting.py datasets/local/<ds>
+--paired (layout_repeats = 3 recordings): same start positions are expected instead of flagged. Episodes are grouped
+by start positions; within a group the light must be the same and no block may go to the same bin twice (a full group
+of 3 sends each block to each bin once). Group sizes are reported (fewer than 3 when a demo was dropped or at the end).
+
+Usage (WSL, repo root): .venv/bin/python notes/act/raw/advanced/check_sorting.py datasets/local/<ds> [--paired]
 """
 
 import argparse
@@ -30,6 +34,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("root")
 parser.add_argument("--max_joint_jump", type=float, default=0.05)
 parser.add_argument("--max_hold", type=int, default=30, help="frames; longer static arm stretches are flagged")
+parser.add_argument("--paired", action="store_true", help="paired layouts (layout_repeats = 3), see the docstring")
 args = parser.parse_args()
 
 
@@ -55,7 +60,7 @@ def longest_hold(s, thr=0.003):
 
 data = read("data").sort_values("index")
 eps = read("meta/episodes").sort_values("episode_index")
-problems, starts, sets, holds, lengths = [], [], [], [], []
+problems, starts, sets, holds, lengths, lights, targets = [], [], [], [], [], [], []
 for _, ep in eps.iterrows():
     e = int(ep.episode_index)
     d = data[data.episode_index == e]
@@ -92,12 +97,40 @@ for _, ep in eps.iterrows():
         if len(inside) != 1 or colors[inside[0]] != colors[b]:
             problems.append(f"ep {e}: {colors[b]} {b} ended at {np.round(end, 3)} (bins {inside})")
     starts.append(np.concatenate([np.asarray(d[f"object_position.{b}"].iloc[0])[:2] for b in BLOCKS]))
+    lights.append(np.asarray(d["lighting.rect_light"].iloc[0], dtype=float))
+    bin_of = {colors[k]: i for i, k in enumerate(BINS)}
+    targets.append(tuple(bin_of.get(colors[b], -1) for b in BLOCKS))
 
 starts = np.array(starts)
+groups = []  # lists of episode positions with the same start positions
 for i in range(len(starts)):
-    for j in range(i + 1, len(starts)):
-        if np.abs(starts[i] - starts[j]).max() < 1e-4:
-            problems.append(f"episodes {i} and {j} have the same block start positions")
+    for g in groups:
+        if np.abs(starts[g[0]] - starts[i]).max() < 1e-4:
+            g.append(i)
+            break
+    else:
+        groups.append([i])
+if not args.paired:
+    for g in groups:
+        if len(g) > 1:
+            problems.append(f"episodes {g} have the same block start positions")
+else:
+    sizes = pd.Series([len(g) for g in groups]).value_counts().sort_index()
+    print(f"paired: {len(groups)} layouts; layouts by episode count {({int(k): int(v) for k, v in sizes.items()})}")
+    for g in groups:
+        if len(g) > 3:
+            problems.append(f"layout of episodes {g}: {len(g)} episodes (> 3)")
+        if any(np.abs(lights[i] - lights[g[0]]).max() > 1e-3 for i in g):
+            problems.append(f"layout of episodes {g}: light differs within the layout")
+        for b, name in enumerate(BLOCKS):
+            bins = [targets[i][b] for i in g]
+            if len(set(bins)) != len(bins):
+                problems.append(f"layout of episodes {g}: {name} goes to bins {bins} (repeated)")
+    per_bin = np.zeros((3, 3), int)
+    for t in targets:
+        for b in range(3):
+            per_bin[b, t[b]] += 1
+    print("paired: episodes per (block, target bin):", {name: per_bin[b].tolist() for b, name in enumerate(BLOCKS)})
 
 print(f"{len(eps)} episodes, {len(data)} frames; length min/median/max {min(lengths)}/{int(np.median(lengths))}/{max(lengths)}")
 print(f"longest static arm stretch (frames): median {int(np.median(holds))}, max {max(holds)}")

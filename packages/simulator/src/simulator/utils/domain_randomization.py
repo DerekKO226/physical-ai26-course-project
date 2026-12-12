@@ -61,20 +61,69 @@ class randomize_light(ManagerTermBase):
         if not is_env_scoped(env.scene, asset_cfg.name):
             prims = prims[:1]
 
-        rng = self._rng
         for prim in prims:
-            prim.GetAttribute("inputs:intensity").Set(rng.uniform(*intensity_range))
+            _apply_light(prim, _sample_light(self._rng, intensity_range, color_variation, textures, color_temperature_range))
 
-            offsets = [rng.uniform(-color_variation, color_variation) for _ in range(3)]
-            avg = sum(offsets) / 3
-            prim.GetAttribute("inputs:color").Set(tuple(max(0.0, min(1.0, 0.75 + o - avg)) for o in offsets))
 
-            if color_temperature_range is not None:
-                prim.GetAttribute("inputs:enableColorTemperature").Set(True)
-                prim.GetAttribute("inputs:colorTemperature").Set(rng.uniform(*color_temperature_range))
+def _sample_light(rng, intensity_range, color_variation, textures, color_temperature_range) -> dict:
+    """One light sample (the draws, in order, of ``randomize_light``)."""
+    values = {"intensity": rng.uniform(*intensity_range)}
+    offsets = [rng.uniform(-color_variation, color_variation) for _ in range(3)]
+    avg = sum(offsets) / 3
+    values["color"] = tuple(max(0.0, min(1.0, 0.75 + o - avg)) for o in offsets)
+    if color_temperature_range is not None:
+        values["color_temperature"] = rng.uniform(*color_temperature_range)
+    if textures:
+        values["texture"] = rng.choice(textures)
+    return values
 
-            if textures:
-                prim.GetAttribute("inputs:texture:file").Set(rng.choice(textures))
+
+def _apply_light(prim, values: dict) -> None:
+    prim.GetAttribute("inputs:intensity").Set(values["intensity"])
+    prim.GetAttribute("inputs:color").Set(values["color"])
+    if "color_temperature" in values:
+        prim.GetAttribute("inputs:enableColorTemperature").Set(True)
+        prim.GetAttribute("inputs:colorTemperature").Set(values["color_temperature"])
+    if "texture" in values:
+        prim.GetAttribute("inputs:texture:file").Set(values["texture"])
+
+
+class randomize_light_layouts(randomize_light):
+    """``randomize_light`` that keeps each light sample for ``repeats`` consecutive resets of its env.
+
+    For paired demonstrations: the same scene layout is recorded several times with only another factor (e.g. the
+    object colors) changed. Each prim (one per env, or the shared one of a global light) counts its own resets.
+    """
+
+    def __init__(self, cfg: EventTerm, env: ManagerBasedEnv):
+        super().__init__(cfg, env)
+        self._count: dict[str, int] = {}
+        self._values: dict[str, dict] = {}
+
+    def __call__(
+        self,
+        env: ManagerBasedEnv,
+        env_ids: torch.Tensor | None,
+        intensity_range: tuple[float, float],
+        color_variation: float,
+        textures: list[str],
+        color_temperature_range: tuple[float, float] | None = None,
+        asset_cfg: SceneEntityCfg = SceneEntityCfg("light"),
+        repeats: int = 1,
+    ):
+        from .scene_factors import env_prims, is_env_scoped
+
+        ids = range(env.num_envs) if env_ids is None else sorted(env_ids.tolist())
+        prims = env_prims(env.scene, asset_cfg.name, ids)
+        if not is_env_scoped(env.scene, asset_cfg.name):
+            prims = prims[:1]
+        for prim in prims:
+            key = str(prim.GetPath())
+            count = self._count.get(key, 0)
+            if count % repeats == 0:
+                self._values[key] = _sample_light(self._rng, intensity_range, color_variation, textures, color_temperature_range)
+            self._count[key] = count + 1
+            _apply_light(prim, self._values[key])
 
 
 def randomize_light_conditions(
@@ -83,18 +132,21 @@ def randomize_light_conditions(
     color_variation: float = 0.4,
     textures: list[str] | None = None,
     color_temperature_range: tuple[float, float] | None = None,
+    repeats: int = 1,
 ) -> EventTerm:
-    return EventTerm(
-        func=randomize_light,
-        mode="reset",
-        params={
-            "asset_cfg": SceneEntityCfg(name),
-            "intensity_range": intensity_range,
-            "color_variation": color_variation,
-            "textures": textures if textures is not None else DEFAULT_HDR_TEXTURES,
-            "color_temperature_range": color_temperature_range,
-        },
-    )
+    """Reset event: random light; with ``repeats`` > 1 each sample is kept for that many resets of its env."""
+    params = {
+        "asset_cfg": SceneEntityCfg(name),
+        "intensity_range": intensity_range,
+        "color_variation": color_variation,
+        "textures": textures if textures is not None else DEFAULT_HDR_TEXTURES,
+        "color_temperature_range": color_temperature_range,
+    }
+    if repeats == 1:
+        return EventTerm(func=randomize_light, mode="reset", params=params)
+    if repeats < 1:
+        raise ValueError(f"repeats must be >= 1, got {repeats}")
+    return EventTerm(func=randomize_light_layouts, mode="reset", params={**params, "repeats": repeats})
 
 
 class choose_object_references(ManagerTermBase):
@@ -150,6 +202,17 @@ def reset_objects_apart(
     between root positions) is resampled, up to ``max_retries`` times. If it is still too close after
     that, the last sample is used.
     """
+    _write_object_offsets(env, env_ids, _sample_apart_offsets(env, env_ids, pose_ranges, min_distance, max_retries))
+
+
+def _sample_apart_offsets(
+    env: ManagerBasedEnv,
+    env_ids: torch.Tensor,
+    pose_ranges: dict[str, dict[str, tuple[float, float]]],
+    min_distance: float,
+    max_retries: int,
+) -> dict[str, torch.Tensor]:
+    """Object name -> ``(len(env_ids), 6)`` pose offsets (x, y, z, roll, pitch, yaw), see ``reset_objects_apart``."""
     names = list(pose_ranges)
     device = env.device
     num = len(env_ids)
@@ -180,21 +243,58 @@ def reset_objects_apart(
         for name in names:
             offsets[name][redo] = resampled[name]
         redo = redo[too_close(resampled, redo)]
+    return offsets
 
-    for name in names:
+
+def _write_object_offsets(env: ManagerBasedEnv, env_ids: torch.Tensor, offsets: dict[str, torch.Tensor]) -> None:
+    for name, offset in offsets.items():
         asset = env.scene[name]
-        root = defaults[name]
-        positions = root[:, 0:3] + env.scene.env_origins[env_ids] + offsets[name][:, 0:3]
-        rotations = math_utils.quat_from_euler_xyz(offsets[name][:, 3], offsets[name][:, 4], offsets[name][:, 5])
+        root = asset.data.default_root_state[env_ids].clone()
+        positions = root[:, 0:3] + env.scene.env_origins[env_ids] + offset[:, 0:3]
+        rotations = math_utils.quat_from_euler_xyz(offset[:, 3], offset[:, 4], offset[:, 5])
         orientations = math_utils.quat_mul(root[:, 3:7], rotations)
         asset.write_root_pose_to_sim(torch.cat([positions, orientations], dim=-1), env_ids=env_ids)
         asset.write_root_velocity_to_sim(root[:, 7:13], env_ids=env_ids)
+
+
+class reset_objects_apart_layouts(ManagerTermBase):
+    """``reset_objects_apart`` that keeps each env's sample for ``repeats`` consecutive resets of that env.
+
+    For paired demonstrations (see ``randomize_light_layouts``). Each env counts its own resets.
+    """
+
+    def __init__(self, cfg: EventTerm, env: ManagerBasedEnv):
+        super().__init__(cfg, env)
+        self._count = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)
+        self._offsets = {
+            name: torch.zeros(env.num_envs, 6, device=env.device) for name in cfg.params["pose_ranges"]
+        }
+
+    def __call__(
+        self,
+        env: ManagerBasedEnv,
+        env_ids: torch.Tensor | None,
+        pose_ranges: dict[str, dict[str, tuple[float, float]]],
+        min_distance: float,
+        max_retries: int,
+        repeats: int,
+    ):
+        if env_ids is None:
+            env_ids = torch.arange(env.num_envs, device=env.device)
+        fresh = env_ids[self._count[env_ids] % repeats == 0]
+        if len(fresh) > 0:
+            sampled = _sample_apart_offsets(env, fresh, pose_ranges, min_distance, max_retries)
+            for name in self._offsets:
+                self._offsets[name][fresh] = sampled[name]
+        self._count[env_ids] += 1
+        _write_object_offsets(env, env_ids, {name: self._offsets[name][env_ids] for name in self._offsets})
 
 
 def randomize_objects_apart(
     pose_ranges: dict[str, dict[str, tuple[float, float]]],
     min_distance: float,
     max_retries: int = 5,
+    repeats: int = 1,
 ) -> EventTerm:
     """Reset event: uniform random poses for several objects, resampled when two spawn too close.
 
@@ -203,9 +303,11 @@ def randomize_objects_apart(
             from the object's ``init_state``.
         min_distance: Smallest allowed xy distance (m) between any two of these objects' root positions.
         max_retries: How many times an env with objects too close is resampled.
+        repeats: Keep each env's sample for this many consecutive resets of that env (paired demonstrations).
     """
-    return EventTerm(
-        func=reset_objects_apart,
-        mode="reset",
-        params={"pose_ranges": pose_ranges, "min_distance": min_distance, "max_retries": max_retries},
-    )
+    params = {"pose_ranges": pose_ranges, "min_distance": min_distance, "max_retries": max_retries}
+    if repeats == 1:
+        return EventTerm(func=reset_objects_apart, mode="reset", params=params)
+    if repeats < 1:
+        raise ValueError(f"repeats must be >= 1, got {repeats}")
+    return EventTerm(func=reset_objects_apart_layouts, mode="reset", params={**params, "repeats": repeats})

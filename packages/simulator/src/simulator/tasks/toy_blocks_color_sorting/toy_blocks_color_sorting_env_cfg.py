@@ -144,6 +144,9 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
     color_sets: list[tuple[str, str, str]] = list(TRAIN_COLOR_SETS)
     # Start-position range of every block (m, offsets from BLOCK_START_POS).
     block_xy_range: float = 0.05
+    # Episodes per layout (block positions, light) of each env; > 1 records paired demonstrations whose bins form a
+    # Latin square (sorting.assign_sorting_colors), so that only the colors tell the bin.
+    layout_repeats: int = 1
 
     def task_text(self, env, env_id: int = 0) -> str:
         if not hasattr(env, "sorting_block_colors"):
@@ -187,6 +190,7 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
                 randomize_objects_apart(
                     pose_ranges={name: {"x": (-r, r), "y": (-r, r), "z": (0.0, 0.0)} for name in BLOCK_NAMES},
                     min_distance=0.08,
+                    repeats=self.layout_repeats,
                 ),
                 randomize_light_conditions(
                     "rect_light",
@@ -194,7 +198,15 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
                     color_variation=0.0,
                     textures=[],
                     color_temperature_range=(3000.0, 6500.0),
+                    repeats=self.layout_repeats,
                 ),
-                assign_sorting_colors_event(self.color_sets),
+                assign_sorting_colors_event(self.color_sets, self.layout_repeats),
             ],
         )
+
+
+@configclass
+class ToyBlocksColorSortingPairedEnvCfg(ToyBlocksColorSortingEnvCfg):
+    """Paired demonstrations: each layout recorded three times, every block going once to every bin."""
+
+    layout_repeats: int = 3

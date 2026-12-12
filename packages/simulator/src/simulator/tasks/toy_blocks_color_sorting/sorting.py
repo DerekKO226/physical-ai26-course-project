@@ -11,6 +11,10 @@ The assignment of the current episode is kept on the env:
 - ``env.sorting_bin_colors[env_id]``: ``{bin: color name}``;
 - ``env.sorting_target_bin``: ``(num_envs, num_blocks)`` long tensor, the index (in ``BIN_NAMES`` order) of the
   bin each block (in ``BLOCK_NAMES`` order) belongs in.
+
+Paired demonstrations (``layout_repeats`` = 3): each env keeps its layout (block positions, light) for three
+consecutive episodes, and over those three the bins are assigned as a Latin square, so that every block goes to
+every bin once. The layout then tells nothing about the bin; only the colors do.
 """
 
 from __future__ import annotations
@@ -73,6 +77,12 @@ class assign_sorting_colors(ManagerTermBase):
 
     Samples come from a private RNG seeded with ``env.cfg.seed``, as in ``randomize_light``, so the color sequence
     is reproducible for a given seed and independent of the other random draws.
+
+    With ``layout_repeats`` = n > 1 (paired demonstrations; n <= number of bins), each env's resets come in groups
+    of n: the first draws a random bin order of the blocks and an order of n distinct cyclic shifts; reset r of the
+    group sends block b to bin ``(base[b] + shift[r]) % num_bins``. So within a group no block goes to the same bin
+    twice (with n = 3, each block goes to each bin once). The color set and which block gets which of its colors are
+    drawn anew at every reset; the bins get the colors that the assignment asks for.
     """
 
     def __init__(self, cfg: EventTerm, env: ManagerBasedEnv):
@@ -84,12 +94,18 @@ class assign_sorting_colors(ManagerTermBase):
         if unknown or any(len(set(s)) != len(BLOCK_NAMES) for s in color_sets):
             raise ValueError(f"color_sets must hold {len(BLOCK_NAMES)} distinct colors of {list(PALETTE)}; got {color_sets}")
         self._color_sets = [tuple(s) for s in color_sets]
+        self._repeats = int(cfg.params.get("layout_repeats") or 1)
+        if not 1 <= self._repeats <= len(BIN_NAMES):
+            raise ValueError(f"layout_repeats must be in 1..{len(BIN_NAMES)}; got {self._repeats}")
+        self._count = [0] * env.num_envs
+        self._base = [list(range(len(BLOCK_NAMES))) for _ in range(env.num_envs)]
+        self._shifts = [list(range(len(BIN_NAMES))) for _ in range(env.num_envs)]
         default_blocks = dict(zip(BLOCK_NAMES, self._color_sets[0]))
         env.sorting_block_colors = [dict(default_blocks) for _ in range(env.num_envs)]
         env.sorting_bin_colors = [dict(zip(BIN_NAMES, self._color_sets[0])) for _ in range(env.num_envs)]
         env.sorting_target_bin = torch.arange(len(BLOCK_NAMES), device=env.device).repeat(env.num_envs, 1)
 
-    def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None):
+    def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None, layout_repeats=None):
         import omni.usd
 
         from simulator.utils.scene_factors import object_prim_path
@@ -97,23 +113,44 @@ class assign_sorting_colors(ManagerTermBase):
         stage = omni.usd.get_context().get_stage()
         ids = range(env.num_envs) if env_ids is None else sorted(env_ids.tolist())
         for env_id in ids:
-            colors = list(self._rng.choice(self._color_sets))
-            self._rng.shuffle(colors)
-            block_colors = dict(zip(BLOCK_NAMES, colors))
-            bin_order = list(colors)
-            self._rng.shuffle(bin_order)
-            bin_colors = dict(zip(BIN_NAMES, bin_order))
+            block_colors, bin_colors = self.draw(env_id)
             env.sorting_block_colors[env_id] = block_colors
             env.sorting_bin_colors[env_id] = bin_colors
+            bin_order = [bin_colors[b] for b in BIN_NAMES]
             for b, block in enumerate(BLOCK_NAMES):
                 env.sorting_target_bin[env_id, b] = bin_order.index(block_colors[block])
             for name, color in {**block_colors, **bin_colors}.items():
                 _set_diffuse(stage, object_prim_path(env.scene, name, env_id), PALETTE[color])
 
+    def draw(self, env_id: int) -> tuple[dict[str, str], dict[str, str]]:
+        """The next ``({block: color}, {bin: color})`` of env ``env_id`` (see the class docstring)."""
+        colors = list(self._rng.choice(self._color_sets))
+        self._rng.shuffle(colors)
+        block_colors = dict(zip(BLOCK_NAMES, colors))
+        if self._repeats == 1:
+            bin_order = list(colors)
+            self._rng.shuffle(bin_order)
+            return block_colors, dict(zip(BIN_NAMES, bin_order))
+        r = self._count[env_id] % self._repeats
+        self._count[env_id] += 1
+        if r == 0:
+            self._rng.shuffle(self._base[env_id])
+            self._rng.shuffle(self._shifts[env_id])
+        shift = self._shifts[env_id][r]
+        bin_order = [None] * len(BIN_NAMES)
+        for b, block in enumerate(BLOCK_NAMES):
+            bin_order[(self._base[env_id][b] + shift) % len(BIN_NAMES)] = block_colors[block]
+        return block_colors, dict(zip(BIN_NAMES, bin_order))
 
-def assign_sorting_colors_event(color_sets: list[tuple[str, str, str]] | None = None) -> EventTerm:
-    """Reset event term for ``assign_sorting_colors``; ``color_sets`` limits the draws (None: all 20 sets)."""
-    return EventTerm(func=assign_sorting_colors, mode="reset", params={"color_sets": color_sets})
+
+def assign_sorting_colors_event(
+    color_sets: list[tuple[str, str, str]] | None = None, layout_repeats: int = 1
+) -> EventTerm:
+    """Reset event term for ``assign_sorting_colors``; ``color_sets`` limits the draws (None: all 20 sets);
+    ``layout_repeats`` > 1 assigns the bins of consecutive resets as a Latin square (paired demonstrations)."""
+    return EventTerm(
+        func=assign_sorting_colors, mode="reset", params={"color_sets": color_sets, "layout_repeats": layout_repeats}
+    )
 
 
 def _inside_bin(env, block: str, bin_index: torch.Tensor, x_range, y_range, z_range) -> torch.Tensor:
