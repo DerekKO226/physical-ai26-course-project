@@ -4,18 +4,17 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-12 04:50，第 13 次對話，使用者 /away)
+## 最新 (2026-12-12 14:32，第 13 次對話)
 
-**這次做了什麼**：使用者定了驗證門檻 (顏色每色 >= 30、每組 >= 10；位置/光照照 entry)，spec 填在 `my_specs/color_sorting/*.ttl`。`sorting_v1` 錄完 300/300 (04:24)，check OK，資料驗證三軸都 met，詳見 experiment_log §12.6。commit 都在本地 `act` 上，沒有推。Windows clone 仍在 `02cc3fb`。
+**這次做了什麼**：驗證門檻由使用者決定，spec 在 `my_specs/color_sorting/`。`sorting_v1` 300/300，check OK，驗證三軸都 met (§12.6)。`act_cs_v1` 300k 在 14:22 練完 (loss 0.023；前段因 Windows 開遊戲變慢，關掉後回到 9 steps/s)。Windows clone 已 pull 到 `5272206`，checkpoint 複製到 Windows 的 `outputs/train/act_cs_v1_{200k,300k}_te` (te k 0.01)。冒煙測試 1 集 (`outputs/rollout/20261212-142556.jsonl`)：progress 和 factors 欄位都正確。結果 0/1：三個都抬起，cylinder 放對，bridge 和 triangle 互放錯箱。**注意 `--eval_rounds` 是集數，不是輪數**。
 
 **正在跑的東西**：
-- 訓練 `act_cs_v1` 300k，04:25 開始 (`outputs/train_act_cs_v1.log`，每 20k 存 checkpoint，鏈 `/c/pai/adv/chain_cs_train.sh` 結束時印 `all done`)。**速度約 3.5 steps/s，只有 entry 的一半**：原因是 Windows 開著遊戲 PathOfExile.exe，佔 GPU 3D 約 56%。不是我們開的，不要關，要告訴使用者。照此速度約 12-13 04:00 完成；遊戲關掉後總長約 9-10 小時
-- 背景 waiter：等 `chain_cs_train.log` 出現 `all done`
+- 評估鏈 `/c/pai/adv/chain_cs_eval.sh` (副本 `raw/advanced/`；log `/c/pai/adv/chain_cs_eval.log`)，14:30 開始：300k seen → 300k heldout → 200k seen → 200k heldout，每組 50 集、seed 42。各組 log 在 `/c/pai/adv/cs_v1_*_s42.log`，結束時印 `all done`
+- 背景 waiter：等 `chain_cs_eval.log` 出現 `all done`
 
 **接下來**：
-1. 等訓練。Isaac Sim 這時可以開，但邊訓練邊 rollout 會互相拖慢 (runbook §6)，所以評估等訓練完再做
-2. 訓練完：Windows clone pull (runbook 指令；要先 pull，舊 code 沒有 `object_color` factor)，再評估見過組合和保留組合 (te k 0.01、rerender 5、checkpoint 200k / 300k)。`rollout.py` 的 sorting progress 欄位第一次真跑，先跑 1 輪確認欄位。log 用 `store.py compare --spec my_specs/color_sorting/...` 依顏色組合分組
-3. 跑 store.py 時，訓練中用 `.venv/bin/python`，不要用 `uv run`：`uv run` 會同步套件 (曾重裝 2 個)
+1. 評估完：把各組 jsonl rsync 到 WSL，彙整每個積木 抬起 / 放對 / 放錯 / 掉外面、顏色混淆矩陣、Wilson CI。`store.py compare --store stores/sorting_v1 --spec my_specs/color_sorting/*.ttl --rollout-log <jsonl>` (跑完刪 findings)。結果寫 §12.7
+2. 失敗如果主要是放錯箱：policy 可能沒有照顏色決定目標。先看放錯是不是有固定模式 (例如照示範的順序或位置放)，再提改進方向，問使用者
 
 **要使用者決定的事**：
 - 資料量實驗的資料量 (做法已定：各自從頭練；之後再做)
@@ -41,7 +40,7 @@
 ### 流程 (← 現在位置)
 1-4. 物件、任務、畫面、state machine ✔ 5. 測試錄製 + 使用者確認 ✔ (§12.4)
 6. 資料驗證工具：Color Assignment 軸 ✔ (§12.5)；sorting_v1 驗證三軸都 met ✔ (§12.6)
-7. 正式錄製 300 eps ✔ (§12.6) → 8. **訓練 act_cs_v1 300k 進行中 ←** → 9. 評估三層 → 10. 資料量實驗 (之後)
+7. 正式錄製 300 eps ✔ (§12.6) → 8. 訓練 act_cs_v1 300k ✔ → 9. **評估 (見過 / 保留) 進行中 ←** → 10. 資料量實驗 (之後)
 
 ### 評估設計 (使用者同意)
 | 層 | 評估檔 | 測什麼 |
