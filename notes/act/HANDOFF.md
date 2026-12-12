@@ -4,23 +4,25 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-12 18:45，第 13 次對話)
+## 最新 (2026-12-12 22:55，第 13 次對話)
 
 **這次做了什麼**：驗證門檻由使用者決定，spec 在 `my_specs/color_sorting/`。`sorting_v1` 300/300，驗證三軸都 met (§12.6)。`act_cs_v1` 300k 已練完。評估 4 組已跑完 (§12.7)：300k 見過 11/50、保留 10/50；200k 見過 7/50、保留 8/50。**動作接近 100% 都做到 (幾乎都抬起並一箱放一個)，但選箱子約等於亂選** (放對 29-39%，亂選 1/3)，所以見過和保留組合沒有差別。
 
-**正在跑的東西**：
-- 使用者 12-12 18:50 選了「續訓到 600k」。鏈 `/c/pai/adv/chain_cs_resume.sh` (副本 `raw/advanced/`；log `/c/pai/adv/chain_cs_resume.log`)，19:36 開始：從 300k 續訓到 600k (`outputs/train_act_cs_v1_resume600k.log`，同一個目錄 `outputs/train/act_cs_v1`；已確認從 step 300K、epoch 3.30 接續；進度條顯示的是剩餘步數)，約 10 小時 → 600k / 500k / 400k 只評估見過組合 (te k 0.01，每組 50 集，約 3 小時)。預估 12-13 09:00 左右跑完，結束時印 `all done`
-- 背景 waiter：等 `chain_cs_resume.log`
+**正在跑的東西** (使用者 12-12 22:40 選「照建議」：P0 → P1 主線，同時準備 P2)：
+- 續訓 act_cs_v1 300k → 600k (pid 2870543，`outputs/train_act_cs_v1_resume600k.log`，預估 12-13 06:20 練完)。原本的 `chain_cs_resume.sh` 已停掉 (只停 bash，訓練程式照跑)，3 組 rollout 評估改成只評 600k 一組
+- `/c/pai/adv/chain_cs_next.sh` (log `chain_cs_next.log`)：等訓練程式結束 → rollout 600k 見過組合 50 集 → 錄 P0 驗證集 `sorting_val` 40 集 (seed 5) → rsync + check
+- `/c/pai/adv/chain_cs_paired.sh` (log `chain_cs_paired.log`)：等 chain_cs_next → 測試錄製成對資料 `sorting_paired_test` 12 集 (seed 6) → `check_sorting.py --paired` → **等 `/c/pai/adv/GO_PAIRED` 這個檔案出現** (使用者看過測試錄製才建立) → 正式錄製 `sorting_paired_v1` 300 集 (seed 7，約 11 小時) → 檢查 → 從頭訓練 `act_csp_v1` 300k
+- 背景 probe：400k / 500k / 600k checkpoint 一出現，就在 sorting_test 上跑 `latent_shortcut.py`
+- Windows clone 已 pull 到 `d193e69` (含 P1 程式；repeats=1 時行為不變)
 
-- 背景 probe：400k / 500k / 600k checkpoint 一出現，就在 sorting_test 上跑 `latent_shortcut.py` (只用 CPU)
+**P1 實作** (`d193e69`)：`layout_repeats` (預設 1)；新 task `HCIS-ToyBlocksColorSorting-Paired-SingleArm-v0` (=3)：每個 env 的積木位置和光照連用 3 集，箱子用拉丁方陣分配 (每個積木在 3 集裡各去一個箱子)，顏色組合每集重抽。`domain_randomization.py` 新增 `reset_objects_apart_layouts` 和 `randomize_light_layouts`；repeats=1 時用原本的函式。測試 `tests/test_paired_layouts.py` (7 個)，全部 174 passed。跑測試要用 `.venv/bin/python -m pytest`，不要用 `make test` (會改套件)
 
-**診斷 (§12.8，12-12 23:30)**：選箱不是 latent 捷徑 (mu 塌縮)，是**死記訓練集**。訓練集上決定時刻 71% 選對，沒訓練過的 sorting_test 只有 39-42% (100k-300k 都一樣，多練沒用)。600k 大概也不會改善
+**診斷 (§12.8)**：選箱是死記訓練集。訓練集 71%，沒訓練過的 sorting_test 39-42%
 
-**接下來 (已向使用者提計畫，等他決定)**：
-- P0 驗證集：錄 `sorting_val` 40 集 (新 seed，約 1.5 小時)，之後每個模型先跑離線 probe (約 10 分鐘)，取代 4 小時的 rollout 初篩
-- P1 (主推，資料端)：「同一佈局、不同顏色」的成對資料 (例如 100 個佈局 x 3 種顏色分配 = 300 集)，讓位置和光照猜不出箱子，逼 policy 用顏色。要改 reset 和錄製的抽樣
-- P2 (保底)：把 task 文字解析成「每個積木的目標箱子」，加進 observation.state (9 維)。不用重錄 (從 object_color 欄位推出)，要改資料轉換和 rollout。成功率應接近 entry，但保留組合會變得沒意義
-- P3 (便宜的對照)：只用空間增強 (不加 hue / saturation)。不能消除位置線索，預期效果有限
+**接下來**：
+1. 測試錄製檢查完：看 `layouts by episode count` 是不是 4 組 × 3 集。如果第一組少一集，代表啟動時多 reset 了一次。做關鍵畫面給使用者看 (同一個佈局、3 種顏色)，使用者同意後 `touch /c/pai/adv/GO_PAIRED`
+2. P2 (保底，用 CPU 準備)：把每個積木的目標箱子 (one-hot 9 維) 加進 observation.state，資料從 object_color 推出，rollout 從 `env.sorting_target_bin` 取。程式還沒寫
+3. 驗證集錄好後，用 `latent_shortcut.py --root datasets/local/sorting_val` 當離線初篩
 
 **要使用者決定的事**：
 - 資料量實驗的資料量 (做法已定：各自從頭練；之後再做)
