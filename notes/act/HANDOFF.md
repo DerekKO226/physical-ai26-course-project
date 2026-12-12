@@ -4,7 +4,7 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-12 22:55，第 13 次對話)
+## 最新 (2026-12-12 23:20，第 13 次對話)
 
 **這次做了什麼**：驗證門檻由使用者決定，spec 在 `my_specs/color_sorting/`。`sorting_v1` 300/300，驗證三軸都 met (§12.6)。`act_cs_v1` 300k 已練完。評估 4 組已跑完 (§12.7)：300k 見過 11/50、保留 10/50；200k 見過 7/50、保留 8/50。**動作接近 100% 都做到 (幾乎都抬起並一箱放一個)，但選箱子約等於亂選** (放對 29-39%，亂選 1/3)，所以見過和保留組合沒有差別。
 
@@ -21,7 +21,7 @@
 
 **接下來**：
 1. 測試錄製檢查完：看 `layouts by episode count` 是不是 4 組 × 3 集。如果第一組少一集，代表啟動時多 reset 了一次。做關鍵畫面給使用者看 (同一個佈局、3 種顏色)，使用者同意後 `touch /c/pai/adv/GO_PAIRED`
-2. P2 (保底，用 CPU 準備)：把每個積木的目標箱子 (one-hot 9 維) 加進 observation.state，資料從 object_color 推出，rollout 從 `env.sorting_target_bin` 取。程式還沒寫
+2. P2 (保底) 程式已完成 (`da9cf6f`)：`scripts/advanced/add_sorting_target_state.py` 產生 `datasets/local/sorting_v1_tgt` (state 18 維 = 9 關節 + 每個積木的目標箱子 one-hot，已轉好、已抽查)；rollout 加 `--state_sorting_target`。測試 `tests/test_sorting_target_state.py` 確認兩邊編碼一致，全部 180 passed。**還沒訓練**：訓練 `act_cs_tgt_v1` 300k 用 `--dataset.repo_id=local/sorting_v1_tgt --dataset.root=datasets/local/sorting_v1_tgt`，時程等使用者決定 (可以和 P1 正式錄製同時跑，兩邊都會變慢)；評估時 Windows 要有 `--state_sorting_target`
 3. 驗證集錄好後，用 `latent_shortcut.py --root datasets/local/sorting_val` 當離線初篩
 
 **要使用者決定的事**：
