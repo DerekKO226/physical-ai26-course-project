@@ -4,7 +4,7 @@
 
 **建議提交 avg003**。課程公開環境 200/200，與本機重訓基準同為滿分，完成時間較短。若要研究擺放範圍，建議比較 edges。兩個模型都是單一 ACT，推論時不依場景、seed 或模擬器真值切換模型。
 
-[課程說明](../../README.md) · [早期實驗](results/early.csv) · [v6 逐回合表](results/episodes.csv) · [配對與失敗細節](results/audit-1213.json) · [重現指令](RUN.md)
+[下載 avg003 模型](https://huggingface.co/Mumi5487/toy-blocks-act-avg003) · [課程說明](../../README.md) · [早期實驗](results/early.csv) · [v6 逐回合表](results/episodes.csv) · [配對與失敗細節](results/audit-1213.json) · [重現指令](RUN.md)
 
 ## 1. 先用小資料找出失敗原因
 
