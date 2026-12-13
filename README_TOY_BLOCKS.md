@@ -41,6 +41,88 @@
 | v3 70k | toy-blocks-v3（122 集），從頭訓練 | 20/30 | 16/30 | 17/30 | 53/90，比 v2 差 |
 | v3 80k | toy-blocks-v3 | 2/30 | | | |
 
+## 從頭重現（五個步驟）
+
+以下指令都在 repo 根目錄執行。我們使用的機器是 Ubuntu、RTX 3060 12 GB、driver 570 以上，比課程建議的 16 GB 小，但收集、訓練、評估都能跑。
+
+### 1. 建構環境
+
+```bash
+git clone -b toy-blocks-v2 git@github.com:DerekKO226/physical-ai26-course-project.git
+cd physical-ai26-course-project
+make install-gen   # 一般環境 .venv：訓練、資料檢查、hf 指令（需要先裝 uv 和 ffmpeg，缺少時會提示安裝指令）
+make install-sim   # 模擬器環境 .venv-sim：Isaac Sim 5.1，下載約 20 GB
+```
+
+- 收集資料和評估要用模擬器環境：每開一個新的終端機，先執行 `source scripts/sim_env.sh`。
+- 訓練和 `hf` 指令用一般環境：`.venv/bin/...`，或 `source .venv/bin/activate`。
+- 細節和常見問題見原專案的 [docs/getting_started.md](docs/getting_started.md)。
+
+### 2. 收集資料（可跳過，直接用第 3 步下載）
+
+在模擬器環境中執行，175 集是分兩次收的：
+
+```bash
+source scripts/sim_env.sh
+# 第一次：150 次嘗試，只存成功的，得到 106 集
+python scripts/datagen/generate.py --task HCIS-ToyBlocksCollection-SingleArm-v0 \
+  --num_demos 150 --device cuda --enable_cameras --headless --record \
+  --use_lerobot_recorder --lerobot_dataset_repo_id local/toy-blocks-v2
+# 第二次：接著收，--num_demos 是「現有集數 + 這次的嘗試次數」，94 次嘗試成功 69 次，得到 175 集
+python scripts/datagen/generate.py --task HCIS-ToyBlocksCollection-SingleArm-v0 \
+  --num_demos 200 --resume --seed 905 --device cuda --enable_cameras --headless --record \
+  --use_lerobot_recorder --lerobot_dataset_repo_id local/toy-blocks-v2
+```
+
+- 資料會存到 `datasets/local/toy-blocks-v2`。
+- 收完可以檢查涵蓋範圍：
+  `uv run python scripts/store.py ingest --dataset datasets/local/toy-blocks-v2`，
+  再執行 `uv run python scripts/store.py verify --store stores/toy-blocks-v2 --spec my_specs/toy_object_pose.ttl`。
+- 收集時用到的場景設定見下方「資料怎麼收」。
+
+### 3. 資料集位置
+
+- Hugging Face：[ashleeeeeyyyyy/toy-blocks-v2](https://huggingface.co/datasets/ashleeeeeyyyyy/toy-blocks-v2)
+  - LeRobot v3.0 格式，175 集，424,375 幀，60 fps，2.66 GB。
+  - 輸入是手臂關節狀態，加上 `wrist`、`front` 兩個相機（480×640）。
+- 下載到我們腳本預設的位置：
+
+```bash
+.venv/bin/hf download ashleeeeeyyyyy/toy-blocks-v2 --repo-type dataset --local-dir datasets/local/toy-blocks-v2
+```
+
+repo 目前是私人的，要先 `hf auth login`，並且被加入權限。
+
+### 4. 訓練模型
+
+```bash
+run/train_act.sh local/toy-blocks-v2 toy_act_v2b 80000 --save_freq=10000
+```
+
+- 每 10k 步存一次，輸出在 `outputs/train/toy_act_v2b/checkpoints/<步數>/pretrained_model`。
+- 最佳的是 060000。70k、80k 反而變差，所以要逐一評估 checkpoint。
+- RTX 3060 上約 3.5 步/秒，80k 步約 6.5 小時。
+- 超參數見下方「訓練」。
+
+如果不想自己訓練，可以直接下載我們的權重 [ashleeeeeyyyyy/toy-act-v2b](https://huggingface.co/ashleeeeeyyyyy/toy-act-v2b)：
+
+```bash
+.venv/bin/hf download ashleeeeeyyyyy/toy-act-v2b --local-dir outputs/train/toy_act_v2b/checkpoints/060000/pretrained_model
+```
+
+### 5. 模型評估
+
+```bash
+run/rollout_act.sh toy_act_v2b 30 060000 --rerender_on_reset 2 --seed 42 --video_dir outputs/videos/v2b_60k_s42
+```
+
+- 參數依序是：訓練名稱、集數、checkpoint，後面接 `scripts/rollout.py` 的參數。
+- 任務預設是 `eval/toy_blocks_collection_eval.py`。
+- 最後一行會印出 `Final success rate`。
+- 我們的 90/90 是 `--seed` 分別為 42、7、123 各跑 30 集。每 30 集約 1–1.5 小時。
+- `--rerender_on_reset 2` 是第一幀修正，原因見下方「第一幀 bug」。
+- `--video_dir` 會為每一集存 front 和 wrist 影片，並寫出每個積木的結果 `blocks.jsonl`。
+
 ## 資料怎麼收
 
 示範動作由助教的 `ToyBlocksCollectionStateMachine` 自動產生（`scripts/datagen/generate.py`），只保留成功的示範。
