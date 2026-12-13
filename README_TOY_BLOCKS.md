@@ -16,8 +16,8 @@
 | 123 | 30/30 | 100% |
 | **合計** | **90/90** | **100%**（Wilson 95% CI 約 96–100%） |
 
-- 資料集（Hugging Face，私人）：[ashleeeeeyyyyy/toy-blocks-v2](https://huggingface.co/datasets/ashleeeeeyyyyy/toy-blocks-v2)，175 集，424,375 幀，60 fps。
-- 模型權重（Hugging Face，私人）：[ashleeeeeyyyyy/toy-act-v2b](https://huggingface.co/ashleeeeeyyyyy/toy-act-v2b)。
+- 資料集（Hugging Face，公開）：[ashleeeeeyyyyy/toy-blocks-v2](https://huggingface.co/datasets/ashleeeeeyyyyy/toy-blocks-v2)，175 集，424,375 幀，60 fps。
+- 模型權重（Hugging Face，公開）：[ashleeeeeyyyyy/toy-act-v2b](https://huggingface.co/ashleeeeeyyyyy/toy-act-v2b)。
 - 成功的定義是三個積木都在箱子內。
 - 60k 這個 checkpoint 是根據 seed 42 的結果挑的（60k、70k、80k 分別是 30、24、18/30）。seed 7 和 123 沒有參與挑選，合計 60/60。
 - 和上一版（106 集，84/90）相比，收法完全相同，只多收了 69 集（新的收集 seed 905），再從頭訓練。上一版的 6 次失敗都是綠色積木（Bridge）在夾爪裡轉動或滑掉。
@@ -91,7 +91,7 @@ python scripts/datagen/generate.py --task HCIS-ToyBlocksCollection-SingleArm-v0 
 .venv/bin/hf download ashleeeeeyyyyy/toy-blocks-v2 --repo-type dataset --local-dir datasets/local/toy-blocks-v2
 ```
 
-repo 目前是私人的，要先 `hf auth login`，並且被加入權限。
+資料集和模型都是公開的，不用登入就能下載。
 
 ### 4. 訓練模型
 
