@@ -1,0 +1,42 @@
+{
+  "scores": {
+    "avg003": {
+      "trials": 32,
+      "successes": 29,
+      "success_rate": 0.90625,
+      "median_success_seconds": 34.5833,
+      "p95_success_seconds": 35.9333,
+      "failures_with_lift_below_35mm": {
+        "green": 2,
+        "blue": 3,
+        "red": 3
+      }
+    },
+    "edges": {
+      "trials": 32,
+      "successes": 32,
+      "success_rate": 1.0,
+      "median_success_seconds": 34.45,
+      "p95_success_seconds": 35.3333,
+      "failures_with_lift_below_35mm": {
+        "green": 0,
+        "blue": 0,
+        "red": 0
+      }
+    },
+    "late": {
+      "trials": 32,
+      "successes": 32,
+      "success_rate": 1.0,
+      "median_success_seconds": 34.5333,
+      "p95_success_seconds": 35.25,
+      "failures_with_lift_below_35mm": {
+        "green": 0,
+        "blue": 0,
+        "red": 0
+      }
+    }
+  },
+  "choice": "edges",
+  "criterion": "Select on outer development successes, then median success time, then p95. No confirmation scores used."
+}

@@ -1,0 +1,13 @@
+{
+  "hashes": {
+    "edges": "93a7775293376e08e94887c5e40756d527f8a25ebfebf9d5fb5283468e8de09d",
+    "late": "c5a428e74eb72c19d94c669f77e644ec5f973acdd14b28ae05b775db02ab20b9"
+  },
+  "validation_trials": 32,
+  "criterion": "Select on outer development successes, then median success time, then p95. No confirmation scores used.",
+  "coefficients": {
+    "edges": 0.003,
+    "late": 0.003
+  },
+  "validation_seed": 92459
+}

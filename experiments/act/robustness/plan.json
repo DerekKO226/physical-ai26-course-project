@@ -1,0 +1,16 @@
+{
+  "development": {
+    "wide": 91367,
+    "outer": 92459,
+    "dim": 93523
+  },
+  "confirmation": {
+    "wide": 96157,
+    "outer": 97213,
+    "dim": 98327,
+    "public": 99431
+  },
+  "development_rounds": 32,
+  "confirmation_rounds": 40,
+  "criterion": "Compare success rates first, then completion times. Keep public and stress results separate."
+}

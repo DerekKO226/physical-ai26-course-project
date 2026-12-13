@@ -1,0 +1,46 @@
+{
+  "optimized": "avg003",
+  "scores": {
+    "te01": {
+      "trials": 20,
+      "successes": 20,
+      "success_rate": 1.0,
+      "median_success_seconds": 34.6833,
+      "p95_success_seconds": 35.0833,
+      "failures_with_lift_below_35mm": {
+        "green": 0,
+        "blue": 0,
+        "red": 0
+      }
+    },
+    "avg01": {
+      "trials": 20,
+      "successes": 20,
+      "success_rate": 1.0,
+      "median_success_seconds": 34.8,
+      "p95_success_seconds": 35.0167,
+      "failures_with_lift_below_35mm": {
+        "green": 0,
+        "blue": 0,
+        "red": 0
+      }
+    },
+    "avg003": {
+      "trials": 20,
+      "successes": 20,
+      "success_rate": 1.0,
+      "median_success_seconds": 34.5,
+      "p95_success_seconds": 34.8,
+      "failures_with_lift_below_35mm": {
+        "green": 0,
+        "blue": 0,
+        "red": 0
+      }
+    }
+  },
+  "exact_matches_to_base": {
+    "te01": 20,
+    "avg01": 20,
+    "avg003": 20
+  }
+}

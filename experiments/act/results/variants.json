@@ -1,0 +1,20 @@
+{
+  "hashes": {
+    "te01": "fc6fb77c381e97dbd9bcebefdda1591ea57f7c53af8225f19bd4d8d1f4b81216",
+    "avg01": "6723f742276fdca267b613b22012ec9e2c2ea03f837f3914d7a28eb5e5590b33",
+    "avg003": "6723f742276fdca267b613b22012ec9e2c2ea03f837f3914d7a28eb5e5590b33"
+  },
+  "coefficients": {
+    "te01": 0.01,
+    "avg01": 0.01,
+    "avg003": 0.003
+  },
+  "step_weights": {
+    "180000": 0.2,
+    "190000": 0.3,
+    "200000": 0.5
+  },
+  "validation_seed": 73517,
+  "validation_trials": 20,
+  "criterion": "Highest successes, then shortest median success time, then lower p95"
+}

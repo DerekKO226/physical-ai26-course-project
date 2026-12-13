@@ -1,0 +1,22 @@
+{
+  "source": "94cb8b11c73985acafd9d5f3c70f0e379c23ff8b",
+  "sm_constants": [
+    "_PREGRASP_ALIGN_STEPS=30",
+    "_PREGRASP_DESCENT_STEPS=70",
+    "_PREGRASP_PERTURB_MAX_M=0.03",
+    "_PHASE_DURATIONS_PER_OBJECT=(190,60,30,100,200,50,30)",
+    "_GRASP_XY_OFFSET_PER_OBJECT={'green_block': (-0.011, -0.01), 'blue_block': (-0.04, 0.015), 'red_block': (0.0, 0.0)}"
+  ],
+  "goal": 200,
+  "steps": 200000,
+  "batch_size": 8,
+  "temporal_ensemble_coeff": 0.01,
+  "eval_seeds": [
+    42,
+    0,
+    123,
+    2026
+  ],
+  "eval_rounds": 50,
+  "eval_sha256": "E14A0997C2C786ECBF1511824AD2F3ED17D164F7793D1E38441E28088DDB0813"
+}

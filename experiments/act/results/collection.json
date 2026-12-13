@@ -1,0 +1,96 @@
+{
+  "attempts": 201,
+  "episodes": 200,
+  "unique_positions": 200,
+  "frames": 455000,
+  "batches": [
+    {
+      "name": "v6-b1",
+      "seed": 81017,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 20
+    },
+    {
+      "name": "v6-b2",
+      "seed": 81034,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 40
+    },
+    {
+      "name": "v6-b3",
+      "seed": 81051,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 60
+    },
+    {
+      "name": "v6-b4",
+      "seed": 81068,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 80
+    },
+    {
+      "name": "v6-b5",
+      "seed": 81085,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 100
+    },
+    {
+      "name": "v6-b6",
+      "seed": 81102,
+      "attempts": 20,
+      "accepted": 19,
+      "frames": 43225,
+      "cumulative": 119
+    },
+    {
+      "name": "v6-b7",
+      "seed": 81119,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 139
+    },
+    {
+      "name": "v6-b8",
+      "seed": 81136,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 159
+    },
+    {
+      "name": "v6-b9",
+      "seed": 81153,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 179
+    },
+    {
+      "name": "v6-b10",
+      "seed": 81170,
+      "attempts": 20,
+      "accepted": 20,
+      "frames": 45500,
+      "cumulative": 199
+    },
+    {
+      "name": "v6-b11",
+      "seed": 81187,
+      "attempts": 1,
+      "accepted": 1,
+      "frames": 2275,
+      "cumulative": 200
+    }
+  ]
+}

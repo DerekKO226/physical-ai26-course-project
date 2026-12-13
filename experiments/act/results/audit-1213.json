@@ -1,0 +1,1435 @@
+{
+  "test": {
+    "stats": {
+      "avg003": {
+        "trials": 200,
+        "successes": 200,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.4917,
+        "p95_success_seconds": 34.8833,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          42,
+          0,
+          123,
+          2026
+        ]
+      },
+      "edges": {
+        "trials": 200,
+        "successes": 199,
+        "success_rate": 0.995,
+        "median_success_seconds": 34.4667,
+        "p95_success_seconds": 34.8333,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 1
+        },
+        "failures": [
+          {
+            "seed": 2026,
+            "episode": 1,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": true,
+                "blue_block": true,
+                "red_block": false
+              },
+              "num_in_box": 2,
+              "first_in_box_s": {
+                "green_block": 11.333,
+                "blue_block": 23.067,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.149,
+                "blue_block": 0.227,
+                "red_block": 0.026
+              }
+            }
+          }
+        ],
+        "seeds": [
+          42,
+          0,
+          123,
+          2026
+        ]
+      },
+      "late": {
+        "trials": 200,
+        "successes": 197,
+        "success_rate": 0.985,
+        "median_success_seconds": 34.45,
+        "p95_success_seconds": 35.0,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 2,
+          "red": 3
+        },
+        "failures": [
+          {
+            "seed": 0,
+            "episode": 14,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": true,
+                "red_block": false
+              },
+              "num_in_box": 1,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": 25.567,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.036,
+                "blue_block": 0.227,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 2026,
+            "episode": 38,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.159,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 42,
+            "episode": 18,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.037,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          }
+        ],
+        "seeds": [
+          42,
+          0,
+          123,
+          2026
+        ]
+      },
+      "te01": {
+        "trials": 200,
+        "successes": 200,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.8167,
+        "p95_success_seconds": 35.1833,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          42,
+          0,
+          123,
+          2026
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 114,
+        "both_success": 113,
+        "recovered": 0,
+        "lost": 1,
+        "faster": 56,
+        "median_seconds_saved": 0.0
+      },
+      "avg003 to late": {
+        "matched": 142,
+        "both_success": 140,
+        "recovered": 0,
+        "lost": 2,
+        "faster": 76,
+        "median_seconds_saved": 0.025
+      },
+      "avg003 to te01": {
+        "matched": 100,
+        "both_success": 100,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 9,
+        "median_seconds_saved": -0.2833
+      },
+      "edges to avg003": {
+        "matched": 114,
+        "both_success": 113,
+        "recovered": 1,
+        "lost": 0,
+        "faster": 50,
+        "median_seconds_saved": 0.0
+      },
+      "edges to late": {
+        "matched": 94,
+        "both_success": 93,
+        "recovered": 1,
+        "lost": 0,
+        "faster": 51,
+        "median_seconds_saved": 0.0333
+      },
+      "edges to te01": {
+        "matched": 112,
+        "both_success": 111,
+        "recovered": 1,
+        "lost": 0,
+        "faster": 11,
+        "median_seconds_saved": -0.3
+      },
+      "late to avg003": {
+        "matched": 142,
+        "both_success": 140,
+        "recovered": 2,
+        "lost": 0,
+        "faster": 61,
+        "median_seconds_saved": -0.025
+      },
+      "late to edges": {
+        "matched": 94,
+        "both_success": 93,
+        "recovered": 0,
+        "lost": 1,
+        "faster": 40,
+        "median_seconds_saved": -0.0333
+      },
+      "late to te01": {
+        "matched": 112,
+        "both_success": 111,
+        "recovered": 1,
+        "lost": 0,
+        "faster": 18,
+        "median_seconds_saved": -0.35
+      },
+      "te01 to avg003": {
+        "matched": 100,
+        "both_success": 100,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 88,
+        "median_seconds_saved": 0.2833
+      },
+      "te01 to edges": {
+        "matched": 112,
+        "both_success": 111,
+        "recovered": 0,
+        "lost": 1,
+        "faster": 98,
+        "median_seconds_saved": 0.3
+      },
+      "te01 to late": {
+        "matched": 112,
+        "both_success": 111,
+        "recovered": 0,
+        "lost": 1,
+        "faster": 90,
+        "median_seconds_saved": 0.35
+      }
+    }
+  },
+  "robustness/confirmation/dim": {
+    "stats": {
+      "avg003": {
+        "trials": 40,
+        "successes": 40,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.625,
+        "p95_success_seconds": 34.95,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          98327
+        ]
+      },
+      "edges": {
+        "trials": 40,
+        "successes": 40,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.5667,
+        "p95_success_seconds": 34.8333,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          98327
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 12,
+        "both_success": 12,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 6,
+        "median_seconds_saved": 0.0583
+      },
+      "edges to avg003": {
+        "matched": 12,
+        "both_success": 12,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 5,
+        "median_seconds_saved": -0.0583
+      }
+    }
+  },
+  "robustness/confirmation/outer": {
+    "stats": {
+      "avg003": {
+        "trials": 40,
+        "successes": 35,
+        "success_rate": 0.875,
+        "median_success_seconds": 34.6,
+        "p95_success_seconds": 35.4833,
+        "failures_with_lift_below_35mm": {
+          "green": 2,
+          "blue": 4,
+          "red": 5
+        },
+        "failures": [
+          {
+            "seed": 97213,
+            "episode": 8,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.038,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 97213,
+            "episode": 17,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.05,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 97213,
+            "episode": 23,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0044,
+              "max_idle_s": 0.067,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.0,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 97213,
+            "episode": 26,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0044,
+              "max_idle_s": 0.117,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.0,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 97213,
+            "episode": 33,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": true,
+                "red_block": false
+              },
+              "num_in_box": 1,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": 47.7,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.099,
+                "blue_block": 0.218,
+                "red_block": 0.0
+              }
+            }
+          }
+        ],
+        "seeds": [
+          97213
+        ]
+      },
+      "edges": {
+        "trials": 40,
+        "successes": 39,
+        "success_rate": 0.975,
+        "median_success_seconds": 34.5667,
+        "p95_success_seconds": 38.55,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [
+          {
+            "seed": 97213,
+            "episode": 13,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": true,
+                "blue_block": true,
+                "red_block": false
+              },
+              "num_in_box": 2,
+              "first_in_box_s": {
+                "green_block": 10.9,
+                "blue_block": 22.917,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.137,
+                "blue_block": 0.223,
+                "red_block": 0.046
+              }
+            }
+          }
+        ],
+        "seeds": [
+          97213
+        ]
+      },
+      "late": {
+        "trials": 40,
+        "successes": 38,
+        "success_rate": 0.95,
+        "median_success_seconds": 34.5917,
+        "p95_success_seconds": 35.7833,
+        "failures_with_lift_below_35mm": {
+          "green": 1,
+          "blue": 1,
+          "red": 1
+        },
+        "failures": [
+          {
+            "seed": 97213,
+            "episode": 8,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": true,
+                "blue_block": true,
+                "red_block": false
+              },
+              "num_in_box": 2,
+              "first_in_box_s": {
+                "green_block": 11.4,
+                "blue_block": 23.133,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.147,
+                "blue_block": 0.23,
+                "red_block": 0.155
+              }
+            }
+          },
+          {
+            "seed": 97213,
+            "episode": 39,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.014,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          }
+        ],
+        "seeds": [
+          97213
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 40,
+        "both_success": 34,
+        "recovered": 5,
+        "lost": 1,
+        "faster": 19,
+        "median_seconds_saved": 0.0583
+      },
+      "avg003 to late": {
+        "matched": 32,
+        "both_success": 28,
+        "recovered": 3,
+        "lost": 0,
+        "faster": 15,
+        "median_seconds_saved": 0.0667
+      },
+      "edges to avg003": {
+        "matched": 40,
+        "both_success": 34,
+        "recovered": 1,
+        "lost": 5,
+        "faster": 15,
+        "median_seconds_saved": -0.0583
+      },
+      "edges to late": {
+        "matched": 32,
+        "both_success": 30,
+        "recovered": 1,
+        "lost": 1,
+        "faster": 14,
+        "median_seconds_saved": -0.025
+      },
+      "late to avg003": {
+        "matched": 32,
+        "both_success": 28,
+        "recovered": 0,
+        "lost": 3,
+        "faster": 11,
+        "median_seconds_saved": -0.0667
+      },
+      "late to edges": {
+        "matched": 32,
+        "both_success": 30,
+        "recovered": 1,
+        "lost": 1,
+        "faster": 16,
+        "median_seconds_saved": 0.025
+      }
+    }
+  },
+  "robustness/confirmation/public": {
+    "stats": {
+      "avg003": {
+        "trials": 40,
+        "successes": 40,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.5083,
+        "p95_success_seconds": 34.7833,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          99431
+        ]
+      },
+      "edges": {
+        "trials": 40,
+        "successes": 40,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.5167,
+        "p95_success_seconds": 34.8,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          99431
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 32,
+        "both_success": 32,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 13,
+        "median_seconds_saved": -0.0167
+      },
+      "edges to avg003": {
+        "matched": 32,
+        "both_success": 32,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 18,
+        "median_seconds_saved": 0.0167
+      }
+    }
+  },
+  "robustness/confirmation/wide": {
+    "stats": {
+      "avg003": {
+        "trials": 40,
+        "successes": 40,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.5,
+        "p95_success_seconds": 35.0167,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          96157
+        ]
+      },
+      "edges": {
+        "trials": 40,
+        "successes": 40,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.6083,
+        "p95_success_seconds": 35.1667,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          96157
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 40,
+        "both_success": 40,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 14,
+        "median_seconds_saved": -0.0667
+      },
+      "edges to avg003": {
+        "matched": 40,
+        "both_success": 40,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 24,
+        "median_seconds_saved": 0.0667
+      }
+    }
+  },
+  "robustness/development/dim": {
+    "stats": {
+      "avg003": {
+        "trials": 32,
+        "successes": 32,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.625,
+        "p95_success_seconds": 35.0833,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          93523
+        ]
+      },
+      "te01": {
+        "trials": 32,
+        "successes": 32,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.775,
+        "p95_success_seconds": 35.2,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          93523
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to te01": {
+        "matched": 28,
+        "both_success": 28,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 8,
+        "median_seconds_saved": -0.1083
+      },
+      "te01 to avg003": {
+        "matched": 28,
+        "both_success": 28,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 19,
+        "median_seconds_saved": 0.1083
+      }
+    }
+  },
+  "robustness/development/outer": {
+    "stats": {
+      "avg003": {
+        "trials": 32,
+        "successes": 29,
+        "success_rate": 0.90625,
+        "median_success_seconds": 34.5833,
+        "p95_success_seconds": 35.9333,
+        "failures_with_lift_below_35mm": {
+          "green": 2,
+          "blue": 3,
+          "red": 3
+        },
+        "failures": [
+          {
+            "seed": 92459,
+            "episode": 1,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.0,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 92459,
+            "episode": 4,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.022,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 92459,
+            "episode": 8,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.08,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          }
+        ],
+        "seeds": [
+          92459
+        ]
+      },
+      "edges": {
+        "trials": 32,
+        "successes": 32,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.45,
+        "p95_success_seconds": 35.3333,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          92459
+        ]
+      },
+      "late": {
+        "trials": 32,
+        "successes": 32,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.5333,
+        "p95_success_seconds": 35.25,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          92459
+        ]
+      },
+      "te01": {
+        "trials": 32,
+        "successes": 29,
+        "success_rate": 0.90625,
+        "median_success_seconds": 34.9,
+        "p95_success_seconds": 35.5167,
+        "failures_with_lift_below_35mm": {
+          "green": 1,
+          "blue": 3,
+          "red": 3
+        },
+        "failures": [
+          {
+            "seed": 92459,
+            "episode": 1,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.0,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 92459,
+            "episode": 4,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.038,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 92459,
+            "episode": 8,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.042,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          }
+        ],
+        "seeds": [
+          92459
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 28,
+        "both_success": 26,
+        "recovered": 2,
+        "lost": 0,
+        "faster": 16,
+        "median_seconds_saved": 0.0667
+      },
+      "avg003 to late": {
+        "matched": 32,
+        "both_success": 29,
+        "recovered": 3,
+        "lost": 0,
+        "faster": 17,
+        "median_seconds_saved": 0.0667
+      },
+      "avg003 to te01": {
+        "matched": 32,
+        "both_success": 29,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 3,
+        "median_seconds_saved": -0.3333
+      },
+      "edges to avg003": {
+        "matched": 28,
+        "both_success": 26,
+        "recovered": 0,
+        "lost": 2,
+        "faster": 10,
+        "median_seconds_saved": -0.0667
+      },
+      "edges to late": {
+        "matched": 28,
+        "both_success": 28,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 15,
+        "median_seconds_saved": 0.0417
+      },
+      "edges to te01": {
+        "matched": 28,
+        "both_success": 26,
+        "recovered": 0,
+        "lost": 2,
+        "faster": 2,
+        "median_seconds_saved": -0.45
+      },
+      "late to avg003": {
+        "matched": 32,
+        "both_success": 29,
+        "recovered": 0,
+        "lost": 3,
+        "faster": 11,
+        "median_seconds_saved": -0.0667
+      },
+      "late to edges": {
+        "matched": 28,
+        "both_success": 28,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 12,
+        "median_seconds_saved": -0.0417
+      },
+      "late to te01": {
+        "matched": 32,
+        "both_success": 29,
+        "recovered": 0,
+        "lost": 3,
+        "faster": 3,
+        "median_seconds_saved": -0.5167
+      },
+      "te01 to avg003": {
+        "matched": 32,
+        "both_success": 29,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 26,
+        "median_seconds_saved": 0.3333
+      },
+      "te01 to edges": {
+        "matched": 28,
+        "both_success": 26,
+        "recovered": 2,
+        "lost": 0,
+        "faster": 24,
+        "median_seconds_saved": 0.45
+      },
+      "te01 to late": {
+        "matched": 32,
+        "both_success": 29,
+        "recovered": 3,
+        "lost": 0,
+        "faster": 25,
+        "median_seconds_saved": 0.5167
+      }
+    }
+  },
+  "robustness/development/wide": {
+    "stats": {
+      "avg003": {
+        "trials": 32,
+        "successes": 32,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.5333,
+        "p95_success_seconds": 34.9833,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          91367
+        ]
+      },
+      "te01": {
+        "trials": 32,
+        "successes": 32,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.675,
+        "p95_success_seconds": 35.3833,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          91367
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to te01": {
+        "matched": 32,
+        "both_success": 32,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 4,
+        "median_seconds_saved": -0.3417
+      },
+      "te01 to avg003": {
+        "matched": 32,
+        "both_success": 32,
+        "recovered": 0,
+        "lost": 0,
+        "faster": 28,
+        "median_seconds_saved": 0.3417
+      }
+    }
+  },
+  "robustness/focused/left": {
+    "stats": {
+      "avg003": {
+        "trials": 16,
+        "successes": 15,
+        "success_rate": 0.9375,
+        "median_success_seconds": 34.1667,
+        "p95_success_seconds": 44.4333,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 1,
+          "red": 0
+        },
+        "failures": [
+          {
+            "seed": 101111,
+            "episode": 5,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": true,
+                "blue_block": false,
+                "red_block": true
+              },
+              "num_in_box": 2,
+              "first_in_box_s": {
+                "green_block": 42.767,
+                "blue_block": null,
+                "red_block": 54.667
+              },
+              "lift_m": {
+                "green_block": 0.19,
+                "blue_block": 0.0,
+                "red_block": 0.165
+              }
+            }
+          }
+        ],
+        "seeds": [
+          101111
+        ]
+      },
+      "edges": {
+        "trials": 16,
+        "successes": 16,
+        "success_rate": 1.0,
+        "median_success_seconds": 34.3083,
+        "p95_success_seconds": 34.85,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          101111
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 16,
+        "both_success": 15,
+        "recovered": 1,
+        "lost": 0,
+        "faster": 2,
+        "median_seconds_saved": -0.1333
+      },
+      "edges to avg003": {
+        "matched": 16,
+        "both_success": 15,
+        "recovered": 0,
+        "lost": 1,
+        "faster": 11,
+        "median_seconds_saved": 0.1333
+      }
+    }
+  },
+  "robustness/focused/right": {
+    "stats": {
+      "avg003": {
+        "trials": 16,
+        "successes": 11,
+        "success_rate": 0.6875,
+        "median_success_seconds": 35.3,
+        "p95_success_seconds": 43.4167,
+        "failures_with_lift_below_35mm": {
+          "green": 3,
+          "blue": 4,
+          "red": 5
+        },
+        "failures": [
+          {
+            "seed": 102121,
+            "episode": 0,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0242,
+              "max_idle_s": 0.45,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.0,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 102121,
+            "episode": 2,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.026,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 102121,
+            "episode": 4,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0019,
+              "max_idle_s": 0.05,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.0,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 102121,
+            "episode": 11,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0,
+              "max_idle_s": 0.0,
+              "objects_in_box": {
+                "green_block": false,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 0,
+              "first_in_box_s": {
+                "green_block": null,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.062,
+                "blue_block": 0.0,
+                "red_block": 0.0
+              }
+            }
+          },
+          {
+            "seed": 102121,
+            "episode": 15,
+            "progress": {
+              "tracked_steps": 3599,
+              "idle_fraction": 0.0006,
+              "max_idle_s": 0.033,
+              "objects_in_box": {
+                "green_block": true,
+                "blue_block": false,
+                "red_block": false
+              },
+              "num_in_box": 1,
+              "first_in_box_s": {
+                "green_block": 49.767,
+                "blue_block": null,
+                "red_block": null
+              },
+              "lift_m": {
+                "green_block": 0.128,
+                "blue_block": 0.194,
+                "red_block": 0.0
+              }
+            }
+          }
+        ],
+        "seeds": [
+          102121
+        ]
+      },
+      "edges": {
+        "trials": 16,
+        "successes": 16,
+        "success_rate": 1.0,
+        "median_success_seconds": 35.0417,
+        "p95_success_seconds": 37.1333,
+        "failures_with_lift_below_35mm": {
+          "green": 0,
+          "blue": 0,
+          "red": 0
+        },
+        "failures": [],
+        "seeds": [
+          102121
+        ]
+      }
+    },
+    "paired": {
+      "avg003 to edges": {
+        "matched": 4,
+        "both_success": 2,
+        "recovered": 2,
+        "lost": 0,
+        "faster": 2,
+        "median_seconds_saved": 0.1167
+      },
+      "edges to avg003": {
+        "matched": 4,
+        "both_success": 2,
+        "recovered": 0,
+        "lost": 2,
+        "faster": 0,
+        "median_seconds_saved": -0.1167
+      }
+    }
+  }
+}
