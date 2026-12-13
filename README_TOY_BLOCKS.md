@@ -6,30 +6,37 @@
 
 ## 目前最佳結果
 
-**ACT，`local/toy-blocks-v2`（106 集），訓練 60k 步。**
-公開評估場景，每個 seed 跑 30 集，全部開啟第一幀修正（`--rerender_on_reset 2`）：
+**ACT，`toy-blocks-v2`（175 集），訓練 60k 步（`toy_act_v2b` 060000）。**
+公開評估場景，每個 seed 跑 30 集，全部開啟第一幀修正（`--rerender_on_reset 2`），不開 temporal ensembling：
 
 | 評估 seed | 成功 | 成功率 |
 |---|---|---|
-| 42 | 27/30 | 90% |
+| 42 | 30/30 | 100% |
 | 7 | 30/30 | 100% |
-| 123 | 27/30 | 90% |
-| **合計** | **84/90** | **93.3%**（Wilson 95% CI 約 86–97%） |
+| 123 | 30/30 | 100% |
+| **合計** | **90/90** | **100%**（Wilson 95% CI 約 96–100%） |
 
+- 資料集（Hugging Face，私人）：[ashleeeeeyyyyy/toy-blocks-v2](https://huggingface.co/datasets/ashleeeeeyyyyy/toy-blocks-v2)，175 集，424,375 幀，60 fps。
+- 模型權重（Hugging Face，私人）：[ashleeeeeyyyyy/toy-act-v2b](https://huggingface.co/ashleeeeeyyyyy/toy-act-v2b)。
 - 成功的定義是三個積木都在箱子內。
-- 60k 這個 checkpoint 是根據 seed 42 的結果挑的。seed 7 和 123 沒有參與挑選，兩者合計 57/60。
-- 6 次失敗都是同一種：**綠色積木（Bridge）被夾起後在夾爪裡轉動或滑掉**。
-- 評估 seed 和收集資料的 seed 不重疊。v1、v2 收集時用時間當 seed。
-- **尚未測試：** 關掉第一幀修正（`--rerender_on_reset 0`，也就是預設值）後成功率會變多少。
+- 60k 這個 checkpoint 是根據 seed 42 的結果挑的（60k、70k、80k 分別是 30、24、18/30）。seed 7 和 123 沒有參與挑選，合計 60/60。
+- 和上一版（106 集，84/90）相比，收法完全相同，只多收了 69 集（新的收集 seed 905），再從頭訓練。上一版的 6 次失敗都是綠色積木（Bridge）在夾爪裡轉動或滑掉。
+- 評估 seed 和收集資料的 seed 不重疊。
+- **尚未測試：** 不開 ensembling、只關掉第一幀修正（`--rerender_on_reset 0`，也就是預設值）時的成功率。
 
 ### 所有評估過的模型
 
 | 模型 | 資料 | seed 42 | seed 7 | seed 123 | 備註 |
 |---|---|---|---|---|---|
 | v1 | toy-blocks-v1（52 集） | 0/30 | | | 初始位置、燈光和評估場景不一致 |
-| v2 30k | toy-blocks-v2 | 0/30 | | | 訓練不足 |
-| **v2 60k** | toy-blocks-v2 | **27/30** | **30/30** | **27/30** | **最佳** |
-| v2 100k | toy-blocks-v2 | 20/30 | | | 失敗都在紅色積木沒抓到 |
+| v2 30k | toy-blocks-v2（106 集） | 0/30 | | | 訓練不足 |
+| v2 60k | toy-blocks-v2（106 集） | 27/30 | 30/30 | 27/30 | 84/90 |
+| v2 60k + temporal ensembling | 同上 | 15/30 | 13/30 | 14/30 | 42/90，ensembling 讓成功率掉了一半 |
+| v2 60k + ensembling + 關掉第一幀修正 | 同上 | 12/30 | | | |
+| v2 100k | toy-blocks-v2（106 集） | 20/30 | | | 失敗都在紅色積木沒抓到 |
+| **v2b 60k** | **toy-blocks-v2（175 集）** | **30/30** | **30/30** | **30/30** | **90/90，最佳** |
+| v2b 70k | toy-blocks-v2（175 集） | 24/30 | | | |
+| v2b 80k | toy-blocks-v2（175 集） | 18/30 | | | |
 | v3ft 30k | 從 v2 60k 開始，用 v3 fine-tune | 0/16 | | | 夾爪落在新舊兩個抓取點中間 |
 | v3 70k | toy-blocks-v3（122 集），從頭訓練 | 20/30 | 16/30 | 17/30 | 53/90，比 v2 差 |
 | v3 80k | toy-blocks-v3 | 2/30 | | | |
@@ -42,7 +49,8 @@
 | 版本 | 集數 | 設定 |
 |---|---|---|
 | v1 | 52 | 助教原本的場景設定 |
-| **v2** | **106** | 積木初始位置改成評估場景的名目位置；位置範圍 ±5 cm（評估是 ±3 cm）；燈光強度 2500–8000、色溫 3000–6500 K，和評估一致 |
+| v2 | 106 | 積木初始位置改成評估場景的名目位置；位置範圍 ±5 cm（評估是 ±3 cm）；燈光強度 2500–8000、色溫 3000–6500 K，和評估一致 |
+| **v2（補收）** | **175** | 和 v2 完全相同，用 `--resume --seed 905` 再收 94 次嘗試，成功 69 次。注意：`--resume` 時 `--num_demos` 算的是嘗試次數，不是成功次數 |
 | v3 | 122 | 在 v2 的基礎上，把綠色積木的抓取點移到重心附近，並用分格排程讓每個積木都涵蓋 9/9 格 |
 
 v2 的收集指令（在 simulator 環境中執行，也就是先 `source scripts/sim_env.sh`）：
@@ -65,21 +73,21 @@ v3 用到的選用設定都是環境變數，不設定時就是 v2 的行為：
 ## 訓練
 
 ```bash
-run/train_act.sh local/toy-blocks-v2 toy_act_v2 60000   # 輸出在 outputs/train/toy_act_v2/checkpoints/060000
+run/train_act.sh local/toy-blocks-v2 toy_act_v2b 80000 --save_freq=10000   # 最佳是 outputs/train/toy_act_v2b/checkpoints/060000
 ```
 
 使用 LeRobot 0.4.4 的 ACT 預設值，只改了 `chunk_size=100`、`n_action_steps=100`：
 
 - 模型：ResNet18 backbone（ImageNet 預訓練）、`dim_model` 512、4 層 encoder、1 層 decoder、VAE。總參數 51.7M，推論時約 34M。
 - 輸入：手臂關節狀態，加上 `wrist`、`front` 兩個相機。
-- 訓練：batch 8、AdamW、lr 1e-5、沒有影像資料增強。60k 步大約是 1.9 個 epoch。
+- 訓練：batch 8、AdamW、lr 1e-5、沒有影像資料增強。60k 步在 175 集上大約是 1.1 個 epoch（106 集時約 1.9）。
 - 速度：RTX 3060 12 GB 約 3.5 步/秒，使用約 4.7 GB VRAM，60k 步大約 4.8 小時。
 
 ## 評估
 
 ```bash
-run/rollout_act.sh toy_act_v2 30 060000 --rerender_on_reset 2 \
-  --seed 42 --video_dir outputs/videos/v2_60k_s42
+run/rollout_act.sh toy_act_v2b 30 060000 --rerender_on_reset 2 \
+  --seed 42 --video_dir outputs/videos/v2b_60k_s42
 ```
 
 `--video_dir` 會為每一集輸出 front 和 wrist 影片，並寫出每個積木的結果 `blocks.jsonl`。
@@ -95,12 +103,14 @@ ACT 會根據這一幀一次輸出 100 步動作，所以開頭約 1.7 秒都照
 
 1. **綠色積木滑掉（根本原因）：** Bridge.usd 的重心離物體原點約 (−0.6, +1.55) cm。原本的抓取偏移讓手指落在距重心約 2.4 cm 的地方，也就是積木邊緣，抬起時積木會繞著邊緣轉。
    改成 `TOY_GREEN_GRASP_XY="-0.006,0.0155"` 後，state machine 從 15/20 提升到 20/20。
-2. **checkpoint 之間成功率跳動很大：** v2 60k 是 27/30，100k 卻只有 20/30。v3 70k 是 20/30，80k 只有 2/30。要逐一評估 checkpoint，不能直接拿最後一個。
+2. **checkpoint 之間成功率跳動很大：** v2 60k 是 27/30，100k 卻只有 20/30。v2b 60k/70k/80k 是 30/24/18。v3 70k 是 20/30，80k 只有 2/30。要逐一評估 checkpoint，不能直接拿最後一個。
 3. **v3（新的抓取點）反而變差：** 示範本身沒有問題，但訓練出的模型常在綠色積木旁邊落空。
    目前的推測（未驗證）是：新的抓取點讓積木在 wrist 相機中偏到畫面角落，被手指擋住。
    另外，不要把 v2 和 v3 資料混在一起，兩者的綠色抓取點相差約 2.5 cm，彼此衝突。
 
-## 進行中
+4. **Temporal ensembling 反而變差：** 每步都推論（`temporal_ensemble_coeff=0.01`、`n_action_steps=1`），v2 60k 從 84/90 掉到 42/90，所以最佳模型不使用。
 
-- **Temporal ensembling：** 每步都推論，`temporal_ensemble_coeff=0.01`、`n_action_steps=1`，不需要重新訓練。用 v2 60k 測試 seed 42、7、123，以及關掉第一幀修正的情況。
-- **v2 收法補到 200 集**，從頭訓練 80k 步，每 10k 存一次，再做多個 seed 的評估。
+## 待辦
+
+- 不開 ensembling、關掉第一幀修正，測 v2b 60k 的成功率（官方評分若不允許 `--rerender_on_reset` 時的參考）。
+- 用同樣的 175 集換一個訓練 seed 再訓練一次，確認 90/90 不是運氣。
