@@ -5,6 +5,8 @@ The original course README is [COURSE_README.md](COURSE_README.md). Last updated
 
 ## 0. TL;DR
 
+> **Note (2026-12-14):** all rollout numbers on this page were measured before the TA's evaluation fixes (joint damping, per-episode seeding, re-render on reset; upstream PR #4). They are no longer valid and are being re-measured with the fixed pipeline. Model weights: https://huggingface.co/Eric-Hong/act-toyblocks-entry
+
 **The ACT model uses LeRobot's default settings throughout. Only the recorded demonstrations and the inference mode were changed. The final model, act_v6 with temporal ensembling, scores 200/200 on 4 evaluation seeds with 200 distinct initial conditions (95% CI [98.1%, 100%]).**
 The evaluation file `eval/toy_blocks_collection_eval.py` is unmodified.
 
