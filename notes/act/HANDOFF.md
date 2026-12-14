@@ -13,10 +13,10 @@
 - `/c/pai/adv/chain_cs_recover.sh` (log `chain_cs_recover.log`，原始檔 `notes/act/raw/advanced/`)：從 520k 續訓到 600k (log `outputs/train_act_cs_v1_resume600k_b.log`，崩潰會自動重試) → rollout 600k → 錄 sorting_val → 錄 sorting_paired_test + check → 啟動 P2 `run_cst.sh` (log `run_cst.log`、`outputs/train_act_cst_v1.log`) → 等 GO_PAIRED → 暫停 P2 (有 `/c/pai/adv/P2_KEEP` 就不停) → 錄 sorting_paired_v1 → check → 續訓 P2 + 訓練 act_csp_v1。每步前 `gpu_wait.sh` 等 VRAM
 - probe 400k / 500k / 600k = 39% / 40% / 34% (§12.9)，已完成；act_cs_v1 600k 07:06 練完
 
-**接下來** (12-14 16:10)：
-1. csp / cst 都練完 300k；sorting_val probe：csp 300k bridge 42% (cs_v1 33%)，全部 57% (50%) (§12.12)
-2. 正在跑 `/c/pai/adv/chain_eval_csp_cst.sh` (log `chain_eval_csp_cst.log`)：csp seen → csp heldout → cst seen → cst heldout，各 50 集，約 20:30 完成。完成後跑 `sorting_breakdown.py` 寫 §12.13
-3. 之後看結果和使用者討論：csp 要不要練更久 (probe 還在進步)、資料量實驗
+**接下來** (12-14 16:50)：
+1. 助教 12-14 公告的修正已 merge 到本地 act (`81e3eae`，§12.13)。之前所有 rollout 數字作廢 (entry 200/200 也是)，不用重錄、不用重訓
+2. 正在跑 `/c/pai/adv/chain_eval_fixed.sh` (log `chain_eval_fixed.log`)：control check → csp/cs/cst seen → entry act_v6 te 4 seeds → csp/cs/cst heldout，約 12-15 04:00 完成。結果用 `sorting_breakdown.py` 寫 §12.14；並比對各模型 rollout log 的每集 factors 是否完全相同 (確認 seeding 修正生效)
+3. **還沒問的事**：組上 fork 的 `main` / `ACT-Eric` 要不要 push (會影響組員 SmolVLA)；資料量實驗的資料量
 
 **使用者 12-12 23:00 回覆**：
 - P1 正式錄製要等他看過關鍵畫面：測試錄製檢查通過後，跑 `notes/act/raw/advanced/paired_keyframes.py datasets/local/sorting_paired_test --out notes/act/raw/advanced/csp_test` (每個佈局一張 JPG，3 列 = 3 集)，給他看並說明要看什麼，他同意後才 `touch /c/pai/adv/GO_PAIRED`

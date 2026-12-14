@@ -1300,3 +1300,11 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - csp 在自己訓練集上 71-72% (真實 chunk 的上限也是 71%)，L1 0.028 → 0.014；sorting_val 上 L1 0.069 / 0.056 / 0.046 (cs_v1 300k 0.059)
 - 判讀：成對資料有改善的跡象，而且 200k→300k 還在變好 (cs_v1 300k→600k 完全不動)。但幅度小，每個積木只有 40 集，同一集 4 個 offset 彼此相關，還不能下結論，要看 rollout
 - 12-14 16:05 起 `chain_eval_csp_cst.sh`：csp 300k、cst 300k (`--state_sorting_target`，state 18 維) 各跑見過 / 保留組合 50 集。Windows clone 已 pull 到 `d26cd28`
+
+### 12.13 合併課程修正 (阻尼、每集 seeding、rerender) 並重新評估 (12-14 16:15 起)
+
+- 助教公告 (12-14)：(1) state machine 錄製時寫阻尼 10，rollout 卻是預設 (手臂 4、夾爪 100)，現在統一在 `use_joint_position_actions()` 設 10；(2) 多 env 時每集初始條件受 reset 順序影響，改成只由 seed 和集數決定；(3) rerender 5 移到 `use_joint_position_actions()`，錄製也會做。state machine 資料不用重錄、模型不用重訓，但**之前的 rollout 結果全部作廢** (entry act_v6 te 200/200、advanced cs_v1 7-11/50、csp seen 16:04-17:05)
+- 對我們的影響：資料全是 state machine 錄的 (阻尼 10，含 `toy_blocks_color_sorting.py`)，不用重錄重訓。我們自己的顏色抽樣 (`sorting.py`) 也用跨集共用的 RNG，有和 (2) 一樣的問題
+- merge commit `81e3eae` (本地 `act`，沒推)：`domain_randomization.py` 改用上游的每集邏輯，手動重寫 (git 把上游的 rollout 程式自動合進我們拆開的 `_sample_apart_offsets` / `_write_object_offsets` 的錯誤位置，會跑不起來)；`sorting.py` 的顏色在 rollout 也改由 seed + 集數決定，auto-reset 時還原；color sorting state machine 拿掉 `write_joint_damping_to_sim`；rollout.py 保留兩邊的回合設定。新增 3 個測試 (光照、物件位置、顏色只由 seed + 集數決定，auto-reset 會還原)，187 passed
+- 之前的觀察要重新看待：entry §9-11 的夾取偏差、夾空，可能部分來自阻尼不一致；§12.10 的開頭殘影是錄製沒有 rerender (現有資料不重錄；之後若再錄，新舊資料會差這一點)
+- `raw/advanced/chain_eval_fixed.sh`：讓舊鏈跑完 csp seen (舊阻尼，只當參考) 後停掉 → Windows pull → 在 entry 和 color sorting 評估任務上跑 `tests/sim/check_control_alignment.py` → csp / cs_v1 / cst seen → entry act_v6 te seed 42/0/123/2026 → csp / cs_v1 / cst heldout (各 50 集，約 11 小時)
