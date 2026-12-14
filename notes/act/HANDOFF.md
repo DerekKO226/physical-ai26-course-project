@@ -8,24 +8,23 @@
 
 **這次做了什麼**：act_cs_v1 評估 (§12.7)：動作接近 100%，但選箱子約等於亂選 (300k 見過 11/50、保留 10/50)。離線診斷 (§12.8)：是**死記訓練集** (訓練集上選對 71%，沒訓練過的 sorting_test 只有 39-42%，100k-300k 都一樣)，不是 latent 捷徑。使用者 22:40 選「照建議」：P0 驗證集 → P1 成對資料 (主線)，同時準備 P2 保底。P1、P2 程式都寫好並測過 (180 passed)，commit 在本地 `act` (最後 `a7d0a25`)，沒有推。Windows clone 在 `d193e69` (含 P1；P2 的 rollout 改動還沒 pull)。
 
-**正在跑的東西** (都用 setsid 啟動，不要停；一次只能一個 Isaac Sim)：
-- 續訓 act_cs_v1 300k → 600k：pid 2870543，log `outputs/train_act_cs_v1_resume600k.log` (進度條顯示的是剩下的步數)，22:54 時 393k，預估 12-13 06:40 練完。原本的 `chain_cs_resume.sh` 已經停掉 (只停了 bash)
-- `/c/pai/adv/chain_cs_next.sh` (log `/c/pai/adv/chain_cs_next.log`)：等 pid 結束 → rollout 600k 見過組合 50 集 (約 1 小時) → 錄 P0 `sorting_val` 40 集 (seed 5，約 1.5 小時) → rsync + check → 印 `all done`。約 09:00 完成
-- `/c/pai/adv/chain_cs_paired.sh` (log `chain_cs_paired.log`)：等 chain_cs_next → 測試錄製 `sorting_paired_test` 12 集 (seed 6) → `check_sorting.py --paired` (`outputs/check_sorting_paired_test.log`) → 印 `wait for /c/pai/adv/GO_PAIRED`，**停在這裡等旗標檔** → 正式錄製 `sorting_paired_v1` 300 集 (seed 7) → check → 從頭訓練 `act_csp_v1` 300k
-- 新 session 要重新掛 (舊的背景 waiter 會跟著 session 消失)：(a) 等 `chain_cs_paired.log` 出現 `GO_PAIRED|stop|all done`；(b) 400k/500k/600k checkpoint 出現後跑 probe：`.venv/bin/python notes/act/raw/advanced/latent_shortcut.py outputs/train/act_cs_v1/checkpoints/<N>/pretrained_model --root datasets/local/sorting_test --every 1 --offsets 80,100,120,140 --templates outputs/latent/train300k_dec.npz` (看 `all` 那一行的 `z=0 bin`，亂選 33%，300k 是 39%)
+**正在跑的東西** (12-13 04:15 改寫；都用 setsid 啟動，不要停；一次只能一個 Isaac Sim)：
+- act_cs_v1 在 532k 崩潰 (12-13 04:09，另一個專案 Edge-AI/Hackathon 的 grader.py 占了 GPU，§12.9)。chain_cs_next / chain_cs_paired 都已停
+- `/c/pai/adv/chain_cs_recover.sh` (log `chain_cs_recover.log`，原始檔 `notes/act/raw/advanced/`)：從 520k 續訓到 600k (log `outputs/train_act_cs_v1_resume600k_b.log`，崩潰會自動重試) → rollout 600k → 錄 sorting_val → 錄 sorting_paired_test + check → 啟動 P2 `run_cst.sh` (log `run_cst.log`、`outputs/train_act_cst_v1.log`) → 等 GO_PAIRED → 暫停 P2 (有 `/c/pai/adv/P2_KEEP` 就不停) → 錄 sorting_paired_v1 → check → 續訓 P2 + 訓練 act_csp_v1。每步前 `gpu_wait.sh` 等 VRAM
+- probe 400k / 500k / 600k = 39% / 40% / 34% (§12.9)，已完成；act_cs_v1 600k 07:06 練完
 
-**接下來**：
-1. 600k rollout + probe 結果寫 §12.9 (預期還是亂選)
-2. 驗證集錄完：之後用 `latent_shortcut.py --root datasets/local/sorting_val` 當離線初篩
-3. 成對資料測試錄製檢查完：看 `layouts by episode count` 是不是 4 組 × 3 集 (如果第一組少一集，代表啟動時多 reset 了一次)。做關鍵畫面 (同一個佈局、3 種顏色分配) 給使用者看，使用者同意後 `touch /c/pai/adv/GO_PAIRED`
-4. P2 訓練 (`sorting_v1_tgt` 已轉好)：等使用者決定時程
+**接下來** (12-14 16:10)：
+1. csp / cst 都練完 300k；sorting_val probe：csp 300k bridge 42% (cs_v1 33%)，全部 57% (50%) (§12.12)
+2. 正在跑 `/c/pai/adv/chain_eval_csp_cst.sh` (log `chain_eval_csp_cst.log`)：csp seen → csp heldout → cst seen → cst heldout，各 50 集，約 20:30 完成。完成後跑 `sorting_breakdown.py` 寫 §12.13
+3. 之後看結果和使用者討論：csp 要不要練更久 (probe 還在進步)、資料量實驗
 
-**要使用者決定的事** (12-12 22:55 已問，還沒回覆)：
-- P1 正式錄製要不要等他看過關鍵畫面 (目前設計：要等，用 GO_PAIRED 把關)
-- P2 訓練要不要和 P1 正式錄製同時跑 (我建議同時跑，兩邊都會變慢；或等 P1 錄完再依序跑)
-- 資料量實驗的資料量 (之後)
+**使用者 12-12 23:00 回覆**：
+- P1 正式錄製要等他看過關鍵畫面：測試錄製檢查通過後，跑 `notes/act/raw/advanced/paired_keyframes.py datasets/local/sorting_paired_test --out notes/act/raw/advanced/csp_test` (每個佈局一張 JPG，3 列 = 3 集)，給他看並說明要看什麼，他同意後才 `touch /c/pai/adv/GO_PAIRED`
+- P2 和 P1 同時跑 (照我建議)：但 4 env 錄製 + 訓練 VRAM 放不下，改成等 GO_PAIRED 時跑 P2、錄製時暫停，**要向使用者說明並問要不要改** (P2_KEEP 可以保持同時跑)。chain_cst_train.sh 已停
+- 還沒定：資料量實驗的資料量 (之後)
 
 **馬上會踩到的陷阱**：
+- waiter 的指令列不要同時含 `lerobot-train` 和 `act_cst_v1`：chain_cs_recover 暫停 P2 用 `pkill -f "lerobot-train.*act_cst_v1"`，會連 waiter 一起殺 (12-13 17:40 發生過，無害)
 - 訓練中跑 store.py 和 pytest 要用 `.venv/bin/python`；`uv run` 和 `make test` 會改動套件
 - P2 評估前 Windows 要先 pull (`--state_sorting_target` 在 `da9cf6f` 之後)，rollout 要加這個旗標；`--eval_rounds` 是集數不是輪數
 - 不要停任何一個 chain 或訓練程式；Windows 上別人開的程式 (例如遊戲) 會拖慢訓練，不要關，告訴使用者

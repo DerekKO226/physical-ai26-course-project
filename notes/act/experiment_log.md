@@ -1257,3 +1257,46 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 例外：triangle (最後一個，只剩一個空箱) 在 sorting_test 上 62-100%。「放進空箱子」這條視覺規則學得會，「比對顏色」學不會
 - 結論：policy 靠每集特有的線索 (積木位置、光照等) 記住訓練集每一集要去哪個箱子，沒有學會「積木顏色 = 箱子顏色」。和 rollout (§12.7) 一致。在訓練資料裡，位置和光照每集都不同，所以它們能完美「預測」箱子，網路不需要用到顏色
 - 注意：sorting_test 只有 8 集 (每格 8 個樣本)。LeRobot 預設影像增強含 hue / saturation，會直接破壞顏色線索，若要用增強必須拿掉
+
+### 12.9 act_cs_v1 續訓到 600k：probe 沒有變化；532k 時訓練崩潰 (12-12 19:36 - 12-13 04:09 臺灣時間)
+
+- 離線 probe (`latent_shortcut.py`，sorting_test，同 §12.8)：「預測往正確箱子」400k 39%、500k 39% (300k 39%，亂選 33%)；L1 0.099 / 0.097 (300k 0.097)。log `outputs/latent/probe_cs_v1_{400000,500000}.log`。和預期一樣，多練不改善泛化
+- 12-13 04:09 訓練在 532k 崩潰：`RuntimeError: CUDA error: unknown error` (`outputs/train_act_cs_v1_resume600k.log`)。同一時間另一個專案 (`~/VSCode/Edge-AI/Hackathon` 的 `harness/grader.py`) 在 04:00、04:09:31 各開一個 GPU 程序，VRAM 到 14.7/16 GB。最後的 checkpoint 是 520k
+- 處理：`chain_cs_next.sh` 因為沒有 600k 停了，`chain_cs_paired.sh` 跟著停。改用 `raw/advanced/chain_cs_recover.sh` 接手同樣的步驟 (從 520k 續訓到 600k → 600k rollout → sorting_val → 成對測試錄製)。每一步開始前用 `gpu_wait.sh` 等 VRAM 空出來 (訓練 < 8000 MiB、Isaac Sim < 3500 MiB)，訓練崩潰會從 last checkpoint 自動重試
+- 修正先前的計畫：P2 訓練和 P1 正式錄製**不能**同時跑 (4 env 錄製約 13 GB + 訓練約 6 GB，§8.2 的 rollout 實測訓練掉到 0.15 steps/s)。改成在等使用者看關鍵畫面時跑 P2 (`run_cst.sh`)，GO_PAIRED 時暫停 (除非有 `/c/pai/adv/P2_KEEP`)，P1 錄完後再續訓，和 act_csp_v1 同時跑
+- 520k → 600k 續訓 12-13 04:19-07:06 (一次成功，約 8.4 steps/s)。600k probe：z=0 預測往正確箱子 34% (z=mu 34%，L1 0.097)，`outputs/latent/probe_cs_v1_600000.log`。更正上面：500k 是 40% (不是 39%)。300k / 400k / 500k / 600k = 39% / 39% / 40% / 34%，都在亂選附近 (每格只有 8 個樣本，差幾個百分點是雜訊)
+- 600k rollout (見過組合，te k 0.01、rerender 5、seed 42、4 env、50 集；12-13 07:09-08:06；`outputs/rollout/cs_v1/cs_v1_600k_te_seen_s42.jsonl`、`breakdown_600k_seen.txt`)：**7/50 (CI 7-26%)**，積木放對 32% (300k 11/50、39%)。抓取幾乎都沒問題 (150 個積木只有 1 個抬起沒進箱)，選箱仍約等於亂選；triangle 有 30/50 去 bin_1 (固定位置偏好)。結論：續訓到 600k 沒有幫助，和 probe 一致。保留組合沒有跑 (不會提供新資訊)
+- 修正 `sorting_breakdown.py`：rollout 寫的 status 是 `succeeded`，工具比對 `success`，所以 success 一直顯示 0/N (每個積木的分類不受影響)。§12.7 的成功率取自 rollout 自己的輸出，是對的
+
+### 12.10 P0 驗證集與 P1 成對測試錄製 (12-13 08:09-09:59 臺灣時間)
+
+- `sorting_val` (P0，seed 5、4 env、40 集，08:09-09:31)：40/40，`check_sorting.py` OK；每集 2425 幀，最長靜止段最大 20；16/16 個訓練組合 (每組 1-6 集)。之後用 `latent_shortcut.py --root datasets/local/sorting_val` 做離線初篩
+- `sorting_paired_test` (P1 測試，task `...-Paired-...`，seed 6、4 env、12 集，09:34-09:59)：12/12，`check_sorting.py --paired` OK。**4 個佈局 × 3 集** (第一組沒有少一集，啟動時沒有多 reset)；每個佈局內光照相同、每個積木 3 集各去不同箱子 (拉丁方陣)；全體每個積木去每個箱子各 4 次。積木顏色也每集重抽 (不是只換箱子)
+- 佈局 k 的 3 集是 ep k、k+4、k+8 (4 個 env 各自負責一個佈局)。關鍵畫面 `raw/advanced/csp_test_layout{0,1,2,3}.jpg` (`paired_keyframes.py`：開始、每個積木第一次到箱子上方後 40 幀、結束)
+- 看畫面發現兩個既有的現象 (不是 P1 造成，只影響每集前幾幀，手臂還沒動)：(1) 第一輪 (ep 0-3) 的前 3 幀光照還沒套用 (箱子區域平均差 9-22/255，第 3 幀起正常)；(2) 換顏色後前約 5-10 幀還殘留上一集的顏色 (例：ep7 的 bin_1 從 ep3 的綠色漸變成藍色，第 10 幀正常)，像是 renderer 的時間累積。rollout 的 rerender 5 剛好蓋過這段
+- ep3 最後一個積木第一次到箱子上方是第 2382 幀 (結束前 43 幀)，check 判定在箱內
+
+### 12.11 P1 正式錄製 sorting_paired_v1 與資料驗證 (12-13 17:44 - 12-14 04:20 臺灣時間)
+
+- 使用者 12-13 17:2x 看過 `csp_test_layout*.jpg`：「沒什麼問題」，同意正式錄製；P2 照建議在錄製時暫停。GO_PAIRED 17:40:55 在 P2 存好 240k 後才建立，所以暫停沒有損失步數
+- 錄製 (seed 7、4 env、300 集)：17:44-03:42 (約 10 小時，約 30 集/小時)，300/300 success
+- `check_sorting.py --paired` (`outputs/check_sorting_paired_v1.log`) OK：100 個佈局 × 3 集 (沒有不滿 3 集的佈局)；每個積木去每個箱子各 100 次；每集 2425 幀，最長靜止段最大 19；16/16 個訓練組合 (前 75 集每組 3-7，全部每組 10-25)
+- 資料驗證 (`outputs/verify_sorting_paired_v1.log`、`stores/sorting_paired_v1/`)，和 sorting_v1 用同一套 spec，**三軸都 met**：位置 4/4 格、光照 9/9 格、顏色 (每積木 / 箱子每色 37-60 集，保留 4 組都是 0 集)。注意：位置和光照只有 100 個不同的值，每個值重複 3 次，覆蓋格數是用集數算的
+- 03:43 起 P2 從 240k 續訓 (`run_cst.sh`)，03:48 起 `act_csp_v1` 從頭訓練 300k (設定和 act_cs_v1 一樣，只換資料集)。兩個同時跑：csp 5.3 steps/s、cst 4.3 steps/s，GPU 97%、9.9 GB
+
+### 12.12 act_csp_v1 (P1) 與 act_cst_v1 (P2) 訓練完成；sorting_val 離線 probe (12-14)
+
+- 訓練：act_cst_v1 240k→300k 03:46-07:30 (與 csp 同時，約 4.4 steps/s)；act_csp_v1 300k 03:48-14:25 (平均 7.85 steps/s)。之後 GPU 14:25-16:05 閒置 (chain 結束後沒有排下一步，是我的疏失)
+- probe (`raw/advanced/probe_val.sh`，`latent_shortcut.py`，sorting_val 40 集 × 3 積木 × 4 個 offset = 480 樣本)。templates 用各模型自己訓練集的真實 chunk (cs_v1：`train300k_dec.npz`；csp：`csp_train<N>_dec.npz`，sorting_paired_v1 每 5 集取 1)。log `outputs/latent/probe_val_*.log`
+- 解讀要分積木看：bridge 是第一個 (三個箱子都空，亂選 33%)；cylinder 剩兩個空箱 (「避開已放的箱子」就有 50%)；triangle 只剩一個空箱。比對顏色的能力主要看 bridge
+
+| z=0 預測往正確箱子 | bridge (4 個 offset 平均) | cylinder | triangle | 全部 |
+|---|---|---|---|---|
+| act_cs_v1 300k | 33% | 51% | 66% | 50% |
+| act_csp_v1 100k | 32% | 46% | 68% | 49% |
+| act_csp_v1 200k | 34% | 52% | 66% | 51% |
+| act_csp_v1 300k | **42%** | **62%** | 68% | **57%** |
+
+- csp 在自己訓練集上 71-72% (真實 chunk 的上限也是 71%)，L1 0.028 → 0.014；sorting_val 上 L1 0.069 / 0.056 / 0.046 (cs_v1 300k 0.059)
+- 判讀：成對資料有改善的跡象，而且 200k→300k 還在變好 (cs_v1 300k→600k 完全不動)。但幅度小，每個積木只有 40 集，同一集 4 個 offset 彼此相關，還不能下結論，要看 rollout
+- 12-14 16:05 起 `chain_eval_csp_cst.sh`：csp 300k、cst 300k (`--state_sorting_target`，state 18 維) 各跑見過 / 保留組合 50 集。Windows clone 已 pull 到 `d26cd28`

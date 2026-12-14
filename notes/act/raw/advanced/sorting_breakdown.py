@@ -10,7 +10,7 @@ def wilson(k, n, z=1.96):
 for path in sys.argv[1:]:
     eps = [json.loads(l) for l in open(path)]
     eps = [e for e in eps if e.get("type") == "episode"]
-    n = len(eps); succ = sum(e["status"] == "success" for e in eps)
+    n = len(eps); succ = sum(e["status"] == "succeeded" for e in eps)
     lo, hi = wilson(succ, n)
     print(f"=== {path}: success {succ}/{n} (CI {lo:.1f}-{hi:.1f}%)")
     stat = Counter(); per_shape = defaultdict(Counter); conf = defaultdict(Counter); shape_bin = defaultdict(Counter)
