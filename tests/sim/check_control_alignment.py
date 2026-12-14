@@ -2,7 +2,7 @@
 
 Run from the repo root inside the simulator env:
 
-    python tests/sim/check_control_alignment.py --headless --enable_cameras
+    python tests/sim/check_control_alignment.py --enable_cameras   (no --headless on Windows: it crashes, runbook)
 
 Checks, with the real Isaac Lab configs and a real PhysX articulation:
   1. ``use_joint_position_actions()`` does not modify the shared ``FRANKA_PANDA_CFG`` (nor a fresh task cfg);

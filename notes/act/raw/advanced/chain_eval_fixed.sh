@@ -1,7 +1,7 @@
 #!/bin/bash
 # 12-14: re-evaluate after merging the course fixes (damping 10, per-episode seeding, rerender 5; merge 81e3eae).
 # 1. let the old chain_eval_csp_cst.sh finish its running rollout (csp seen, old damping), then stop it
-# 2. pull the Windows clone, run tests/sim/check_control_alignment.py on the entry and the color sorting eval tasks
+# 2. pull the Windows clone, run tests/sim/check_control_alignment.py on the entry and the color sorting eval tasks (GUI: --headless crashes on Windows)
 # 3. rollouts (te k 0.01, seed 42 unless noted, 4 env, 50 eps): csp / cs_v1 / cst seen -> entry act_v6 te seeds
 #    42 / 0 / 123 / 2026 -> csp / cs_v1 / cst held-out
 R=/home/eric/VSCode/Physical-AI/Final_Project/physical-ai26-course-project
@@ -24,7 +24,7 @@ git -C $W merge-base --is-ancestor 81e3eae HEAD || { echo "Windows clone not upd
 for t in eval/toy_blocks_collection_eval.py eval/toy_blocks_color_sorting_eval.py; do
   /c/pai/adv/gpu_wait.sh 3500
   n=check_control_$(basename $t .py)
-  (cd /c/pai && cmd.exe /c "C:\pai\sim.cmd tests\sim\check_control_alignment.py --headless --enable_cameras --task $t" > /c/pai/adv/$n.log 2>&1 < /dev/null)
+  (cd /c/pai && cmd.exe /c "C:\pai\sim.cmd tests\sim\check_control_alignment.py --enable_cameras --task $t" > /c/pai/adv/$n.log 2>&1 < /dev/null)
   rc=$?
   echo "$(date '+%F %T') $n exit=$rc"; grep -a -iE "pass|fail|damping|rerender" /c/pai/adv/$n.log | tail -6
   [ $rc = 0 ] || { echo "control check failed, stop"; exit 1; }

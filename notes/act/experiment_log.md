@@ -1308,3 +1308,40 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - merge commit `81e3eae` (本地 `act`，沒推)：`domain_randomization.py` 改用上游的每集邏輯，手動重寫 (git 把上游的 rollout 程式自動合進我們拆開的 `_sample_apart_offsets` / `_write_object_offsets` 的錯誤位置，會跑不起來)；`sorting.py` 的顏色在 rollout 也改由 seed + 集數決定，auto-reset 時還原；color sorting state machine 拿掉 `write_joint_damping_to_sim`；rollout.py 保留兩邊的回合設定。新增 3 個測試 (光照、物件位置、顏色只由 seed + 集數決定，auto-reset 會還原)，187 passed
 - 之前的觀察要重新看待：entry §9-11 的夾取偏差、夾空，可能部分來自阻尼不一致；§12.10 的開頭殘影是錄製沒有 rerender (現有資料不重錄；之後若再錄，新舊資料會差這一點)
 - `raw/advanced/chain_eval_fixed.sh`：讓舊鏈跑完 csp seen (舊阻尼，只當參考) 後停掉 → Windows pull → 在 entry 和 color sorting 評估任務上跑 `tests/sim/check_control_alignment.py` → csp / cs_v1 / cst seen → entry act_v6 te seed 42/0/123/2026 → csp / cs_v1 / cst heldout (各 50 集，約 11 小時)
+
+### 12.14 修正後的重新評估 (chain_eval_fixed，12-14 17:15 起；結果陸續補上)
+
+- 17:10 第一次跑 control check 崩潰 (exit 5，Isaac Sim 啟動時 `__enable_hydra_engine` access violation)：鏈裡加了 `--headless`，這在 Windows 必定崩潰 (§1 E5、runbook)。拿掉後 17:15 重跑，log 留在 `/c/pai/adv/*.run1_headless_crash.log`。`check_control_alignment.py` 的 docstring 也改掉 `--headless`
+- control check：entry 和 color sorting 評估任務都 ALL PASSED (9 個關節 PhysX 阻尼 reset 後、步進與 auto-reset 後都是 10.0；`num_rerenders_on_reset = 5`)
+- 舊阻尼的 csp 300k seen (16:04-17:06，只當參考)：11/50，放對 45%
+- **csp 300k seen (修正後，17:21-18:59，`outputs/rollout/20261214-172201.jsonl`)：17/50 (CI 22-48%)**；150 個積木都進了某個箱子，放對 78/150 (52%)
+- 依「正確答案是哪個箱子」分開看，放對比例大多來自固定位置偏好，不是比對顏色：
+
+| 積木 | 答案 bin_1 | 答案 bin_2 | 答案 bin_3 | 實際放進 bin_1 / 2 / 3 |
+|---|---|---|---|---|
+| bridge | 4/16 | 7/17 | **14/17** | 4 / 15 / 31 |
+| cylinder | **17/18** | 6/15 | 3/17 | 33 / 11 / 6 |
+| triangle | 6/16 | **13/18** | 8/16 | 12 / 25 / 13 |
+
+  bridge 在答案不是 bin_3 時只有 11/33 (33%，等於亂選)。成功率約亂選 (1/6) 的 2 倍，可能有很弱的顏色資訊
+- 18:59-19:25 鏈卡在 `gpu_wait` (5.2 GB > 3.5 GB)：是我同時跑的 `feature_probe.py` (CPU 計算，但佔了 GPU 記憶體)。之後離線工具和 rollout 同時跑時要注意
+
+### 12.15 改善 ACT 的方向：文獻、特徵探測、輔助任務訓練 (12-14 19:00 起，使用者同意)
+
+- 使用者 12-14 決定：我們的設定是「基本難度」，proposal (`docs/Group4_advanced_proposal.pdf`) 的新顏色和同色測試是更難的一級；只是參數不同的地方 (箱子、光照範圍、資料量等) 不用和 proposal 一致；SmolVLA 由組員另外做，不用我們的資料，所以任務文字維持寫出顏色。不改成 VLA，繼續改善 ACT
+- 文獻 (WebSearch)：這是 causal confusion (de Haan 2019)；示範動作高度連續時，需要看線索的關鍵幀只占很小一部分，模型容易學捷徑 (Wen 2021，提高關鍵幀權重)；latent 被壓扁時 action chunking 分不出多個模式 (arXiv 2605.22493)，對應我們的固定位置偏好 (沒看出顏色時三個箱子都可能，L1 固定選一個)；訓練時加輔助預測頭、部署時拿掉 (Zhang 2018、LEAP、DextrAH-RGB)
+- 分岔點 (sorting_paired_v1 依目標箱子分組的平均動作)：三個積木都在夾起後約 130 幀開始分開 (組間最大差 0.006 rad → close+140 0.07、+200 0.33)。每集夾爪時序都是 345 / 775 / 1155 / 1585 / 1965 / 2395
+- 特徵探測 `raw/advanced/feature_probe.py` (CPU)：夾起後 80/100/120/140 幀，z=0 跑 policy，取 encoder 在 state token 的輸出 (enc_state)、encoder 平均、decoder 平均；在訓練集 (每 3 集取 1，1200 樣本) 擬合 logistic regression，在 sorting_val (40 集，480 樣本) 測目標箱子。log `outputs/latent/feature_probe_{csp,cs}_300k.log`
+
+| enc_state (wd 0.1) | bridge (亂猜 33%) | cylinder | triangle | 全部 | 訓練集 |
+|---|---|---|---|---|---|
+| cs_v1 300k | 42% | 56% | 100% | 66% | 100% |
+| csp 300k | **55%** | **74%** | 99% | **76%** | 100% |
+
+  encoder 平均、decoder 平均結果相近。csp 的特徵帶有一部分顏色關係 (bridge 55%)，但很弱，訓練集仍是 100% (死記)。每個積木只有 40 集 (同集 4 個 offset 相關)，誤差約 ±15%
+- 新訓練 `scripts/advanced/train_act_aux.py` (包住 `lerobot-train`，只在訓練時生效)：
+  - 輔助 loss：encoder 在 state token 的輸出接 MLP (512-512-3)，每一幀預測「正在處理的積木」的目標箱子 (cross entropy，權重 1)。標籤由 `object_color.*` 和幀編號算出 (建標籤時檢查每集夾爪時序)，用 batch 的 `index` 查表 (preprocessor 會丟掉 `frame_index` 和顏色欄位)
+  - 關鍵幀加權：每次夾起後 [30, 230) 幀的 L1 權重 3 (加權平均)，占 24.7% 的幀
+  - 推論時不用輔助頭：權重存在 checkpoint，`from_pretrained` 用 strict=False 載入時忽略；CPU 冒煙測試確認一般 `ACTPolicy` 載入後 `select_action` 正常、續訓正常
+  - 一次改了兩個變因 (輔助 loss + 加權)，使用者同意；有效的話再視時間拆開
+- 鏈 `raw/advanced/chain_aux.sh`：等 chain_eval_fixed 結束 → 單獨訓練 `act_csp_aux_v1` 300k (sorting_paired_v1，其他設定同 act_csp_v1) → rollout seen / 保留組合 → act_csp_v1 300k 續訓到 600k (對照：只多練有沒有用) → 600k seen。順序改成先單獨練 aux (約 10 小時，12-15 傍晚有結果，留時間再調整)，不和續訓同時跑
