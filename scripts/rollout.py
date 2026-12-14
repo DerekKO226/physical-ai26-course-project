@@ -159,6 +159,12 @@ parser.add_argument(
 )
 
 
+parser.add_argument(
+    "--smolvla_ensemble_stride",
+    type=int,
+    default=None,
+    help="Replan every N steps and average overlapping SmolVLA predictions for each simulation tick.",
+)
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -327,6 +333,8 @@ class LeRobotSyncPolicy:
         self.debug_policy_shapes = debug_policy_shapes
         self.state_joint_names = FRANKA_JOINT_NAMES
         self.action_dim = 8
+        self.ensemble_stride = args_cli.smolvla_ensemble_stride
+        self.pending_chunks = []
 
         self.lerobot_features = self._build_lerobot_features(camera_infos)
         self.camera_keys = list(camera_infos.keys())
@@ -341,6 +349,11 @@ class LeRobotSyncPolicy:
         _patch_lerobot_config(pretrained_name_or_path)
         policy_class = get_policy_class(policy_type)
         self.policy = policy_class.from_pretrained(pretrained_name_or_path, local_files_only=True)
+        if self.ensemble_stride is not None:
+            if policy_type != "smolvla" or actions_per_chunk is not None:
+                raise ValueError("Ensembling requires SmolVLA without --policy_action_horizon.")
+            if not 1 <= self.ensemble_stride < self.policy.config.chunk_size:
+                raise ValueError("Ensemble stride must be positive and shorter than the action chunk.")
         self.policy.to(device)
         self.policy.eval()
         if actions_per_chunk is not None:
@@ -389,6 +402,7 @@ class LeRobotSyncPolicy:
         self.reset()
 
     def reset(self):
+        self.pending_chunks.clear()
         policy_reset = getattr(self.policy, "reset", None)
         if callable(policy_reset):
             policy_reset()
@@ -519,7 +533,20 @@ class LeRobotSyncPolicy:
             raise ValueError(f"Expected {self.action_dim} action values, got {actions.shape[-1]}.")
         return actions
 
+    @torch.inference_mode()
+    def _ensemble_action(self, observation):
+        if observation is not None:
+            self.pending_chunks.append(self.policy.predict_action_chunk(observation))
+        # Each remaining chunk starts at the same simulation tick.
+        action = torch.stack([chunk[:, 0] for chunk in self.pending_chunks]).mean(dim=0)
+        self.pending_chunks = [chunk[:, 1:] for chunk in self.pending_chunks if chunk.shape[1] > 1]
+        return self.postprocessor(action)
+
     def get_action(self, observation_dict: dict) -> torch.Tensor:
+        if self.ensemble_stride and self.pending_chunks:
+            elapsed = self.policy.config.chunk_size - self.pending_chunks[-1].shape[1]
+            if elapsed < self.ensemble_stride:
+                return torch.from_numpy(self._convert_actions_to_leisaac(self._ensemble_action(None)))
         num_envs = observation_dict["joint_pos"].shape[0]
         obs_batch = []
         for env_index in range(num_envs):
@@ -529,7 +556,10 @@ class LeRobotSyncPolicy:
             obs_batch.append(self._prepare_observation(raw_observation))
 
         observation = self._collate_observations(obs_batch)
-        action_tensor = self._predict_lerobot_actions(observation)
+        if self.ensemble_stride:
+            action_tensor = self._ensemble_action(observation)
+        else:
+            action_tensor = self._predict_lerobot_actions(observation)
         actions = self._convert_actions_to_leisaac(action_tensor)
         # actions: (num_envs, action_dim) — one action per env for this step.
         return torch.from_numpy(actions)
@@ -579,6 +609,8 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "task": task_id,
         "seed": args_cli.seed,
         "checkpoint": args_cli.policy_checkpoint_path,
+        "smolvla_ensemble_stride": args_cli.smolvla_ensemble_stride,
+        "policy_action_horizon": args_cli.policy_action_horizon,
         "num_envs": args_cli.num_envs,
         "episode_length_s": env_cfg.episode_length_s,
         "robot_base": asset_pose(env.scene, "robot"),
