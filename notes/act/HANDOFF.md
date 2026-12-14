@@ -9,7 +9,7 @@
 **這次做了什麼**：
 - 組員要 entry 權重：把 act_v6 200k + te k 0.01 設定 (Windows `outputs/train/act_v6_te/pretrained_model`) 上傳到 HF **公開** repo https://huggingface.co/Eric-Hong/act-toyblocks-entry (帳號 Eric-Hong，`.venv/bin/hf` 已登入)。README 註明舊 200/200 作廢、重新評估中；新 entry 數字出來後要補進 README (`hf upload Eric-Hong/act-toyblocks-entry README.md`)。
 - `sorting_breakdown.py` 加上依答案箱子分開的放對比例；新增 `compare_factors.py`。seeding 初步驗證：cs seen 前 12 集和 csp seen 12/12 相同 (§12.14)。
-- 本地 `act` 最後一個 commit 是 `d32d19a`，都沒有推。
+- `act` 已推到 `ACT-Eric` (`c4620e9`)。
 
 **正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim；rollout 和訓練不能同時跑)：
 1. `/c/pai/adv/chain_eval_fixed.sh`，log `chain_eval_fixed.log`：
@@ -34,10 +34,11 @@
    - 無效：把診斷 (死記、位置偏好、「放進空箱子」、特徵探測) 寫成報告的負面結果。
 4. 12-17 之後留給報告 (12-22 截止，英文 ≤ 15 頁)。
 
-**要使用者決定的事** (已問兩次，還沒回)：
-- 組上 fork 的 `main` / `ACT-Eric` 要不要 push。
-- 資料量實驗要不要做。我建議不做，或改在 entry 上做。
-- 報告分工：要不要先擬 ACT 部分的大綱。
+**使用者決定 (12-14 20:00)**：
+- push：`act` 已推到組上 fork `ACT-Eric` (`c4620e9`，README 加了「舊數字作廢」的註記和 HF 連結)。組上 `main` 已由組員合併助教修正，我們沒有東西要推；本地 `main` 已快轉到 `origin/main`。之後 push 仍要先問。
+- 資料量實驗：不做。
+- 報告大綱：先不擬，等實驗做到一定程度再寫。
+- 新 entry 數字出來後，`ACT-Eric` 的 README 數字也要改 (要推時再問)。
 
 **馬上會踩到的陷阱**：
 - Windows 上 sim 一律不加 `--headless`。
@@ -71,7 +72,7 @@
 10. 改善：600k ✔、P0 ✔、P1 錄製 + 訓練 ✔、P2 訓練 ✔ (§12.9-12.12)
 11. 合併課程修正後重新評估全部模型 (§12.13-12.14，chain_eval_fixed)，進行中
 12. **← 改善 ACT：特徵探測 ✔、輔助任務 + 關鍵幀加權 (§12.15，chain_aux)**
-13. 之後：報告 (12-17 起)；資料量實驗待定。proposal 的新顏色 / 同色測試不做 (使用者 12-14：我們是基本難度)
+13. 之後：報告 (12-17 起，使用者說等實驗做到一定程度再寫)；資料量實驗不做 (使用者 12-14)。proposal 的新顏色 / 同色測試不做 (使用者 12-14：我們是基本難度)
 
 ### 評估設計 (使用者同意)
 - 見過組合 `eval/toy_blocks_color_sorting_eval.py`；保留組合 `eval/toy_blocks_color_sorting_heldout_eval.py`
@@ -91,10 +92,9 @@
 - 300 集、300k、每 20k 存 checkpoint；Color Assignment 軸門檻：每色 >= 30、每組 >= 10 (使用者 12-11)
 - 改善方案 P0 → P1 主線、P2 保底 (使用者 12-12 22:40)；P1 正式錄製前要先看關鍵畫面 (`raw/advanced/csp_test_layout*.jpg`，使用者 12-13 同意)
 - 4 env 錄製 / rollout 不能和訓練同時跑 (VRAM)；兩個訓練可以同時
-- 資料量實驗：各自從頭練，資料量之後再定
 - 一次只改一個變因；新示範要先測試錄製並給使用者看；每一步對照 entry 經驗 (§9-11)
 - 使用者睡覺或離開時授權全自動；GPU 不要閒置 (鏈結束前就排好下一步)；不再提供資訊的實驗可以停 (要先問)
-- 本地 `act` commit 不推 (push 要問使用者)；commit 不加 co-author
+- push 要先問使用者 (12-14 已推一次到 `ACT-Eric`)；commit 不加 co-author
 
 ### 陷阱
 - runbook §6 (setsid、`cmd.exe` 的 stdin、不能邊 rollout 邊訓練)；改 .sh 不能改正在跑的，要另起一條鏈
