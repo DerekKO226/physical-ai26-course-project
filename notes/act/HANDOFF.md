@@ -4,29 +4,20 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-14 19:35，第 15 次對話結束)
+## 最新 (2026-12-14 19:55，第 16 次對話)
 
 **這次做了什麼**：
-- 重新評估鏈第一次跑 control check 崩潰：鏈裡加了 `--headless`，Windows 上必定崩潰。拿掉後重跑，兩個 control check 都 ALL PASSED (§12.14)。
-- csp 300k seen (修正後)：**17/50**，放對 52%。但大多是固定位置偏好 (bridge 偏好 bin_3、cylinder 偏好 bin_1)，答案不是偏好的箱子時約等於亂選 (§12.14 的表)。
-- 讀了組上的 proposal (`docs/Group4_advanced_proposal.pdf`，未 commit，是使用者的檔案)，和使用者討論後決定：
-  - 我們的設定是「基本難度」，proposal 的新顏色和同色測試是更難的一級。
-  - 只是參數不同的地方不用跟 proposal 一致。
-  - SmolVLA 由組員另外做，不用我們的資料，所以任務文字維持寫出顏色。
-  - 不改成 VLA，繼續改善 ACT (§12.15)。
-- 查了文獻 (causal confusion、關鍵幀加權、輔助任務)。做了特徵探測：csp 的 encoder 特徵在沒看過的集上，bridge 能讀出目標箱子 55% (亂猜 33%)，cs_v1 是 42% (§12.15)。
-- 新方法 `scripts/advanced/train_act_aux.py`：訓練時加輔助 loss (預測目標箱子) + 關鍵幀加權 (夾起後 [30, 230) 幀 ×3)。CPU 冒煙測試通過，使用者同意。
-- 本地 `act` 最後一個 commit 是 `c9c240c`，都沒有推。
+- 組員要 entry 權重：把 act_v6 200k + te k 0.01 設定 (Windows `outputs/train/act_v6_te/pretrained_model`) 上傳到 HF **公開** repo https://huggingface.co/Eric-Hong/act-toyblocks-entry (帳號 Eric-Hong，`.venv/bin/hf` 已登入)。README 註明舊 200/200 作廢、重新評估中；新 entry 數字出來後要補進 README (`hf upload Eric-Hong/act-toyblocks-entry README.md`)。
+- `sorting_breakdown.py` 加上依答案箱子分開的放對比例；新增 `compare_factors.py`。seeding 初步驗證：cs seen 前 12 集和 csp seen 12/12 相同 (§12.14)。
+- 本地 `act` 最後一個 commit 是 `d32d19a`，都沒有推。
 
 **正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim；rollout 和訓練不能同時跑)：
 1. `/c/pai/adv/chain_eval_fixed.sh`，log `chain_eval_fixed.log`：
-   - 已完成：csp seen (`outputs\rollout\20261214-172201.jsonl`)。
-   - 19:25 起：cs seen → cst seen → entry act_v6 te s42/0/123/2026 → csp/cs/cst heldout。
-   - 每步 log 在 `/c/pai/adv/fix_*.log`，印 `all done` 就是完成，預估 12-15 05:00。
+   - 已完成：csp seen (`outputs/rollout/fix/fix_csp_300k_seen_s42.jsonl`)。
+   - 19:25 起：cs seen → cst seen → entry act_v6 te s42/0/123/2026 → csp/cs/cst heldout。每步 log 在 `/c/pai/adv/fix_*.log`，印 `all done` 就是完成，預估 12-15 05:00。
 2. `/c/pai/adv/chain_aux.sh`，log `chain_aux.log`，原始檔在 `notes/act/raw/advanced/`。等第 1 條鏈結束後：
-   - 單獨訓練 `act_csp_aux_v1` 300k (log `outputs/train_act_csp_aux_v1.log`，每 1000 步印 `aux: last ... aux_acc`)，約 10 小時，到 12-15 約 15:00。
-   - rollout `aux_csp_300k_{seen,heldout}_s42`，各約 1.6 小時。
-   - 對照組：act_csp_v1 續訓 300k→600k (約 10 小時) → `fix_csp_600k_seen_s42`。
+   - 單獨訓練 `act_csp_aux_v1` 300k (log `outputs/train_act_csp_aux_v1.log`，每 1000 步印 `aux: last ... aux_acc`)，約 10 小時。
+   - rollout `aux_csp_300k_{seen,heldout}_s42`；對照組 act_csp_v1 續訓 300k→600k → `fix_csp_600k_seen_s42`。
    - 全部預估 12-16 06:00 結束，印 `all done`。訓練崩潰會從 last 自動續訓 (最多 3 次)。
 - 新 session 要重新掛 waiter (run_in_background)：
   - `chain_eval_fixed.log` 出現 `all done`、`, stop$`，或程序消失。
@@ -35,17 +26,15 @@
 
 **接下來**：
 1. chain_eval_fixed 跑完後：
-   - 每份 jsonl (log 裡的 `per-episode log:` 那一行，在 Windows `outputs\rollout\`) 複製到 `outputs/rollout/fix/`，跑 `python3 notes/act/raw/advanced/sorting_breakdown.py`。
-   - 另外依「答案是哪個箱子」分開看放對比例 (§12.14 的表；sorting_breakdown 還沒有這個功能，可以加進去)。
-   - **驗證 seeding**：比對 csp / cs / cst seen 三份 jsonl 每集的 `factors` (位置、光照、顏色) 是否完全相同。
-   - 結果補進 §12.14；entry 4 seed 和舊的 200/200 比較，下降的話在新設定下比 te / nas (只評估)。
+   - 每份 jsonl (log 裡的 `per-episode log:`，Windows `C:\pai\physical-ai26-course-project\outputs\rollout\`) 複製到 `outputs/rollout/fix/<run>.jsonl`，跑 `sorting_breakdown.py` (已含分答案箱子) 和 `compare_factors.py fix_csp_300k_seen_s42.jsonl <其他>`。
+   - 結果補進 §12.14；entry 4 seed 和舊的 200/200 比較，下降的話在新設定下比 te / nas (只評估)。entry 數字更新到 HF README。
 2. aux 訓練開始後看 log：`aux_acc` 應該上升，l1 不要比 csp 差太多 (csp 的 l1 在 `outputs/train_act_csp_v1.log`)。
-3. aux rollout 結果出來後，用 csp 300k (17/50) 當對照，分積木、分答案箱子比較，寫 §12.16。
+3. aux rollout 結果出來後，用 csp 300k (17/50) 當對照，分積木、分答案箱子、逐集配對比較，寫 §12.16。
    - 有效：視時間拆開兩個變因，或調整權重。
    - 無效：把診斷 (死記、位置偏好、「放進空箱子」、特徵探測) 寫成報告的負面結果。
 4. 12-17 之後留給報告 (12-22 截止，英文 ≤ 15 頁)。
 
-**要使用者決定的事** (已問，還沒回)：
+**要使用者決定的事** (已問兩次，還沒回)：
 - 組上 fork 的 `main` / `ACT-Eric` 要不要 push。
 - 資料量實驗要不要做。我建議不做，或改在 entry 上做。
 - 報告分工：要不要先擬 ACT 部分的大綱。
