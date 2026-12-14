@@ -1359,3 +1359,21 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 推論時不用輔助頭：權重存在 checkpoint，`from_pretrained` 用 strict=False 載入時忽略；CPU 冒煙測試確認一般 `ACTPolicy` 載入後 `select_action` 正常、續訓正常
   - 一次改了兩個變因 (輔助 loss + 加權)，使用者同意；有效的話再視時間拆開
 - 鏈 `raw/advanced/chain_aux.sh`：等 chain_eval_fixed 結束 → 單獨訓練 `act_csp_aux_v1` 300k (sorting_paired_v1，其他設定同 act_csp_v1) → rollout seen / 保留組合 → act_csp_v1 300k 續訓到 600k (對照：只多練有沒有用) → 600k seen。順序改成先單獨練 aux (約 10 小時，12-15 傍晚有結果，留時間再調整)，不和續訓同時跑
+
+### 12.16 codex 審查後調整計畫 (12-14 23:10 起；使用者 23:40 同意四項)
+
+- 使用者要求用 herdr 叫 codex 審視研究計畫 (brief：數據、限制、檔案位置；只讀、不用 GPU)。codex 的重點和我的查證：
+  - 位置偏好下的亂選基準錯了 (§12.14 已修正)：permutation test 我重算一致，csp 的選擇和答案有關 (p = 0.0014)，但 csp 優於 cs 不顯著
+  - 其他推論要收斂：cst 50/50 證明「給完整目標資訊後控制夠用」，不代表唯一困難只在辨色 (也可能在物件對應、decoder 使用資訊)；probe 55% 只證明資訊可被線性讀出，不證明 policy 有用它；P1 同時把獨立佈局從 300 減到 100 並平衡答案，有混淆變因；保留組合是見過的顏色、新的三色組合，不能叫 unseen color
+  - aux v1 兩個問題 (我讀 `train_act_aux.py` 和 LeRobot `modeling_act.py` 確認)：(1) aux head 讀 encoder 的 state token，訓練時 encoder 的第 0 個 token 是由未來動作編碼的 VAE latent z，aux 可以從 z 讀答案，推論時 z = 0 就沒有；CE 的梯度也會推 VAE 把答案編進 z。(2) aux 算在所有幀，分岔後關節已透露答案，稀釋了要看影像的幀
+- 使用者決定 (23:40)：(1) aux 兩個都修；(2) 做 Visual-CST，當另一條方法 (模組化視覺 + ACT，報告分開列)；(3) 做反事實評估；(4) 拿掉 csp 600k
+- **aux v2** (`scripts/advanced/train_act_aux.py`，commit 90a82fc)：aux head 改讀第二次 encoder 前向，第 0 個 token 換成 z = 0 的投影 (和推論一致)；aux 只算在每個積木「上一次放下到夾起後 130 幀」(61.6% 的幀，三個箱子標籤各 149500)；log 多印 kld。關鍵幀加權不變 (×3 on close + [30, 230))。驗證：CPU 冒煙訓練 4 步、存檔正常；合成 batch 換不同的未來動作 (z 不同)，aux 輸入完全相同，梯度到 backbone。訓練名 `act_csp_aux_v2`
+- **反事實評估** (commit e209c3f)：`eval/toy_blocks_color_sorting_counterfactual_eval.py`，cfg `rollout_scene_repeats = 3`：rollout 的第 3s、3s+1、3s+2 集共用場景 s 的位置、光照、積木顏色 (`_rollout_episode_id` 回傳 id // 3)，箱子顏色依 `_rollout_scene_variant` 循環輪換 (`sorting.rotate_bins`)，每個積木的答案三集各是一個箱子。repeats = 1 時行為和原本相同。新增 2 個測試 (189 passed)。分析 `raw/advanced/counterfactual_breakdown.py` (每個積木：三集全對 / 三集同一箱子 / 三個不同箱子)，合成資料測過
+- **Visual-CST** (`scripts/advanced/visual_sorting_target.py`，commit 1a6e81e)：從前視角影像讀顏色分配，換掉 act_cst_v1 state 裡的真值。方法 (全部 CPU，從錄好的資料擬合)：
+  - 像素顏色：色相最近的調色盤顏色 (圓周距離)，色相中心用箱子像素擬合 (red 1°、yellow 53°、green 116°、cyan 178°、blue 228°、purple 300°)
+  - 箱子：固定像素遮罩 (各集同色組內色相一致的像素，1567 / 2008 / 4201 px)，取多數顏色
+  - 積木：顏色必是三個箱子顏色的排列。積木區飽和度 > 0.4 (桌面最高 0.34) 且色相在 25° 內的像素依顏色分組，算重心；選讓各積木 Mahalanobis 距離總和最小的排列；沒有像素的顏色 (三角形從前視角常被擋住，只有 67% 看得到) 給固定成本，自然分到剩下的積木
+  - 離線結果 (第 15 幀)：擬合用 sorting_v1 299/300；**沒參與擬合的 sorting_val 39/40、sorting_paired_v1 298/300** (六個顏色全對；箱子 40/40、299/300)。錯的都是積木偏移 ±5 cm 的邊緣情況 (評估只有 ±3 cm)
+  - rollout：`--visual_sorting_target <model.npz>` (和 `--state_sorting_target` 互斥)，每回合前 10 步每步投票，之後固定；jsonl 的 progress 記 `visual_target_bin`、`visual_votes`、`visual_target_right` (和真值比)。合成影像測試 2 個 (含三角形看不到)
+- GPU 佔用：20:47-22:04、23:34 起，鏈在 `gpu_wait` 等，是 Windows 上的遊戲 (SilverPalace，約 7 GB)，不是實驗程式
+- 鏈的順序 (12-14 23:50 重排)：chain_eval_fixed (剩 entry s0/123/2026 + 三個 heldout) → **chain_vcst** (Windows pull；vcst seen / heldout 50 集、cf 60 集) → **chain_aux2** (act_csp_aux_v2 300k，rollout seen / heldout) → **chain_cf** (csp 300k、aux2 300k 的 cf 各 60 集)。Visual-CST 排在 aux2 訓練前：只要約 3 小時，第一次在模擬器跑，有問題可以早點發現

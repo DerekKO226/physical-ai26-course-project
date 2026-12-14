@@ -4,37 +4,30 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-14 23:30，第 17 次對話)
+## 最新 (2026-12-15 00:00，第 17 次對話)
 
-**這次做了什麼**：
-- 組員要 entry 權重：把 act_v6 200k + te k 0.01 設定 (Windows `outputs/train/act_v6_te/pretrained_model`) 上傳到 HF **公開** repo https://huggingface.co/Eric-Hong/act-toyblocks-entry (帳號 Eric-Hong，`.venv/bin/hf` 已登入)。README 註明舊 200/200 作廢、重新評估中；新 entry 數字出來後要補進 README (`hf upload Eric-Hong/act-toyblocks-entry README.md`)。
-- `sorting_breakdown.py` 加上依答案箱子分開的放對比例；新增 `compare_factors.py`。seeding 初步驗證：cs seen 前 12 集和 csp seen 12/12 相同 (§12.14)。
-- `act` 已推到 `ACT-Eric` (`c4620e9`)。
+**這次做了什麼** (細節在 experiment_log §12.14-12.16)：
+- 修正後 seen：cs 12/50、csp 17/50、**cst 50/50**；entry act_v6 te s42 **50/50**。三份 seen 初始條件 50/50 相同。
+- 用 herdr 叫 codex (tab 2，pane `wC:p2`) 審查；我重算、讀程式確認後，使用者 23:40 決定：aux 兩個問題都修 (v2)、做 Visual-CST、做反事實評估、拿掉 csp 600k。
+- 「答案不是偏好箱子時等於亂選」的基準錯了，已在 §12.14 修正 (permutation test：csp p = 0.0014)。
+- 新程式：aux v2 (`train_act_aux.py`)、反事實評估 (`eval/toy_blocks_color_sorting_counterfactual_eval.py`、`counterfactual_breakdown.py`)、Visual-CST (`scripts/advanced/visual_sorting_target.py` + model npz、rollout `--visual_sorting_target`)。191 個測試 (另跑 `tests/test_visual_sorting_target.py`)。Visual-CST 離線在沒參與擬合的資料上約 99% 全對。
+- 本地 `act` 到 `f6ae10c`，這次的 commit 都沒推。
 
-- 第 17 次對話：cs seen **12/50**、cst seen **50/50** (state 給目標箱子就全對，瓶頸只在看顏色選箱子)；三份 seen 初始條件 50/50 相同；csp vs cs 配對 McNemar p = 0.33 (§12.14)。用 herdr 叫 codex (tab 2，pane `wC:p2`) 審視研究計畫，brief 在 scratchpad `codex_brief.md`，結論待整理進 §12.16 前的計畫。
-
-**正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim；rollout 和訓練不能同時跑)：
-1. `/c/pai/adv/chain_eval_fixed.sh`，log `chain_eval_fixed.log`：
-   - 已完成：csp / cs / cst seen (`outputs/rollout/fix/fix_*_seen_s42.jsonl`)。
-   - 22:51 起：entry act_v6 te s42/0/123/2026 → csp/cs/cst heldout。每步 log 在 `/c/pai/adv/fix_*.log`，印 `all done` 就是完成，預估 12-15 05:00。
-2. `/c/pai/adv/chain_aux.sh`，log `chain_aux.log`，原始檔在 `notes/act/raw/advanced/`。等第 1 條鏈結束後：
-   - 單獨訓練 `act_csp_aux_v1` 300k (log `outputs/train_act_csp_aux_v1.log`，每 1000 步印 `aux: last ... aux_acc`)，約 10 小時。
-   - rollout `aux_csp_300k_{seen,heldout}_s42`；對照組 act_csp_v1 續訓 300k→600k → `fix_csp_600k_seen_s42`。
-   - 全部預估 12-16 06:00 結束，印 `all done`。訓練崩潰會從 last 自動續訓 (最多 3 次)。
-- 新 session 要重新掛 waiter (run_in_background)：
-  - `chain_eval_fixed.log` 出現 `all done`、`, stop$`，或程序消失。
-  - `chain_aux.log` 出現 `start aux_csp_300k_seen`，或程序消失。
-  - **不要用單純的 `stop` 當條件** (會比對到 `stopped old chain`)。
+**正在跑的東西** (setsid，依序等前一條；一次只能一個 Isaac Sim；rollout 和訓練不能同時)：
+1. `chain_eval_fixed.sh` (log `chain_eval_fixed.log`)：剩 entry s0/123/2026 → csp/cs/cst heldout。23:34 起在 `gpu_wait`：Windows 上的遊戲 (SilverPalace) 佔約 7 GB。不要關使用者的程式。
+2. `chain_vcst.sh`：Windows pull → vcst seen / heldout (50 集)、cf_vcst (60 集)。
+3. `chain_aux2.sh`：act_csp_aux_v2 300k (log `outputs/train_act_csp_aux_v2.log`，`aux:` 行有 l1 / kld / aux_acc) → aux2 seen / heldout。
+4. `chain_cf.sh`：cf_csp_300k、cf_aux2_300k (60 集)。
+- 每條鏈的原始檔在 `notes/act/raw/advanced/`，執行的是 `/c/pai/adv/` 的複本；每步 log 在 `/c/pai/adv/<run>.log`，印 `all done` 就是完成。
+- 新 session 重新掛 waiter (run_in_background)：各鏈 log 出現 `all done`，或 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'` 消失。重排鏈時要先起被等的那條 (否則等待的那條會以為它結束了)。
 
 **接下來**：
-1. chain_eval_fixed 跑完後：
-   - 每份 jsonl (log 裡的 `per-episode log:`，Windows `C:\pai\physical-ai26-course-project\outputs\rollout\`) 複製到 `outputs/rollout/fix/<run>.jsonl`，跑 `sorting_breakdown.py` (已含分答案箱子) 和 `compare_factors.py fix_csp_300k_seen_s42.jsonl <其他>`。
-   - 結果補進 §12.14；entry 4 seed 和舊的 200/200 比較，下降的話在新設定下比 te / nas (只評估)。entry 數字更新到 HF README。
-2. aux 訓練開始後看 log：`aux_acc` 應該上升，l1 不要比 csp 差太多 (csp 的 l1 在 `outputs/train_act_csp_v1.log`)。
-3. aux rollout 結果出來後，用 csp 300k (17/50) 當對照，分積木、分答案箱子、逐集配對比較，寫 §12.16。
-   - 有效：視時間拆開兩個變因，或調整權重。
-   - 無效：把診斷 (死記、位置偏好、「放進空箱子」、特徵探測) 寫成報告的負面結果。
-4. 12-17 之後留給報告 (12-22 截止，英文 ≤ 15 頁)。
+1. 每份 jsonl (log 的 `per-episode log:`，Windows `C:\pai\physical-ai26-course-project\outputs\rollout\`) 複製到 `outputs/rollout/fix/<run>.jsonl`，跑 `sorting_breakdown.py`、`compare_factors.py fix_csp_300k_seen_s42.jsonl <其他>`；cf 跑 `counterfactual_breakdown.py`。
+2. entry 4 seed 結果補 §12.14，更新 HF README (`hf upload Eric-Hong/act-toyblocks-entry README.md`) 和 `ACT-Eric` 的 README (推之前問)。
+3. vcst：看 `visual_target_right` 的比例 (辨色在模擬器上的正確率) 和成功率，和 cst 50/50 比；辨色錯的集數看影像找原因。
+4. aux2：`aux_acc` (z=0、分岔前) 要上升，l1 不要比 csp 差太多 (`outputs/train_act_csp_v1.log`)，kld 不要變大。rollout 後和 csp 逐集配對比較，寫 §12.17。
+5. cf 三個模型都出來後寫反事實結果 (每個積木三集全對 / 三集同一箱子)。
+6. 報告：使用者說等實驗做到一定程度再寫 (12-22 截止)。
 
 **使用者決定 (12-14 20:00)**：
 - push：`act` 已推到組上 fork `ACT-Eric` (`c4620e9`，README 加了「舊數字作廢」的註記和 HF 連結)。組上 `main` 已由組員合併助教修正，我們沒有東西要推；本地 `main` 已快轉到 `origin/main`。之後 push 仍要先問。
@@ -65,7 +58,8 @@
 |---|---|---|---|
 | act_cs_v1 | sorting_v1 300 集 (每集佈局都不同) | 基準：能不能從影像學會比對顏色 | 選箱約等於亂選，是死記 (§12.7-12.9)；600k 沒改善 |
 | act_csp_v1 (P1，主線) | sorting_paired_v1：100 佈局 × 3 集，同佈局只換顏色分配 (拉丁方陣)，和 v1 只差這個變因 | 去掉位置 / 光照捷徑後會不會看顏色 | 300k seen 17/50，多為位置偏好 (§12.14)；續訓 600k 排在 chain_aux |
-| act_csp_aux_v1 (主線) | sorting_paired_v1 + 輔助 loss (目標箱子) + 關鍵幀加權 (`scripts/advanced/train_act_aux.py`) | 直接監督「看顏色」能不能學會 | chain_aux 訓練中 (§12.15) |
+| act_csp_aux_v2 (主線) | sorting_paired_v1 + 輔助 loss v2 (z=0、分岔前) + 關鍵幀加權 (`scripts/advanced/train_act_aux.py`) | 直接監督「看顏色」能不能學會 | chain_aux2 (§12.16) |
+| Visual-CST | act_cst_v1 + 前視角辨色模組 (`scripts/advanced/visual_sorting_target.py`) | 模組化視覺 + ACT，報告分開列 | 離線約 99%；chain_vcst (§12.16) |
 | act_cst_v1 (P2，保底) | sorting_v1_tgt：state 多 9 維目標箱子 one-hot | 上限參考 (繞過比對顏色，保留組合沒意義) | 300k 練完，重評中；rollout 加 `--state_sorting_target` |
 | P0 | sorting_val 40 集 (seed 5) | 離線初篩 (`raw/advanced/probe_val.sh`、`latent_shortcut.py`) | 完成 |
 
@@ -73,7 +67,7 @@
 1-9. 任務、state machine、驗證工具、sorting_v1、act_cs_v1 訓練評估與診斷 ✔ (§12.2-12.8)
 10. 改善：600k ✔、P0 ✔、P1 錄製 + 訓練 ✔、P2 訓練 ✔ (§12.9-12.12)
 11. 合併課程修正後重新評估全部模型 (§12.13-12.14，chain_eval_fixed)，進行中
-12. **← 改善 ACT：特徵探測 ✔、輔助任務 + 關鍵幀加權 (§12.15，chain_aux)**
+12. **← 改善 ACT：特徵探測 ✔；codex 審查後 (§12.16)：aux v2、Visual-CST、反事實評估 (chain_vcst / chain_aux2 / chain_cf)**
 13. 之後：報告 (12-17 起，使用者說等實驗做到一定程度再寫)；資料量實驗不做 (使用者 12-14)。proposal 的新顏色 / 同色測試不做 (使用者 12-14：我們是基本難度)
 
 ### 評估設計 (使用者同意)
