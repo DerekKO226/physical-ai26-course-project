@@ -1329,6 +1329,14 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **cst 300k seen (修正後，22:05-22:48)：50/50 (CI 93-100%)**，150 個積木全部放對，每個答案箱子都 100%。state 直接給目標箱子時，抓取、搬運、放置完全沒問題：**瓶頸只在「從影像比對顏色、選對箱子」**
 - seeding：cs / cst seen 和 csp seen 50/50 集初始條件完全相同 (`compare_factors.py`)。逐集配對 csp vs cs：兩個都成功 6、只有 csp 11、只有 cs 6，McNemar exact p = 0.33，csp 的改善不顯著
 - 20:47-22:04 鏈在 `gpu_wait` 等了 77 分鐘 (7.2 GB)，原因不明 (不是我啟動的；可能是這台機器的其他專案)
+- **修正解讀 (12-14 23:40，codex 審查後重算)**：「答案不是偏好箱子時 11/33 = 亂選」的基準錯了。模型有位置偏好時，答案排除偏好箱子後，若輸出和答案無關，期望放對只有 6.4/33 (19%)，不是 33%。改用 permutation test (保留模型每集實際的放法，打亂 50 集的答案，2 萬次)：
+  | | 實際 | 打亂答案的期望 | 單尾 p |
+  |---|---|---|---|
+  | cs 整集成功 | 12/50 | 7.5 | 0.050 |
+  | csp 整集成功 | 17/50 | 8.6 | 0.0014 |
+  | cs bridge 放對 | 21/50 | 16.8 | 0.13 |
+  | csp bridge 放對 | 25/50 | 16.9 | 0.006 |
+  結論改為：csp 的選擇和正確答案有關 (有統計證據，但是事後分析，要在新 seed 確認)，同時有很強的位置偏好；csp 優於 cs 證據不足 (McNemar p = 0.33)。保留組合是「見過的顏色、新的三色組合」，不能叫 unseen color
 - 工具 (12-14 19:50)：`raw/advanced/sorting_breakdown.py` 加上「依答案箱子分開的放對比例」和「答案不是最常放的箱子時的放對比例」(csp 300k：bridge 11/33、cylinder 9/32、triangle 14/32)；新增 `raw/advanced/compare_factors.py` 比對各 rollout 每集的 factors。修正後的 jsonl 複製到 `outputs/rollout/fix/<run>.jsonl`
 - seeding 驗證 (初步)：cs seen 已完成的前 12 集和 csp seen 依集數比對，位置、光照、顏色 12/12 完全相同；修正前的舊 csp (16:05) 0/50 相同。助教的 seeding 修正有效，各模型面對同一組題目，可以逐集配對比較
 
