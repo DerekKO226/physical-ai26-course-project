@@ -15,6 +15,11 @@ The assignment of the current episode is kept on the env:
 Paired demonstrations (``layout_repeats`` = 3): each env keeps its layout (block positions, light) for three
 consecutive episodes, and over those three the bins are assigned as a Latin square, so that every block goes to
 every bin once. The layout then tells nothing about the bin; only the colors do.
+
+Counterfactual evaluation (env cfg ``rollout_scene_repeats`` = 3, rollout only): three consecutive counted
+episodes share the scene (block positions, light, block colors) and differ only in the bins, whose colors are
+rotated by one bin per episode, so that every block's answer is each bin once and nothing but the bin colors
+changes.
 """
 
 from __future__ import annotations
@@ -110,7 +115,12 @@ class assign_sorting_colors(ManagerTermBase):
     def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None, layout_repeats=None):
         import omni.usd
 
-        from simulator.utils.domain_randomization import _episode_rng, _is_explicit_rollout_reset, _rollout_episode_id
+        from simulator.utils.domain_randomization import (
+            _episode_rng,
+            _is_explicit_rollout_reset,
+            _rollout_episode_id,
+            _rollout_scene_variant,
+        )
         from simulator.utils.scene_factors import object_prim_path
 
         stage = omni.usd.get_context().get_stage()
@@ -124,6 +134,7 @@ class assign_sorting_colors(ManagerTermBase):
                 block_colors, bin_colors = stored[env_id]
             elif episode_id is not None:
                 block_colors, bin_colors = self.draw(env_id, _episode_rng(env, "sorting_colors", episode_id))
+                bin_colors = rotate_bins(bin_colors, _rollout_scene_variant(env, env_id))
                 stored[env_id] = (block_colors, bin_colors)
             else:
                 block_colors, bin_colors = self.draw(env_id)
@@ -160,6 +171,13 @@ class assign_sorting_colors(ManagerTermBase):
         for b, block in enumerate(BLOCK_NAMES):
             bin_order[(self._base[env_id][b] + shift) % len(BIN_NAMES)] = block_colors[block]
         return block_colors, dict(zip(BIN_NAMES, bin_order))
+
+
+def rotate_bins(bin_colors: dict[str, str], shift: int) -> dict[str, str]:
+    """Move every bin color ``shift`` bins on (``BIN_NAMES`` order, cyclic): a block's answer goes from bin k to k + shift."""
+    order = [bin_colors[b] for b in BIN_NAMES]
+    n = len(BIN_NAMES)
+    return {b: order[(k - shift) % n] for k, b in enumerate(BIN_NAMES)}
 
 
 def assign_sorting_colors_event(

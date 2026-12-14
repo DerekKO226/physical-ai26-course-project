@@ -318,3 +318,55 @@ def test_rollout_colors_keyed_by_episode(sorting, domain, monkeypatch):
     for e, (blocks, bins) in enumerate(first):
         target = _targets(sorting, blocks, bins)
         assert env4.sorting_target_bin[e].tolist() == list(target)
+
+
+# Counterfactual evaluation (rollout_scene_repeats = 3): three consecutive counted episodes share the scene and
+# differ only in the bin colors, rotated so that every block's answer is each bin once.
+
+
+def test_rotate_bins_moves_every_answer_one_bin(sorting):
+    bins = dict(zip(sorting.BIN_NAMES, ("red", "blue", "green")))
+    blocks = dict(zip(sorting.BLOCK_NAMES, ("blue", "green", "red")))
+    assert sorting.rotate_bins(bins, 0) == bins
+    targets = [_targets(sorting, blocks, sorting.rotate_bins(bins, s)) for s in range(3)]
+    for b in range(3):
+        assert [t[b] for t in targets] == [(targets[0][b] + s) % 3 for s in range(3)]
+
+
+def test_counterfactual_scene_shared_and_bins_rotated(sorting, domain, monkeypatch):
+    omni = types.ModuleType("omni")
+    usd = types.ModuleType("omni.usd")
+    usd.get_context = lambda: SimpleNamespace(get_stage=lambda: None)
+    omni.usd = usd
+    sim_pkg = types.ModuleType("simulator")
+    sim_pkg.__path__ = []
+    utils_pkg = types.ModuleType("simulator.utils")
+    utils_pkg.__path__ = []
+    factors = types.ModuleType("simulator.utils.scene_factors")
+    factors.object_prim_path = lambda scene, name, env_id: f"{env_id}/{name}"
+    for name, mod in {"omni": omni, "omni.usd": usd, "simulator": sim_pkg, "simulator.utils": utils_pkg,
+                      "simulator.utils.scene_factors": factors, "simulator.utils.domain_randomization": domain}.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    monkeypatch.setattr(sorting, "_set_diffuse", lambda stage, path, rgb: None)
+
+    term, env = _colors_term(sorting, 4, 1)
+    env.scene = None
+    env.cfg.rollout_scene_repeats = 3
+    draws = []
+    for start in (0, 4):
+        _rollout_ids(env, range(start, start + 4))
+        term(env, None)
+        draws += [(env.sorting_block_colors[e], env.sorting_bin_colors[e], env.sorting_target_bin[e].tolist()) for e in range(4)]
+    for scene in range(2):
+        group = draws[3 * scene: 3 * scene + 3]
+        assert all(g[0] == group[0][0] for g in group)  # same block colors
+        assert all(set(g[1].values()) == set(group[0][1].values()) for g in group)
+        for b in range(3):
+            assert sorted(g[2][b] for g in group) == [0, 1, 2]  # every answer once
+    assert draws[0][0] != draws[3][0] or draws[0][1] != draws[3][1]  # a new scene
+
+    # light and object offsets: same key within a scene, a new one for the next
+    assert [domain._rollout_episode_id(env, e) for e in range(4)] == [1, 1, 2, 2]
+    assert [domain._rollout_scene_variant(env, e) for e in range(4)] == [1, 2, 0, 1]
+    env.cfg.rollout_scene_repeats = 1
+    assert [domain._rollout_episode_id(env, e) for e in range(4)] == [4, 5, 6, 7]

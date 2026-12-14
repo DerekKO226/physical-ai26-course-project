@@ -147,6 +147,9 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
     # Episodes per layout (block positions, light) of each env; > 1 records paired demonstrations whose bins form a
     # Latin square (sorting.assign_sorting_colors), so that only the colors tell the bin.
     layout_repeats: int = 1
+    # Rollout only: counted episodes per scene; 3 = counterfactual evaluation, the bin colors rotate over the three
+    # episodes of a scene and nothing else changes (sorting.rotate_bins, domain_randomization._rollout_episode_id).
+    rollout_scene_repeats: int = 1
 
     def task_text(self, env, env_id: int = 0) -> str:
         if not hasattr(env, "sorting_block_colors"):

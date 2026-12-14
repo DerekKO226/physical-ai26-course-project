@@ -217,9 +217,26 @@ _POSE_KEYS = ("x", "y", "z", "roll", "pitch", "yaw")
 
 
 def _rollout_episode_id(env, env_id: int) -> int | None:
-    """Stable counted-episode id installed by ``scripts/rollout.py``."""
+    """Stable counted-episode id installed by ``scripts/rollout.py``, as the key of the episode's random factors.
+
+    With ``env.cfg.rollout_scene_repeats`` = k > 1 (counterfactual evaluation), k consecutive counted episodes
+    share one key and so the same scene; ``_rollout_scene_variant`` tells them apart.
+    """
     episode_ids = getattr(env, "_rollout_episode_ids", None)
-    return None if episode_ids is None else int(episode_ids[env_id])
+    return None if episode_ids is None else int(episode_ids[env_id]) // _rollout_scene_repeats(env)
+
+
+def _rollout_scene_repeats(env) -> int:
+    repeats = int(getattr(env.cfg, "rollout_scene_repeats", 1) or 1)
+    if repeats < 1:
+        raise ValueError(f"rollout_scene_repeats must be >= 1, got {repeats}")
+    return repeats
+
+
+def _rollout_scene_variant(env, env_id: int) -> int | None:
+    """Index of the counted episode within its group of ``rollout_scene_repeats`` (0 without grouping)."""
+    episode_ids = getattr(env, "_rollout_episode_ids", None)
+    return None if episode_ids is None else int(episode_ids[env_id]) % _rollout_scene_repeats(env)
 
 
 def _is_explicit_rollout_reset(env) -> bool:
