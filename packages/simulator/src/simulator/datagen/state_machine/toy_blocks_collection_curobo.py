@@ -186,7 +186,6 @@ class CuroboToyBlocksCollectionStateMachine(ToyBlocksCollectionStateMachine):
     def get_action(self, env) -> torch.Tensor:
         phase = self._event % _PHASES_PER_OBJECT
         if phase in _PLANNED_PHASES:
-            env.scene["robot"].write_joint_damping_to_sim(damping=10.0)
             if self._plan_event != self._event:
                 self._plan_event = self._event
                 self._plan = self._plan_transit(env, phase)

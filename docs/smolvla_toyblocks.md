@@ -1,8 +1,9 @@
 # SmolVLA on Toy Blocks Collection
 
 SmolVLA fine-tuned from `lerobot/smolvla_base` to put the three toy blocks into the storage box.
-Our best version is **v5**: **24/50 successes (48%)** with a mean of **2.02 / 3 blocks** in the box on the
-evaluation task (`eval/toy_blocks_collection_eval.py`, 1 env, seed 42).
+The [current dual-instruction experiment](smolvla_act6.md) achieved **43/50 on seed 42**
+and **40/50 on seed 20261214** under the corrected course simulator.
+The v5 results below are historical. The older simulator used different damping and reset behavior.
 
 The v5 checkpoint is on Hugging Face: [daniel1688/smolvla-toyblocks-v5](https://huggingface.co/daniel1688/smolvla-toyblocks-v5).
 
