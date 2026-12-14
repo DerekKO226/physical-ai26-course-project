@@ -1325,9 +1325,9 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 
   bridge 在答案不是 bin_3 時只有 11/33 (33%，等於亂選)。成功率約亂選 (1/6) 的 2 倍，可能有很弱的顏色資訊
 - 18:59-19:25 鏈卡在 `gpu_wait` (5.2 GB > 3.5 GB)：是我同時跑的 `feature_probe.py` (CPU 計算，但佔了 GPU 記憶體)。之後離線工具和 rollout 同時跑時要注意
-
 - 工具 (12-14 19:50)：`raw/advanced/sorting_breakdown.py` 加上「依答案箱子分開的放對比例」和「答案不是最常放的箱子時的放對比例」(csp 300k：bridge 11/33、cylinder 9/32、triangle 14/32)；新增 `raw/advanced/compare_factors.py` 比對各 rollout 每集的 factors。修正後的 jsonl 複製到 `outputs/rollout/fix/<run>.jsonl`
 - seeding 驗證 (初步)：cs seen 已完成的前 12 集和 csp seen 依集數比對，位置、光照、顏色 12/12 完全相同；修正前的舊 csp (16:05) 0/50 相同。助教的 seeding 修正有效，各模型面對同一組題目，可以逐集配對比較
+
 ### 12.15 改善 ACT 的方向：文獻、特徵探測、輔助任務訓練 (12-14 19:00 起，使用者同意)
 
 - 使用者 12-14 決定：我們的設定是「基本難度」，proposal (`docs/Group4_advanced_proposal.pdf`) 的新顏色和同色測試是更難的一級；只是參數不同的地方 (箱子、光照範圍、資料量等) 不用和 proposal 一致；SmolVLA 由組員另外做，不用我們的資料，所以任務文字維持寫出顏色。不改成 VLA，繼續改善 ACT
