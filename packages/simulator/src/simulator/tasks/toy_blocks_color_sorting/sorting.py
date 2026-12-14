@@ -76,7 +76,9 @@ class assign_sorting_colors(ManagerTermBase):
     """Reset event: recolor the blocks and the bins (see the module docstring).
 
     Samples come from a private RNG seeded with ``env.cfg.seed``, as in ``randomize_light``, so the color sequence
-    is reproducible for a given seed and independent of the other random draws.
+    is reproducible for a given seed and independent of the other random draws. In rollout (counted episode ids from
+    ``scripts/rollout.py``) each episode's colors are drawn from the seed and its episode id instead, and an auto-reset
+    of an env that finished early keeps its colors, so every model sees the same colors in the same episode.
 
     With ``layout_repeats`` = n > 1 (paired demonstrations; n <= number of bins), each env's resets come in groups
     of n: the first draws a random bin order of the blocks and an order of n distinct cyclic shifts; reset r of the
@@ -108,12 +110,23 @@ class assign_sorting_colors(ManagerTermBase):
     def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None, layout_repeats=None):
         import omni.usd
 
+        from simulator.utils.domain_randomization import _episode_rng, _is_explicit_rollout_reset, _rollout_episode_id
         from simulator.utils.scene_factors import object_prim_path
 
         stage = omni.usd.get_context().get_stage()
         ids = range(env.num_envs) if env_ids is None else sorted(env_ids.tolist())
+        stored = getattr(env, "_rollout_sorting_colors", {})
         for env_id in ids:
-            block_colors, bin_colors = self.draw(env_id)
+            episode_id = _rollout_episode_id(env, env_id)
+            if episode_id is not None and not _is_explicit_rollout_reset(env):
+                if env_id not in stored:
+                    continue
+                block_colors, bin_colors = stored[env_id]
+            elif episode_id is not None:
+                block_colors, bin_colors = self.draw(env_id, _episode_rng(env, "sorting_colors", episode_id))
+                stored[env_id] = (block_colors, bin_colors)
+            else:
+                block_colors, bin_colors = self.draw(env_id)
             env.sorting_block_colors[env_id] = block_colors
             env.sorting_bin_colors[env_id] = bin_colors
             bin_order = [bin_colors[b] for b in BIN_NAMES]
@@ -121,21 +134,27 @@ class assign_sorting_colors(ManagerTermBase):
                 env.sorting_target_bin[env_id, b] = bin_order.index(block_colors[block])
             for name, color in {**block_colors, **bin_colors}.items():
                 _set_diffuse(stage, object_prim_path(env.scene, name, env_id), PALETTE[color])
+        if stored:
+            env._rollout_sorting_colors = stored
 
-    def draw(self, env_id: int) -> tuple[dict[str, str], dict[str, str]]:
-        """The next ``({block: color}, {bin: color})`` of env ``env_id`` (see the class docstring)."""
-        colors = list(self._rng.choice(self._color_sets))
-        self._rng.shuffle(colors)
+    def draw(self, env_id: int, rng: random.Random | None = None) -> tuple[dict[str, str], dict[str, str]]:
+        """The next ``({block: color}, {bin: color})`` of env ``env_id`` (see the class docstring).
+
+        ``rng``: draw from it instead of the private RNG (rollout, one RNG per counted episode).
+        """
+        rng = self._rng if rng is None else rng
+        colors = list(rng.choice(self._color_sets))
+        rng.shuffle(colors)
         block_colors = dict(zip(BLOCK_NAMES, colors))
         if self._repeats == 1:
             bin_order = list(colors)
-            self._rng.shuffle(bin_order)
+            rng.shuffle(bin_order)
             return block_colors, dict(zip(BIN_NAMES, bin_order))
         r = self._count[env_id] % self._repeats
         self._count[env_id] += 1
         if r == 0:
-            self._rng.shuffle(self._base[env_id])
-            self._rng.shuffle(self._shifts[env_id])
+            rng.shuffle(self._base[env_id])
+            rng.shuffle(self._shifts[env_id])
         shift = self._shifts[env_id][r]
         bin_order = [None] * len(BIN_NAMES)
         for b, block in enumerate(BLOCK_NAMES):

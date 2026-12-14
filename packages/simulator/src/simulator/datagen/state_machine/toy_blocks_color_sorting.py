@@ -188,7 +188,6 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
 
     def get_action(self, env) -> torch.Tensor:
         robot = env.scene["robot"]
-        robot.write_joint_damping_to_sim(damping=10.0)
         device, num_envs = env.device, env.num_envs
 
         block_idx = self._current_object_idx

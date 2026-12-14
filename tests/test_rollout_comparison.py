@@ -395,7 +395,7 @@ def test_rollout_log_writer_and_reader_agree() -> None:
 def test_rollout_writes_log_after_each_reset() -> None:
     source = (ROOT / "scripts" / "rollout.py").read_text()
     assert 'os.path.join("outputs", "rollout", f"{time.strftime(' in source, "every rollout writes outputs/rollout/<timestamp>.jsonl"
-    reset = source.index("obs_dict, _ = env.reset()\n        needs_reset = True")
+    reset = source.index("obs_dict, _ = reset_rollout_round(env, episodes_done)\n        needs_reset = True")
     capture = source.index("round_factors = start_factors(env.scene")
     step = source.index("env.step(actions)")
     assert reset < capture < step, "initial positions, lighting and colors must be read after the round's reset and before stepping"
@@ -477,7 +477,7 @@ def test_rollout_header_has_robot_base_and_fixed_objects() -> None:
     source = (ROOT / "scripts" / "rollout.py").read_text()
     assert '"robot_base": asset_pose(env.scene, "robot")' in source
     assert "fixed_object_names" in source
-    reset = source.index("obs_dict, _ = env.reset()\n        rollout_log = open_rollout_log(")
+    reset = source.index("obs_dict, _ = reset_rollout_round(env, 0)\n        rollout_log = open_rollout_log(")
     assert reset < source.index("env.step(actions)"), "the header poses must be read after the first reset"
 
 

@@ -221,3 +221,100 @@ def test_repeats_one_uses_the_original_terms(domain):
     assert domain.randomize_light_conditions("l", textures=[]).func is domain.randomize_light
     assert domain.randomize_objects_apart({"a": {}}, 0.08, repeats=3).func is domain.reset_objects_apart_layouts
     assert domain.randomize_light_conditions("l", textures=[], repeats=3).func is domain.randomize_light_layouts
+
+
+# Rollout seeding (course fix 46249f8, merged 12-14): with counted episode ids from scripts/rollout.py, each episode's
+# light, object offsets and colors depend only on the seed and the episode id, and an auto-reset restores them.
+
+
+def _rollout_ids(env, ids, explicit=True):
+    env._rollout_episode_ids = list(ids)
+    env._rollout_explicit_reset = explicit
+
+
+def test_rollout_light_keyed_by_episode(domain):
+    kw = dict(intensity_range=(2500.0, 8000.0), color_variation=0.2, textures=[], color_temperature_range=(3000.0, 6500.0))
+    cfg = SimpleNamespace(params={"asset_cfg": SimpleNamespace(name="rect_light")})
+    asset = SimpleNamespace(name="rect_light")
+
+    def lights(env):
+        return [(p.attrs["inputs:intensity"].value, p.attrs["inputs:colorTemperature"].value) for p in env.scene.prims]
+
+    env4 = _light_env(4)
+    term4 = domain.randomize_light(cfg, env4)
+    _rollout_ids(env4, [8, 9, 10, 11])
+    term4(env4, None, asset_cfg=asset, **kw)
+    first = lights(env4)
+    env2 = _light_env(2)
+    term2 = domain.randomize_light(cfg, env2)
+    term2(env2, None, asset_cfg=asset, **kw)  # a draw outside rollout must not shift the episodes
+    _rollout_ids(env2, [10, 11])
+    term2(env2, None, asset_cfg=asset, **kw)
+    assert lights(env2) == first[2:]
+    assert len(set(first)) == 4
+    env4.scene.prims[1].attrs["inputs:intensity"].Set(0.0)
+    _rollout_ids(env4, [8, 9, 10, 11], explicit=False)  # auto-reset of env 1
+    term4(env4, torch.tensor([1]), asset_cfg=asset, **kw)
+    assert lights(env4) == first
+
+
+def test_rollout_objects_keyed_by_episode(domain):
+    names = {"bridge": (3.45, 0.82), "cylinder": (3.33, 0.82), "triangle": (3.39, 0.72)}
+    ranges = {name: {"x": (-0.05, 0.05), "y": (-0.05, 0.05)} for name in names}
+
+    def make(n):
+        scene = {name: _Asset(n, xy) for name, xy in names.items()}
+        return SimpleNamespace(num_envs=n, device="cpu", cfg=SimpleNamespace(seed=42), scene=_Scene(scene, torch.zeros(n, 3)))
+
+    def poses(env, e):
+        return torch.cat([env.scene[name].written[e] for name in names])
+
+    env4, env2 = make(4), make(2)
+    _rollout_ids(env4, [20, 21, 22, 23])
+    domain.reset_objects_apart(env4, torch.arange(4), ranges, 0.08, 5)
+    torch.manual_seed(123)
+    _rollout_ids(env2, [22, 23])
+    domain.reset_objects_apart(env2, torch.arange(2), ranges, 0.08, 5)
+    assert torch.equal(poses(env2, 0), poses(env4, 2)) and torch.equal(poses(env2, 1), poses(env4, 3))
+    assert not torch.equal(poses(env4, 0), poses(env4, 1))
+    before = poses(env4, 1).clone()
+    _rollout_ids(env4, [20, 21, 22, 23], explicit=False)
+    domain.reset_objects_apart(env4, torch.tensor([1]), ranges, 0.08, 5)
+    assert torch.equal(poses(env4, 1), before)
+
+
+def test_rollout_colors_keyed_by_episode(sorting, domain, monkeypatch):
+    omni = types.ModuleType("omni")
+    usd = types.ModuleType("omni.usd")
+    usd.get_context = lambda: SimpleNamespace(get_stage=lambda: None)
+    omni.usd = usd
+    sim_pkg = types.ModuleType("simulator")
+    sim_pkg.__path__ = []
+    utils_pkg = types.ModuleType("simulator.utils")
+    utils_pkg.__path__ = []
+    factors = types.ModuleType("simulator.utils.scene_factors")
+    factors.object_prim_path = lambda scene, name, env_id: f"{env_id}/{name}"
+    for name, mod in {"omni": omni, "omni.usd": usd, "simulator": sim_pkg, "simulator.utils": utils_pkg,
+                      "simulator.utils.scene_factors": factors, "simulator.utils.domain_randomization": domain}.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    monkeypatch.setattr(sorting, "_set_diffuse", lambda stage, path, rgb: None)
+
+    def colors(env):
+        return [(env.sorting_block_colors[e], env.sorting_bin_colors[e]) for e in range(env.num_envs)]
+
+    term4, env4 = _colors_term(sorting, 4, 1)
+    term2, env2 = _colors_term(sorting, 2, 1)
+    env4.scene = env2.scene = None
+    _rollout_ids(env4, [4, 5, 6, 7])
+    term4(env4, None)
+    first = colors(env4)
+    term2(env2, None)  # a draw outside rollout must not shift the episodes
+    _rollout_ids(env2, [6, 7])
+    term2(env2, None)
+    assert colors(env2) == first[2:]
+    _rollout_ids(env4, [4, 5, 6, 7], explicit=False)
+    term4(env4, torch.tensor([0]))
+    assert colors(env4) == first
+    for e, (blocks, bins) in enumerate(first):
+        target = _targets(sorting, blocks, bins)
+        assert env4.sorting_target_bin[e].tolist() == list(target)
