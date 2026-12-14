@@ -1,5 +1,5 @@
 #!/bin/bash
-# 12-14 23:40 (user approved, replaces chain_aux.sh): after chain_eval_fixed.sh ends,
+# 12-14 23:40 (user approved, replaces chain_aux.sh): after chain_vcst.sh ends (which waits for chain_eval_fixed.sh),
 #  1. train act_csp_aux_v2 300k alone: sorting_paired_v1 + auxiliary target-bin loss v2 (weight 1; z = 0 encoder
 #     pass, only frames up to close + 130) + decision-frame weighting (x3 on close + [30, 230)),
 #     scripts/advanced/train_act_aux.py; otherwise the same settings as act_csp_v1
@@ -9,9 +9,9 @@
 R=/home/eric/VSCode/Physical-AI/Final_Project/physical-ai26-course-project
 W=/c/pai/physical-ai26-course-project
 cd $R || exit 1
-L=/c/pai/adv/chain_eval_fixed.log
-until grep -q "all done" $L || ! pgrep -f "^/bin/bash /c/pai/adv/chain_eval_fixed.sh" >/dev/null; do sleep 60; done
-echo "$(date '+%F %T') eval chain ended: $(tail -1 $L)"
+L=/c/pai/adv/chain_vcst.log
+until grep -q "all done" $L || ! pgrep -f "^/bin/bash /c/pai/adv/chain_vcst.sh" >/dev/null; do sleep 60; done
+echo "$(date '+%F %T') vcst chain ended: $(tail -1 $L)"
 
 train() {  # name steps log fresh-command resume-command
   local name=$1 steps=$2 log=$3 fresh=$4 resume=$5 out=outputs/train/$1
