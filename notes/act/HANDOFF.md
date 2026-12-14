@@ -4,17 +4,19 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-14 19:55，第 16 次對話)
+## 最新 (2026-12-14 23:30，第 17 次對話)
 
 **這次做了什麼**：
 - 組員要 entry 權重：把 act_v6 200k + te k 0.01 設定 (Windows `outputs/train/act_v6_te/pretrained_model`) 上傳到 HF **公開** repo https://huggingface.co/Eric-Hong/act-toyblocks-entry (帳號 Eric-Hong，`.venv/bin/hf` 已登入)。README 註明舊 200/200 作廢、重新評估中；新 entry 數字出來後要補進 README (`hf upload Eric-Hong/act-toyblocks-entry README.md`)。
 - `sorting_breakdown.py` 加上依答案箱子分開的放對比例；新增 `compare_factors.py`。seeding 初步驗證：cs seen 前 12 集和 csp seen 12/12 相同 (§12.14)。
 - `act` 已推到 `ACT-Eric` (`c4620e9`)。
 
+- 第 17 次對話：cs seen **12/50**、cst seen **50/50** (state 給目標箱子就全對，瓶頸只在看顏色選箱子)；三份 seen 初始條件 50/50 相同；csp vs cs 配對 McNemar p = 0.33 (§12.14)。用 herdr 叫 codex (tab 2，pane `wC:p2`) 審視研究計畫，brief 在 scratchpad `codex_brief.md`，結論待整理進 §12.16 前的計畫。
+
 **正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim；rollout 和訓練不能同時跑)：
 1. `/c/pai/adv/chain_eval_fixed.sh`，log `chain_eval_fixed.log`：
-   - 已完成：csp seen (`outputs/rollout/fix/fix_csp_300k_seen_s42.jsonl`)。
-   - 19:25 起：cs seen → cst seen → entry act_v6 te s42/0/123/2026 → csp/cs/cst heldout。每步 log 在 `/c/pai/adv/fix_*.log`，印 `all done` 就是完成，預估 12-15 05:00。
+   - 已完成：csp / cs / cst seen (`outputs/rollout/fix/fix_*_seen_s42.jsonl`)。
+   - 22:51 起：entry act_v6 te s42/0/123/2026 → csp/cs/cst heldout。每步 log 在 `/c/pai/adv/fix_*.log`，印 `all done` 就是完成，預估 12-15 05:00。
 2. `/c/pai/adv/chain_aux.sh`，log `chain_aux.log`，原始檔在 `notes/act/raw/advanced/`。等第 1 條鏈結束後：
    - 單獨訓練 `act_csp_aux_v1` 300k (log `outputs/train_act_csp_aux_v1.log`，每 1000 步印 `aux: last ... aux_acc`)，約 10 小時。
    - rollout `aux_csp_300k_{seen,heldout}_s42`；對照組 act_csp_v1 續訓 300k→600k → `fix_csp_600k_seen_s42`。
