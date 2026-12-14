@@ -1347,6 +1347,10 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 位置偏好和 seen 一樣：bridge 偏 bin_3 (27/50)、cylinder 偏 bin_1 (26/50)
   - permutation test (新工具 `raw/advanced/paired_stats.py`，在 seen 上重現了上面的數字)：整集成功 13 vs 打亂答案期望 8.9，p = 0.087；bridge 放對 25 vs 16.8，p = 0.010；cylinder p = 0.079；triangle p = 0.21。新三色組合下，和答案相關的證據比 seen 弱 (seen 整集 p = 0.001)
   - 逐集 McNemar：csp seen vs heldout 兩個都成功 9、只有 seen 8、只有 heldout 4，p = 0.39，沒有顯著下降，但 50 集的檢定力很低
+- **cs_v1 300k heldout (06:21-07:19，`outputs/rollout/fix/fix_cs_300k_heldout_s42.jsonl`)：9/50 (CI 10-31%)**，放對 54/150 (36%)。和 csp heldout 的位置、光照、顏色 50/50 完全相同
+  - permutation test：整集成功 9 vs 期望 7.5，p = 0.33；三種積木放對 p 都 > 0.3。**新三色組合下，cs 的選擇和答案看不出關係**
+  - bridge 仍偏 bin_2 (28/50，和 cs seen 一樣)；顏色混淆表裡只有 red 放對較多 (18/31)
+  - 逐集 McNemar：cs seen vs heldout 都成功 8、只有 seen 4、只有 heldout 1，p = 0.38；cs vs csp heldout 都成功 4、只有 cs 5、只有 csp 9，p = 0.42
 
 ### 12.15 改善 ACT 的方向：文獻、特徵探測、輔助任務訓練 (12-14 19:00 起，使用者同意)
 
