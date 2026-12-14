@@ -1342,7 +1342,11 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **entry act_v6 te seed 42 (修正後，22:52-23:34，`outputs/rollout/fix/fix_entry_v6_te_s42.jsonl`)：50/50**。seed 0/123/2026 之後補上。23:34 起鏈卡在 `gpu_wait` (約 7 GB，Windows 上使用者的遊戲)，使用者 02:54 關掉後放行
 - **entry act_v6 te seed 0 (12-15 02:58-03:49，`outputs/rollout/fix/fix_entry_v6_te_s0.jsonl`)：50/50**
 - **entry act_v6 te seed 123 (12-15 04:04-04:41，`outputs/rollout/fix/fix_entry_v6_te_s123.jsonl`)：50/50**
-- **entry act_v6 te seed 2026 (12-15 04:44-05:19，`outputs/rollout/fix/fix_entry_v6_te_s2026.jsonl`)：50/50**。修正後 4 seed 合計 **200/200** (Wilson 95% CI 98.1-100%)，和修正前的 200/200 相同：阻尼、seeding、rerender 修正對 entry 沒有影響
+- **entry act_v6 te seed 2026 (12-15 04:44-05:19，`outputs/rollout/fix/fix_entry_v6_te_s2026.jsonl`)：50/50**。修正後 4 seed 合計 **200/200** (Wilson 95% CI 98.1-100%)，和修正前的 200/200 相同：阻尼、seeding、rerender 修正對 entry 沒有影響。HF README 已更新；`ACT-Eric` README 本地 commit `0f6cf81`，未推
+- **csp 300k heldout (12-15 05:22-06:18，`outputs/rollout/fix/fix_csp_300k_heldout_s42.jsonl`)：13/50 (CI 16-40%)**，放對 67/150 (45%)；seen 是 17/50、52%。`compare_factors.py`：和 seen 依集數比，位置、光照 50/50 相同，只有顏色不同，可以逐集配對
+  - 位置偏好和 seen 一樣：bridge 偏 bin_3 (27/50)、cylinder 偏 bin_1 (26/50)
+  - permutation test (新工具 `raw/advanced/paired_stats.py`，在 seen 上重現了上面的數字)：整集成功 13 vs 打亂答案期望 8.9，p = 0.087；bridge 放對 25 vs 16.8，p = 0.010；cylinder p = 0.079；triangle p = 0.21。新三色組合下，和答案相關的證據比 seen 弱 (seen 整集 p = 0.001)
+  - 逐集 McNemar：csp seen vs heldout 兩個都成功 9、只有 seen 8、只有 heldout 4，p = 0.39，沒有顯著下降，但 50 集的檢定力很低
 
 ### 12.15 改善 ACT 的方向：文獻、特徵探測、輔助任務訓練 (12-14 19:00 起，使用者同意)
 
