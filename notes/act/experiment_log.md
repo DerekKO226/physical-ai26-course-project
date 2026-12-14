@@ -1339,6 +1339,10 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   結論改為：csp 的選擇和正確答案有關 (有統計證據，但是事後分析，要在新 seed 確認)，同時有很強的位置偏好；csp 優於 cs 證據不足 (McNemar p = 0.33)。保留組合是「見過的顏色、新的三色組合」，不能叫 unseen color
 - 工具 (12-14 19:50)：`raw/advanced/sorting_breakdown.py` 加上「依答案箱子分開的放對比例」和「答案不是最常放的箱子時的放對比例」(csp 300k：bridge 11/33、cylinder 9/32、triangle 14/32)；新增 `raw/advanced/compare_factors.py` 比對各 rollout 每集的 factors。修正後的 jsonl 複製到 `outputs/rollout/fix/<run>.jsonl`
 - seeding 驗證 (初步)：cs seen 已完成的前 12 集和 csp seen 依集數比對，位置、光照、顏色 12/12 完全相同；修正前的舊 csp (16:05) 0/50 相同。助教的 seeding 修正有效，各模型面對同一組題目，可以逐集配對比較
+- **entry act_v6 te seed 42 (修正後，22:52-23:34，`outputs/rollout/fix/fix_entry_v6_te_s42.jsonl`)：50/50**。seed 0/123/2026 之後補上。23:34 起鏈卡在 `gpu_wait` (約 7 GB，Windows 上使用者的遊戲)，使用者 02:54 關掉後放行
+- **entry act_v6 te seed 0 (12-15 02:58-03:49，`outputs/rollout/fix/fix_entry_v6_te_s0.jsonl`)：50/50**
+- **entry act_v6 te seed 123 (12-15 04:04-04:41，`outputs/rollout/fix/fix_entry_v6_te_s123.jsonl`)：50/50**
+- **entry act_v6 te seed 2026 (12-15 04:44-05:19，`outputs/rollout/fix/fix_entry_v6_te_s2026.jsonl`)：50/50**。修正後 4 seed 合計 **200/200** (Wilson 95% CI 98.1-100%)，和修正前的 200/200 相同：阻尼、seeding、rerender 修正對 entry 沒有影響
 
 ### 12.15 改善 ACT 的方向：文獻、特徵探測、輔助任務訓練 (12-14 19:00 起，使用者同意)
 

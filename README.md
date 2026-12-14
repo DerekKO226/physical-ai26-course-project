@@ -5,7 +5,7 @@ The original course README is [COURSE_README.md](COURSE_README.md). Last updated
 
 ## 0. TL;DR
 
-> **Note (2026-12-14):** all rollout numbers on this page were measured before the TA's evaluation fixes (joint damping, per-episode seeding, re-render on reset; upstream PR #4). They are no longer valid and are being re-measured with the fixed pipeline. Model weights: https://huggingface.co/Eric-Hong/act-toyblocks-entry
+> **Note (2026-12-15):** the TA fixed the evaluation pipeline on 2026-12-14 (joint damping, per-episode seeding, re-render on reset; upstream PR #4). The final model act_v6 with temporal ensembling was re-measured with the fixed pipeline and still scores **200/200** on seeds 42 / 0 / 123 / 2026 (section 5.2). All other rollout numbers on this page (section 5.1, act_v4, replanning comparisons) were measured before the fixes and were not re-measured. Model weights: https://huggingface.co/Eric-Hong/act-toyblocks-entry
 
 **The ACT model uses LeRobot's default settings throughout. Only the recorded demonstrations and the inference mode were changed. The final model, act_v6 with temporal ensembling, scores 200/200 on 4 evaluation seeds with 200 distinct initial conditions (95% CI [98.1%, 100%]).**
 The evaluation file `eval/toy_blocks_collection_eval.py` is unmodified.
@@ -115,15 +115,16 @@ Nothing under `eval/` was changed. On this branch the course README was renamed 
 
 ### 5.2 Final result: different eval seeds (temporal ensembling)
 
-| Eval seed | act_v6 | act_v4 |
-|---|---|---|
-| 42 | 50/50 | 40/50 |
-| 0 | 50/50 | 44/50 |
-| 123 | 50/50 | 41/50 |
-| 2026 | 50/50 | 42/50 |
-| **Total** | **200/200** [98.1%, 100%] | 167/200 [77.7%, 88.0%] |
+| Eval seed | act_v6, fixed pipeline (12-15) | act_v6, before fixes | act_v4, before fixes |
+|---|---|---|---|
+| 42 | 50/50 | 50/50 | 40/50 |
+| 0 | 50/50 | 50/50 | 44/50 |
+| 123 | 50/50 | 50/50 | 41/50 |
+| 2026 | 50/50 | 50/50 | 42/50 |
+| **Total** | **200/200** [98.1%, 100%] | 200/200 | 167/200 [77.7%, 88.0%] |
 
-- All 200 episodes have distinct initial positions. v6 vs v4: two-sided Fisher p = 5.5e-11.
+- The fixed pipeline (damping 10, seeding by seed and episode index only, rerender 5) does not change act_v6: still no failures. act_v4 was not re-measured.
+- All 200 episodes have distinct initial positions. v6 vs v4 (both before fixes): two-sided Fisher p = 5.5e-11.
 - act_v6 has no failures. In act_v4, 21 of 25 failures start with a missed green grasp.
 - With the course's re-render fix (rerender 5), seeds 42 and 0 are still 100/100: the fix does not change the result.
 - Demo video: [act_v6_te_seed42_ep001.mp4](notes/act/progress_1210/act_v6_te_seed42_ep001.mp4) (left: wrist camera, right: front camera). Successful episodes take about 35 s (median); the eval limit is 60 s.
