@@ -4,49 +4,58 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-14 17:00，第 14 次對話結束)
+## 最新 (2026-12-14 19:35，第 15 次對話結束)
 
 **這次做了什麼**：
-- act_cs_v1 續訓 600k (中途被另一個專案的 GPU 程式擠掉，自動接回)：沒有改善。
-- 錄了 sorting_val (40 集) 和 P1 成對資料 sorting_paired_v1 (300 集)，使用者看過關鍵畫面並同意，check 和資料驗證都 OK。
-- 訓練了 act_csp_v1 (P1) 和 act_cst_v1 (P2)，各 300k。
-- 用 sorting_val 做 probe：csp 有改善跡象 (§12.9-12.12)。
-- 助教 12-14 公告修正了阻尼和 seeding，我已 merge 到本地 `act` (`81e3eae`，§12.13)。之前**所有 rollout 數字作廢**，包括 entry 200/200。不用重錄、不用重訓。
-- 本地 `act` 最後一個 commit 是 `1e681db`，都沒有推。
+- 重新評估鏈第一次跑 control check 崩潰：鏈裡加了 `--headless`，Windows 上必定崩潰。拿掉後重跑，兩個 control check 都 ALL PASSED (§12.14)。
+- csp 300k seen (修正後)：**17/50**，放對 52%。但大多是固定位置偏好 (bridge 偏好 bin_3、cylinder 偏好 bin_1)，答案不是偏好的箱子時約等於亂選 (§12.14 的表)。
+- 讀了組上的 proposal (`docs/Group4_advanced_proposal.pdf`，未 commit，是使用者的檔案)，和使用者討論後決定：
+  - 我們的設定是「基本難度」，proposal 的新顏色和同色測試是更難的一級。
+  - 只是參數不同的地方不用跟 proposal 一致。
+  - SmolVLA 由組員另外做，不用我們的資料，所以任務文字維持寫出顏色。
+  - 不改成 VLA，繼續改善 ACT (§12.15)。
+- 查了文獻 (causal confusion、關鍵幀加權、輔助任務)。做了特徵探測：csp 的 encoder 特徵在沒看過的集上，bridge 能讀出目標箱子 55% (亂猜 33%)，cs_v1 是 42% (§12.15)。
+- 新方法 `scripts/advanced/train_act_aux.py`：訓練時加輔助 loss (預測目標箱子) + 關鍵幀加權 (夾起後 [30, 230) 幀 ×3)。CPU 冒煙測試通過，使用者同意。
+- 本地 `act` 最後一個 commit 是 `c9c240c`，都沒有推。
 
-**正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim)：
-- `/c/pai/adv/chain_eval_fixed.sh`，log `/c/pai/adv/chain_eval_fixed.log`，原始檔在 `notes/act/raw/advanced/`。步驟：
-  1. 等舊鏈 `chain_eval_csp_cst.sh` 的 csp seen 跑完 (約 17:05，舊阻尼，只當參考)，再停掉舊鏈。
-  2. Windows pull，確認含 `81e3eae`。
-  3. 對 entry 和 color sorting 評估任務各跑一次 `tests/sim/check_control_alignment.py` (失敗就 stop)。
-  4. rollout，每組 50 集，seed 42、4 env、te：
-     - `fix_{csp,cs,cst}_300k_seen_s42`
-     - `fix_entry_v6_te_s{42,0,123,2026}`
-     - `fix_{csp,cs,cst}_300k_heldout_s42`
-  - 每步 log 在 `/c/pai/adv/<名稱>.log`，印 `all done` 就是完成，預估 12-15 04:00。
-- 新 session 要重新掛 waiter (run_in_background)：等 `chain_eval_fixed.log` 出現 `all done|stop|failed`；也可以另外等第一個 `start fix_csp_300k_seen` 來確認 control check 過了。
+**正在跑的東西** (setsid 啟動，不要停；一次只能一個 Isaac Sim；rollout 和訓練不能同時跑)：
+1. `/c/pai/adv/chain_eval_fixed.sh`，log `chain_eval_fixed.log`：
+   - 已完成：csp seen (`outputs\rollout\20261214-172201.jsonl`)。
+   - 19:25 起：cs seen → cst seen → entry act_v6 te s42/0/123/2026 → csp/cs/cst heldout。
+   - 每步 log 在 `/c/pai/adv/fix_*.log`，印 `all done` 就是完成，預估 12-15 05:00。
+2. `/c/pai/adv/chain_aux.sh`，log `chain_aux.log`，原始檔在 `notes/act/raw/advanced/`。等第 1 條鏈結束後：
+   - 單獨訓練 `act_csp_aux_v1` 300k (log `outputs/train_act_csp_aux_v1.log`，每 1000 步印 `aux: last ... aux_acc`)，約 10 小時，到 12-15 約 15:00。
+   - rollout `aux_csp_300k_{seen,heldout}_s42`，各約 1.6 小時。
+   - 對照組：act_csp_v1 續訓 300k→600k (約 10 小時) → `fix_csp_600k_seen_s42`。
+   - 全部預估 12-16 06:00 結束，印 `all done`。訓練崩潰會從 last 自動續訓 (最多 3 次)。
+- 新 session 要重新掛 waiter (run_in_background)：
+  - `chain_eval_fixed.log` 出現 `all done`、`, stop$`，或程序消失。
+  - `chain_aux.log` 出現 `start aux_csp_300k_seen`，或程序消失。
+  - **不要用單純的 `stop` 當條件** (會比對到 `stopped old chain`)。
 
 **接下來**：
-1. control check 過了以後，第一個 rollout 結束時先看 `num_rerenders_on_reset = 5` 和成功率是否合理。
-2. 全部跑完後：
-   - 每份 rollout log 跑 `python3 notes/act/raw/advanced/sorting_breakdown.py <jsonl>`。jsonl 在 Windows `outputs\rollout\`，log 裡有 `per-episode log:` 那一行，複製到 `outputs/rollout/fix/`。
-   - **驗證 seeding**：比對 csp / cs / cst seen 三份 log 每集的 `factors` (物件位置、光照、顏色) 是否完全相同。
-   - 結果寫 §12.14。
-3. 拿新的 entry 4 seed 結果，和舊的 200/200 比較。若下降，在新設定下比 te / nas (只評估)。
-4. 和使用者討論後續：
-   - csp 要不要練更久 (probe 200k→300k 還在進步)
-   - 資料量實驗
-   - 報告
+1. chain_eval_fixed 跑完後：
+   - 每份 jsonl (log 裡的 `per-episode log:` 那一行，在 Windows `outputs\rollout\`) 複製到 `outputs/rollout/fix/`，跑 `python3 notes/act/raw/advanced/sorting_breakdown.py`。
+   - 另外依「答案是哪個箱子」分開看放對比例 (§12.14 的表；sorting_breakdown 還沒有這個功能，可以加進去)。
+   - **驗證 seeding**：比對 csp / cs / cst seen 三份 jsonl 每集的 `factors` (位置、光照、顏色) 是否完全相同。
+   - 結果補進 §12.14；entry 4 seed 和舊的 200/200 比較，下降的話在新設定下比 te / nas (只評估)。
+2. aux 訓練開始後看 log：`aux_acc` 應該上升，l1 不要比 csp 差太多 (csp 的 l1 在 `outputs/train_act_csp_v1.log`)。
+3. aux rollout 結果出來後，用 csp 300k (17/50) 當對照，分積木、分答案箱子比較，寫 §12.16。
+   - 有效：視時間拆開兩個變因，或調整權重。
+   - 無效：把診斷 (死記、位置偏好、「放進空箱子」、特徵探測) 寫成報告的負面結果。
+4. 12-17 之後留給報告 (12-22 截止，英文 ≤ 15 頁)。
 
 **要使用者決定的事** (已問，還沒回)：
-- 組上 fork 的 `main` / `ACT-Eric` 要不要 push。上游修正也會影響組員的 SmolVLA；要等他和組員協調，還是由我推 `ACT-Eric`。
-- 資料量實驗的資料量 (之後)。
+- 組上 fork 的 `main` / `ACT-Eric` 要不要 push。
+- 資料量實驗要不要做。我建議不做，或改在 entry 上做。
+- 報告分工：要不要先擬 ACT 部分的大綱。
 
 **馬上會踩到的陷阱**：
-- waiter / pgrep 的指令列不要含被 kill 的關鍵字 (`pkill -f` 會殺到自己的 waiter)；`pgrep -f` 要用 `^/bin/bash /c/pai/...` 錨定，否則會比對到 waiter 本身的 bash -c。
-- 測試用 `.venv/bin/python -m pytest -q tests` (不要 `make test`)。
-- cst 評估要加 `--state_sorting_target`。
-- 解讀 probe / 放對比例時要分積木看：bridge 亂選 33%，cylinder 只要避開已放的箱子就有 50%。
+- Windows 上 sim 一律不加 `--headless`。
+- 離線工具 (`feature_probe.py`、`latent_shortcut.py`) 就算用 CPU，也會佔 GPU 記憶體，會讓 `gpu_wait.sh 3500` 卡住。要和 rollout 同時跑時，前面加 `CUDA_VISIBLE_DEVICES=""`。
+- waiter / pgrep 的指令列不要含被 kill 的關鍵字；`pgrep -f` 要用 `^/bin/bash /c/pai/...` 錨定。
+- 測試用 `.venv/bin/python -m pytest -q tests` (不要 `make test`)；cst 評估要加 `--state_sorting_target`。
+- 解讀放對比例要分積木、也要分答案箱子看 (位置偏好會讓放對比例看起來高於 33%)。
 
 ## 計畫全貌
 
@@ -57,20 +66,23 @@
 
 ### Advanced 題目 (使用者 12-11 定)
 - bridge / cylinder / triangle，6 色每集抽 3 色；3 個箱子位置固定、顏色另排；放進同色箱子。保留 4 組顏色組合 (`sorting.HELDOUT_COLOR_SETS`) 不進示範。只做 ACT；每集 2425 幀 (§12.2-12.4)
+- 和組上 proposal (`docs/Group4_advanced_proposal.pdf`) 的關係 (使用者 12-14)：我們是基本難度，參數差異不用一致；SmolVLA 組員另外做，不用我們的資料；ACT 繼續改善，不改成 VLA
 
 ### 每一組在測什麼
 | 模型 | 資料 | 測什麼 | 狀態 |
 |---|---|---|---|
 | act_cs_v1 | sorting_v1 300 集 (每集佈局都不同) | 基準：能不能從影像學會比對顏色 | 選箱約等於亂選，是死記 (§12.7-12.9)；600k 沒改善 |
-| act_csp_v1 (P1，主線) | sorting_paired_v1：100 佈局 × 3 集，同佈局只換顏色分配 (拉丁方陣)，和 v1 只差這個變因 | 去掉位置 / 光照捷徑後會不會看顏色 | 300k 練完，重評中 |
+| act_csp_v1 (P1，主線) | sorting_paired_v1：100 佈局 × 3 集，同佈局只換顏色分配 (拉丁方陣)，和 v1 只差這個變因 | 去掉位置 / 光照捷徑後會不會看顏色 | 300k seen 17/50，多為位置偏好 (§12.14)；續訓 600k 排在 chain_aux |
+| act_csp_aux_v1 (主線) | sorting_paired_v1 + 輔助 loss (目標箱子) + 關鍵幀加權 (`scripts/advanced/train_act_aux.py`) | 直接監督「看顏色」能不能學會 | chain_aux 訓練中 (§12.15) |
 | act_cst_v1 (P2，保底) | sorting_v1_tgt：state 多 9 維目標箱子 one-hot | 上限參考 (繞過比對顏色，保留組合沒意義) | 300k 練完，重評中；rollout 加 `--state_sorting_target` |
 | P0 | sorting_val 40 集 (seed 5) | 離線初篩 (`raw/advanced/probe_val.sh`、`latent_shortcut.py`) | 完成 |
 
 ### 流程 (← 現在位置)
 1-9. 任務、state machine、驗證工具、sorting_v1、act_cs_v1 訓練評估與診斷 ✔ (§12.2-12.8)
 10. 改善：600k ✔、P0 ✔、P1 錄製 + 訓練 ✔、P2 訓練 ✔ (§12.9-12.12)
-11. **← 合併課程修正後重新評估全部模型 (§12.13，chain_eval_fixed)**
-12. 之後：評估三層 (見過 / 保留 / 第 7 種顏色還沒做)、資料量實驗、報告
+11. 合併課程修正後重新評估全部模型 (§12.13-12.14，chain_eval_fixed)，進行中
+12. **← 改善 ACT：特徵探測 ✔、輔助任務 + 關鍵幀加權 (§12.15，chain_aux)**
+13. 之後：報告 (12-17 起)；資料量實驗待定。proposal 的新顏色 / 同色測試不做 (使用者 12-14：我們是基本難度)
 
 ### 評估設計 (使用者同意)
 - 見過組合 `eval/toy_blocks_color_sorting_eval.py`；保留組合 `eval/toy_blocks_color_sorting_heldout_eval.py`
@@ -79,6 +91,9 @@
 - 資料驗證：`store.py verify` 三軸 (`my_specs/color_sorting/*.ttl`)，sorting_v1 和 sorting_paired_v1 都 met (§12.6、§12.11)
 
 ### 重要數字 (修正前的 rollout 都作廢，只留離線數字)
+- 修正後 rollout：csp 300k seen 17/50 (CI 22-48%)，放對 52%；bridge 答案非 bin_3 時 11/33 (§12.14)
+- 特徵探測 (sorting_val，enc_state 線性讀目標箱子)：bridge cs_v1 42% / csp 55%，全部 66% / 76% (§12.15)
+- 分岔點：夾起後約 130 幀；夾爪時序每集 345 / 775 / 1155 / 1585 / 1965 / 2395
 - probe sorting_val，z=0 選對箱子 (`outputs/latent/probe_val_*.log` 的 `z=0 bin` 欄)：bridge cs_v1 300k 33%、csp 300k 42%；cylinder 51% / 62%；全部 50% / 57%；csp 100k / 200k 全部 49% / 51% (§12.12)
 - probe sorting_test (8 集)：cs_v1 300k-600k 34-40% (§12.9)
 - 速度：單獨訓練約 8.5 steps/s (300k 約 10 小時)，兩個同時約 5.3 + 4.4；4 env 錄製約 30 集/小時；4 env rollout 50 集約 1 小時
