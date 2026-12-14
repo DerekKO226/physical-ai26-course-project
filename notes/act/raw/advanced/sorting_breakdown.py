@@ -1,4 +1,5 @@
-"""Per-block breakdown of color sorting rollout logs: lifted / right bin / wrong bin / outside, color confusion, shape -> bin."""
+"""Per-block breakdown of color sorting rollout logs: lifted / right bin / wrong bin / outside, color confusion, shape -> bin,
+right-bin rate split by the answer bin (exposes fixed position preference)."""
 import json, sys, math
 from collections import Counter, defaultdict
 
@@ -14,7 +15,7 @@ for path in sys.argv[1:]:
     lo, hi = wilson(succ, n)
     print(f"=== {path}: success {succ}/{n} (CI {lo:.1f}-{hi:.1f}%)")
     stat = Counter(); per_shape = defaultdict(Counter); conf = defaultdict(Counter); shape_bin = defaultdict(Counter)
-    nright = Counter(); order_right = Counter()
+    nright = Counter(); by_answer = defaultdict(Counter)
     for e in eps:
         p = e["progress"]; r = 0
         for b in ("bridge", "cylinder", "triangle"):
@@ -26,12 +27,18 @@ for path in sys.argv[1:]:
             stat[k] += 1; per_shape[b][k] += 1
             conf[p["block_colors"][b]][p["bin_colors"][pl] if pl else "-"] += 1
             shape_bin[b][pl or "-"] += 1
+            by_answer[b][(tg, "n")] += 1; by_answer[b][(tg, "right")] += pl == tg
         nright[r] += 1
     tot = sum(stat.values())
     print("  blocks:", ", ".join(f"{k} {v} ({v/tot*100:.0f}%)" for k, v in stat.most_common()))
     for b, c in per_shape.items(): print(f"  {b:9s}", dict(c))
     print("  episodes by #right:", dict(sorted(nright.items())))
     print("  shape -> placed bin:", {b: dict(sorted(c.items())) for b, c in shape_bin.items()})
+    bins = sorted({k[0] for c in by_answer.values() for k in c})
+    print("  right / n by answer bin:", "  ".join(f"{b}: " + " ".join(f"{t} {c[(t, 'right')]}/{c[(t, 'n')]}" for t in bins) for b, c in by_answer.items()))
+    off = {b: (sum(c[(t, 'right')] for t in bins if t != max(bins, key=lambda t: shape_bin[b][t])),
+               sum(c[(t, 'n')] for t in bins if t != max(bins, key=lambda t: shape_bin[b][t]))) for b, c in by_answer.items()}
+    print("  right when answer != most-used bin:", ", ".join(f"{b} {k}/{n} ({k/max(n,1)*100:.0f}%)" for b, (k, n) in off.items()))
     cols = sorted({c for d in conf.values() for c in d})
     print("  color confusion (row block color, col color of bin placed in):")
     print("   " + "".join(f"{c:>8s}" for c in cols))
