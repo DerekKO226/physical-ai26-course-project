@@ -1325,6 +1325,10 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 
   bridge 在答案不是 bin_3 時只有 11/33 (33%，等於亂選)。成功率約亂選 (1/6) 的 2 倍，可能有很弱的顏色資訊
 - 18:59-19:25 鏈卡在 `gpu_wait` (5.2 GB > 3.5 GB)：是我同時跑的 `feature_probe.py` (CPU 計算，但佔了 GPU 記憶體)。之後離線工具和 rollout 同時跑時要注意
+- **cs_v1 300k seen (修正後，19:27-20:47)：12/50 (CI 14-37%)**，放對 63/150 (42%)。答案不是最常放的箱子時：bridge 12/33、cylinder 7/32、triangle 15/34，和亂選一樣。偏好位置和 csp 不同 (bridge 偏 bin_2、cylinder 偏 bin_1)
+- **cst 300k seen (修正後，22:05-22:48)：50/50 (CI 93-100%)**，150 個積木全部放對，每個答案箱子都 100%。state 直接給目標箱子時，抓取、搬運、放置完全沒問題：**瓶頸只在「從影像比對顏色、選對箱子」**
+- seeding：cs / cst seen 和 csp seen 50/50 集初始條件完全相同 (`compare_factors.py`)。逐集配對 csp vs cs：兩個都成功 6、只有 csp 11、只有 cs 6，McNemar exact p = 0.33，csp 的改善不顯著
+- 20:47-22:04 鏈在 `gpu_wait` 等了 77 分鐘 (7.2 GB)，原因不明 (不是我啟動的；可能是這台機器的其他專案)
 - 工具 (12-14 19:50)：`raw/advanced/sorting_breakdown.py` 加上「依答案箱子分開的放對比例」和「答案不是最常放的箱子時的放對比例」(csp 300k：bridge 11/33、cylinder 9/32、triangle 14/32)；新增 `raw/advanced/compare_factors.py` 比對各 rollout 每集的 factors。修正後的 jsonl 複製到 `outputs/rollout/fix/<run>.jsonl`
 - seeding 驗證 (初步)：cs seen 已完成的前 12 集和 csp seen 依集數比對，位置、光照、顏色 12/12 完全相同；修正前的舊 csp (16:05) 0/50 相同。助教的 seeding 修正有效，各模型面對同一組題目，可以逐集配對比較
 
