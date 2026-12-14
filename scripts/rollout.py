@@ -161,6 +161,16 @@ parser.add_argument(
     ),
 )
 parser.add_argument(
+    "--visual_sorting_target",
+    default=None,
+    metavar="MODEL_NPZ",
+    help=(
+        "Toy Blocks Color Sorting, Visual-CST: like --state_sorting_target, but each block's target bin is read from"
+        " the front camera with scripts/advanced/visual_sorting_target.py (model file from its fit command), voted"
+        " over the first steps of each round. The true assignment is only logged (progress.visual_*)."
+    ),
+)
+parser.add_argument(
     "--num_envs",
     type=int,
     default=1,
@@ -764,6 +774,53 @@ def sorting_target_state(env) -> torch.Tensor:
     return torch.nn.functional.one_hot(target, num_classes=3).float().flatten(1)
 
 
+class VisualSortingTarget:
+    """``--visual_sorting_target``: each env's target bins (``sorting_target_state`` encoding) read from the front
+    camera by ``scripts/advanced/visual_sorting_target.py``. Every policy step of the first ``VOTE_STEPS`` of a round
+    adds one vote per block; the target is the most voted bin and stays fixed after that."""
+
+    VOTE_STEPS = 10
+
+    def __init__(self, model_path: str, env, camera_key: str = "front"):
+        import importlib.util
+
+        path = _Path(__file__).resolve().parent / "advanced" / "visual_sorting_target.py"
+        spec = importlib.util.spec_from_file_location("visual_sorting_target", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.model = module.VisualSortingModel(model_path)
+        self.blocks, self.bins = module.BLOCKS, module.BINS
+        self.camera_key = camera_key
+        self.num_envs = env.num_envs
+        self.device = env.device
+        self.reset()
+
+    def reset(self) -> None:
+        """Call right after the reset that starts a round."""
+        self.votes = np.zeros((self.num_envs, len(self.blocks), len(self.bins)), dtype=np.int64)
+        self.steps = 0
+
+    def __call__(self, policy_obs: dict) -> torch.Tensor:
+        if self.steps < self.VOTE_STEPS:
+            images = policy_obs[self.camera_key].detach().to("cpu").numpy()
+            for e in range(self.num_envs):
+                target = self.model.target_bins(images[e])
+                self.votes[e, np.arange(len(self.blocks)), target] += 1
+        self.steps += 1
+        target = torch.as_tensor(self.votes.argmax(-1), device=self.device)
+        return torch.nn.functional.one_hot(target, num_classes=len(self.bins)).float().flatten(1)
+
+    def record(self, e: int, true_target: list[int] | None) -> dict:
+        chosen = self.votes[e].argmax(-1).tolist()
+        out = {
+            "visual_target_bin": {b: self.bins[k] for b, k in zip(self.blocks, chosen)},
+            "visual_votes": self.votes[e].tolist(),
+        }
+        if true_target is not None:
+            out["visual_target_right"] = [int(c == t) for c, t in zip(chosen, true_target)]
+        return out
+
+
 def get_policy_type(policy_type_arg: str) -> str:
     if not policy_type_arg.startswith("lerobot-"):
         raise ValueError(
@@ -1112,6 +1169,7 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "num_rerenders_on_reset": env_cfg.num_rerenders_on_reset,
         "render_on_demand": args_cli.render_on_demand,
         "state_sorting_target": bool(args_cli.state_sorting_target),
+        "visual_sorting_target": args_cli.visual_sorting_target,
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
@@ -1195,10 +1253,18 @@ def main():
         return getattr(env_cfg, "task_description", None)
 
     language_instruction = instructions()
-    def extra_state():
+    if args_cli.visual_sorting_target and args_cli.state_sorting_target:
+        raise ValueError("--visual_sorting_target and --state_sorting_target are exclusive")
+    visual_target = (
+        VisualSortingTarget(args_cli.visual_sorting_target, env) if args_cli.visual_sorting_target else None
+    )
+
+    def extra_state(policy_obs: dict):
+        if visual_target is not None:
+            return visual_target(policy_obs)
         return sorting_target_state(env) if args_cli.state_sorting_target else None
 
-    policy_obs_dict = preprocess_obs_dict(obs_dict["policy"], language_instruction, extra_state())
+    policy_obs_dict = preprocess_obs_dict(obs_dict["policy"], language_instruction, extra_state(obs_dict["policy"]))
     camera_infos = get_camera_infos(env, policy_obs_dict)
     print(
         f"[rollout] camera_infos = {camera_infos}; loading policy...",
@@ -1212,7 +1278,9 @@ def main():
         actions_per_chunk=args_cli.policy_action_horizon,
         device=args_cli.device,
         debug_policy_shapes=args_cli.debug_policy_shapes,
-        extra_state_names=SORTING_TARGET_NAMES if args_cli.state_sorting_target else None,
+        extra_state_names=(
+            SORTING_TARGET_NAMES if args_cli.state_sorting_target or args_cli.visual_sorting_target else None
+        ),
     )
 
     progress = EpisodeProgress(env, env_cfg)
@@ -1310,6 +1378,8 @@ def main():
         # slow/failed extra env cannot keep the round alive or affect results.
         done_mask[batch:] = True
         progress.reset()
+        if visual_target is not None:
+            visual_target.reset()
         round_start_check = args_cli.render_check_round_start
         if trace is not None:
             trace.start_round(episodes_done // num_envs, episodes_done, batch)
@@ -1337,7 +1407,7 @@ def main():
                     render_check(env, int(env.episode_length_buf[0].item()), check_cameras)
                 round_start_check = False
                 policy_obs_dict = preprocess_obs_dict(
-                    obs_dict["policy"], language_instruction, extra_state()
+                    obs_dict["policy"], language_instruction, extra_state(obs_dict["policy"])
                 )
                 actions = policy.get_action(policy_obs_dict).to(env.device)
                 if render_on_demand > 0:
@@ -1373,9 +1443,11 @@ def main():
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
-            rollout_log.write_episode(
-                episodes_done + e, status, round_factors[e], instruction, progress.record(e, bool(success_mask[e]))
-            )
+            record = progress.record(e, bool(success_mask[e]))
+            if visual_target is not None:
+                true_target = progress.target[e].tolist() if progress.sorting is not None else None
+                record = {**record, **visual_target.record(e, true_target)}
+            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction, record)
         rollout_log.flush()
         if trace is not None:
             trace.end_round(success_mask)
