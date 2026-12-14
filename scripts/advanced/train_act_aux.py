@@ -4,7 +4,12 @@ ACT has to tell from the images which bin the block in hand goes to, and that de
 over a short stretch after each grasp (experiment_log 12.8, 12.14). Two additions, both only at training time:
 
 - Auxiliary loss (``--aux_weight``): a small head on the encoder output at the robot state token predicts the target
-  bin of the block being handled (3 classes), on every frame. Labels come from the recorded ``object_color.*``
+  bin of the block being handled (3 classes). Two guards (v2, after review 12-14):
+  (1) the head reads a second encoder pass whose latent token is z = 0, as at inference. In the normal training
+  pass the latent z is encoded from the future actions, so a head on that pass could read the answer from z;
+  (2) the loss only covers frames before the trajectories part (``--aux_end``: from the previous release up to
+  close + aux_end), where the bin must be read from the images; later the joint state gives it away.
+  Labels come from the recorded ``object_color.*``
   columns; the block being handled follows from the frame index (the state machine's gripper timing is the same in
   every episode, checked when the labels are built). The head is not used at inference; its weights are saved
   with the checkpoint and ignored when the policy is loaded (``from_pretrained`` loads with ``strict=False``).
@@ -14,7 +19,7 @@ over a short stretch after each grasp (experiment_log 12.8, 12.14). Two addition
   until the arm's heading shows in the joint state.
 
 The rest of the command line goes to ``lerobot-train`` unchanged; ``--dataset.root`` must be given (on resume it is
-read from ``--config_path``). Pass the same ``--aux_weight`` / ``--key_*`` again on resume: they are not saved.
+read from ``--config_path``). Pass the same ``--aux_weight`` / ``--key_*`` / ``--aux_end`` again on resume: they are not saved.
 
 Usage (WSL, repo root):
     uv run python scripts/advanced/train_act_aux.py --aux_weight 1 --key_weight 3 \
@@ -42,8 +47,8 @@ CLOSE_FRAMES = (345, 1155, 1965)  # gripper closes on each block
 OPEN_FRAMES = (775, 1585, 2395)  # gripper opens over the bin
 
 
-def build_labels(root: str, key_window: tuple[int, int], key_weight: float):
-    """Per global frame index: target bin of the block being handled, and the L1 weight."""
+def build_labels(root: str, key_window: tuple[int, int], key_weight: float, aux_end: int):
+    """Per global frame index: target bin of the block being handled (-2 where the aux loss is off), and the L1 weight."""
     cols = ["index", "episode_index", "frame_index", "action"] + [f"object_color.{k}" for k in BLOCKS + BINS]
     files = sorted(glob.glob(f"{root}/data/*/*.parquet"))
     if not files:
@@ -74,6 +79,12 @@ def build_labels(root: str, key_window: tuple[int, int], key_weight: float):
     if (target < 0).any():
         raise SystemExit(f"{(target < 0).sum()} frames without a bin of the handled block's color")
 
+    pre_fork = np.zeros(n, dtype=bool)  # frames of each block up to close + aux_end
+    for bi, close in enumerate(CLOSE_FRAMES):
+        pre_fork |= (block == bi) & (frame < close + aux_end)
+    aux_frac = pre_fork.mean()
+    target[~pre_fork] = -2
+
     weight = np.ones(n, dtype=np.float32)
     for close in CLOSE_FRAMES:
         weight[(frame >= close + key_window[0]) & (frame < close + key_window[1])] = key_weight
@@ -84,8 +95,8 @@ def build_labels(root: str, key_window: tuple[int, int], key_weight: float):
     target_by_index[index] = target
     weight_by_index[index] = weight
     logging.info(
-        "aux labels: %d frames, target bin counts %s, key frames %.1f%% (weight %g)",
-        n, np.bincount(target, minlength=3).tolist(), 100 * (weight != 1).mean(), key_weight,
+        "aux labels: %d frames, aux frames %.1f%% (up to close + %d), target bin counts %s, key frames %.1f%% (weight %g)",
+        n, 100 * aux_frac, aux_end, np.bincount(target[target >= 0], minlength=3).tolist(), 100 * (weight != 1).mean(), key_weight,
     )
     return torch.from_numpy(target_by_index), torch.from_numpy(weight_by_index)
 
@@ -95,14 +106,20 @@ def patch_act(target_by_index: torch.Tensor, weight_by_index: torch.Tensor, aux_
     from lerobot.utils.constants import ACTION, OBS_IMAGES
 
     orig_init = M.ACTPolicy.__init__
-    stats = {"n": 0, "ce": 0.0, "acc": 0.0, "l1": 0.0}
+    stats = {"n": 0, "ce": 0.0, "acc": 0.0, "l1": 0.0, "kld": 0.0, "m": 0}
 
     def __init__(self, *args, **kwargs):
         orig_init(self, *args, **kwargs)
         d = self.config.dim_model
         self.model.aux_head = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, len(BINS)))
         model = self.model
-        model.encoder.register_forward_hook(lambda m, i, o: setattr(model, "_aux_encoder_out", o))
+        model._aux_capture = True
+
+        def hook(m, args, kwargs, out):  # keep the encoder inputs of the normal pass for the z = 0 aux pass
+            if model._aux_capture:
+                model._aux_encoder_in = (args[0], kwargs.get("pos_embed"))
+
+        model.encoder.register_forward_hook(hook, with_kwargs=True)
 
     def forward(self, batch):
         if self.config.image_features:
@@ -113,16 +130,29 @@ def patch_act(target_by_index: torch.Tensor, weight_by_index: torch.Tensor, aux_
         idx = batch["index"].view(-1).long().cpu()
         target = target_by_index[idx].to(actions_hat.device)
         weight = weight_by_index[idx].to(actions_hat.device)
-        if (target < 0).any():
+        if (target == -1).any():
             raise RuntimeError("batch index outside the labelled dataset")
+        on = target >= 0
 
         l1_each = (
             F.l1_loss(batch[ACTION], actions_hat, reduction="none") * ~batch["action_is_pad"].unsqueeze(-1)
         ).mean(dim=(1, 2))
         l1_loss = (l1_each * weight).sum() / weight.sum()
-        logits = self.model.aux_head(self.model._aux_encoder_out[1])  # robot state token, (B, D)
-        ce = F.cross_entropy(logits.float(), target)
-        acc = (logits.argmax(-1) == target).float().mean()
+        if on.any():
+            tokens, pos = self.model._aux_encoder_in  # (S, B, D); token 0 is the latent
+            tokens = tokens[:, on]
+            zero = torch.zeros(tokens.shape[1], self.config.latent_dim, device=tokens.device, dtype=torch.float32)
+            tokens = torch.cat([self.model.encoder_latent_input_proj(zero).to(tokens.dtype).unsqueeze(0), tokens[1:]])
+            self.model._aux_capture = False
+            try:
+                out0 = self.model.encoder(tokens, pos_embed=pos)
+            finally:
+                self.model._aux_capture = True
+            logits = self.model.aux_head(out0[1])  # robot state token, (B_on, D)
+            ce = F.cross_entropy(logits.float(), target[on])
+            acc = (logits.argmax(-1) == target[on]).float().mean()
+        else:
+            ce = acc = actions_hat.new_zeros(())
 
         loss_dict = {"l1_loss": l1_loss.item(), "aux_ce": ce.item(), "aux_acc": acc.item()}
         loss = l1_loss + aux_weight * ce
@@ -132,11 +162,14 @@ def patch_act(target_by_index: torch.Tensor, weight_by_index: torch.Tensor, aux_
             loss = loss + mean_kld * self.config.kl_weight
 
         if self.training:
-            stats["n"] += 1; stats["ce"] += ce.item(); stats["acc"] += acc.item(); stats["l1"] += l1_each.mean().item()
+            stats["n"] += 1; stats["l1"] += l1_each.mean().item(); stats["kld"] += loss_dict.get("kld_loss", 0.0)
+            if on.any():
+                stats["m"] += 1; stats["ce"] += ce.item(); stats["acc"] += acc.item()
             if stats["n"] % log_every == 0:
-                k = log_every
-                logging.info("aux: last %d steps l1 %.4f aux_ce %.3f aux_acc %.3f", k, stats["l1"] / k, stats["ce"] / k, stats["acc"] / k)
-                stats.update(ce=0.0, acc=0.0, l1=0.0)
+                k = log_every; m = max(stats["m"], 1)
+                logging.info("aux: last %d steps l1 %.4f kld %.4f aux_ce %.3f aux_acc %.3f (z=0, pre-fork frames)",
+                             k, stats["l1"] / k, stats["kld"] / k, stats["ce"] / m, stats["acc"] / m)
+                stats.update(ce=0.0, acc=0.0, l1=0.0, kld=0.0, m=0)
         return loss, loss_dict
 
     M.ACTPolicy.__init__ = __init__
@@ -148,6 +181,7 @@ def main():
     ap.add_argument("--aux_weight", type=float, default=1.0)
     ap.add_argument("--key_weight", type=float, default=3.0)
     ap.add_argument("--key_window", default="30,230", help="frames after each close, start,end")
+    ap.add_argument("--aux_end", type=int, default=130, help="aux loss on frames up to close + aux_end (trajectories part at about +130)")
     own, rest = ap.parse_known_args(sys.argv[1:])
     roots = [a.split("=", 1)[1] for a in rest if a.startswith("--dataset.root=")]
     configs = [a.split("=", 1)[1] for a in rest if a.startswith("--config_path=")]
@@ -157,9 +191,9 @@ def main():
     if not roots:
         raise SystemExit("--dataset.root=<dir> (or --config_path=<train_config.json> with --resume=true) is required")
     logging.basicConfig(level=logging.INFO)
-    logging.info("train_act_aux: aux_weight %g, key_weight %g, key_window %s", own.aux_weight, own.key_weight, own.key_window)
+    logging.info("train_act_aux: aux_weight %g, key_weight %g, key_window %s, aux_end %d", own.aux_weight, own.key_weight, own.key_window, own.aux_end)
     window = tuple(int(x) for x in own.key_window.split(","))
-    target, weight = build_labels(roots[0], window, own.key_weight)
+    target, weight = build_labels(roots[0], window, own.key_weight, own.aux_end)
     patch_act(target, weight, own.aux_weight)
 
     from lerobot.scripts import lerobot_train
