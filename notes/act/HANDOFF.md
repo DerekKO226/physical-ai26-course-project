@@ -57,7 +57,7 @@
 | 模型 | 資料 | 測什麼 | 狀態 |
 |---|---|---|---|
 | act_cs_v1 | sorting_v1 300 集 (每集佈局都不同) | 基準：能不能從影像學會比對顏色 | 選箱約等於亂選，是死記 (§12.7-12.9)；600k 沒改善 |
-| act_csp_v1 (P1，主線) | sorting_paired_v1：100 佈局 × 3 集，同佈局只換顏色分配 (拉丁方陣)，和 v1 只差這個變因 | 去掉位置 / 光照捷徑後會不會看顏色 | 300k seen 17/50，多為位置偏好 (§12.14)；續訓 600k 排在 chain_aux |
+| act_csp_v1 (P1，主線) | sorting_paired_v1：100 佈局 × 3 集，同佈局只換顏色分配 (拉丁方陣)；注意獨立佈局也從 300 減到 100 (混淆變因) | 去掉位置 / 光照捷徑後會不會看顏色 | 300k seen 17/50，有位置偏好但和答案有關 (permutation p = 0.0014，§12.14)；600k 取消 (使用者 12-14) |
 | act_csp_aux_v2 (主線) | sorting_paired_v1 + 輔助 loss v2 (z=0、分岔前) + 關鍵幀加權 (`scripts/advanced/train_act_aux.py`) | 直接監督「看顏色」能不能學會 | chain_aux2 (§12.16) |
 | Visual-CST | act_cst_v1 + 前視角辨色模組 (`scripts/advanced/visual_sorting_target.py`) | 模組化視覺 + ACT，報告分開列 | 離線約 99%；chain_vcst (§12.16) |
 | act_cst_v1 (P2，保底) | sorting_v1_tgt：state 多 9 維目標箱子 one-hot | 上限參考 (繞過比對顏色，保留組合沒意義) | 300k 練完，重評中；rollout 加 `--state_sorting_target` |
