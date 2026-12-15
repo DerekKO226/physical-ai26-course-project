@@ -1,0 +1,29 @@
+[
+  {
+    "name": "jackson",
+    "label": "Jackson (avg003)",
+    "hf_repo": "Mumi5487/toy-blocks-act-avg003",
+    "revision": "6461bed8bf029bd2e8ce83febc0836b60d887e40",
+    "sha256": "6723f742276fdca267b613b22012ec9e2c2ea03f837f3914d7a28eb5e5590b33",
+    "path": "checkpoints/jackson-avg003",
+    "reported": "200/200"
+  },
+  {
+    "name": "ashley",
+    "label": "Ashley (v2b 60k)",
+    "hf_repo": "ashleeeeeyyyyy/toy-act-v2b",
+    "revision": "a111eef2c8ce84853940b11054536380b0dd8d47",
+    "sha256": "6542f2d0e40260b1fcb29d3165ab355c880e13f6524d2b46a9f2163ae78ac32c",
+    "path": "checkpoints/ashley-v2b",
+    "reported": "90/90"
+  },
+  {
+    "name": "eric",
+    "label": "Eric (act_v6)",
+    "hf_repo": "Eric-Hong/act-toyblocks-entry",
+    "revision": "16a9bad14ed423f365fc5e2540e61b76f082cd2b",
+    "sha256": "ac4fe4fdcf618a97a7fbc289b7fa5d918de537a6033a93bd0f55acb334eca219",
+    "path": "checkpoints/eric-entry",
+    "reported": "200/200"
+  }
+]
