@@ -9,7 +9,8 @@ Heads, trained on the frozen features:
   - linear: logistic regression on the mean-pooled feature
   - attn: Linear(D, 128) + position embedding + 2 transformer layers + CLS token, so it can compare regions
 Train sets: paired (sorting_paired_v1, as csp / aux2) or all (sorting_paired_v1 + sorting_v1). 10% of the training
-episodes are held out for early stopping. Test: sorting_val (40 episodes, never trained on) at frame 15, and for the
+scenes (episodes grouped by block start positions, so the 3 paired episodes of a layout stay together) are held out
+for early stopping. Test: sorting_val (40 episodes, never trained on) at frame 15, and for the
 paired train set also sorting_v1. Reported per block (bridge is the cleanest color test) with an episode bootstrap CI.
 
 usage: .venv/bin/python notes/act/raw/advanced/tower_probe.py extract --tower dinov2_s
@@ -160,7 +161,7 @@ def train_head(kind, xtr, ytr, xva, yva, seed=0, epochs=150, patience=25):
             opt.zero_grad()
             loss.backward()
             opt.step()
-        acc = evaluate(head, xva, yva).mean()
+        acc = evaluate(head, xva, yva)[0].mean()
         if acc > best:
             best, best_state, bad = acc, {k: v.clone() for k, v in head.state_dict().items()}, 0
         else:
@@ -189,6 +190,29 @@ def load(tower, name, frames=None):
     return torch.tensor(d["feats"][sel]).float(), torch.tensor(d["y"][sel]), d["ep"][sel]
 
 
+def scene_ids(name):
+    """Per episode of dataset ``name``: a scene id, equal for episodes with the same block start positions (the paired
+    recording keeps a layout for 3 episodes, exp log 12.11); compared within 0.1 mm as check_sorting.py --paired."""
+    import glob
+
+    import pandas as pd
+
+    files = sorted(glob.glob(f"datasets/local/{name}/data/**/*.parquet", recursive=True))
+    cols = ["episode_index", "frame_index"] + [f"object_position.{b}" for b in BLOCKS]
+    d = pd.concat([pd.read_parquet(f, columns=cols) for f in files])
+    d = d[d.frame_index == 0].sort_values("episode_index")
+    starts = np.stack([np.concatenate([np.asarray(r[f"object_position.{b}"])[:2] for b in BLOCKS]) for _, r in d.iterrows()])
+    ids, reps = np.zeros(len(starts), int), []
+    for i, s in enumerate(starts):
+        k = next((k for k, r in enumerate(reps) if np.abs(r - s).max() < 1e-4), None)
+        if k is None:
+            k = len(reps)
+            reps.append(s)
+        ids[i] = k
+    assert (d.episode_index.values == np.arange(len(ids))).all()
+    return ids
+
+
 def boot_ci(ok, ep, rng, n=2000):
     eps = np.unique(ep)
     by = np.array([ok[ep == e].mean() for e in eps])
@@ -205,9 +229,10 @@ def fit(tower):
         parts = [load(tower, nm) for nm in names]
         x = torch.cat([p[0] for p in parts]); y = torch.cat([p[1] for p in parts])
         ep = np.concatenate([p[2] + 10000 * i for i, p in enumerate(parts)])
-        eps = np.unique(ep)
-        va_eps = rng.choice(eps, size=len(eps) // 10, replace=False)
-        va = np.isin(ep, va_eps)
+        scene = np.concatenate([scene_ids(nm)[p[2]] + 100000 * i for i, (nm, p) in enumerate(zip(names, parts))])
+        scenes = np.unique(scene)
+        va = np.isin(scene, rng.choice(scenes, size=len(scenes) // 10, replace=False))
+        print(f"  {regime}: {len(np.unique(ep))} episodes in {len(scenes)} scenes; early-stopping split by scene")
         tests = {"sorting_val": load(tower, "sorting_val", (TEST_FRAME,))}
         if regime == "paired":
             tests["sorting_v1"] = load(tower, "sorting_v1", (TEST_FRAME,))
