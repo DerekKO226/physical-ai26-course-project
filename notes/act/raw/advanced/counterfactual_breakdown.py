@@ -18,7 +18,11 @@ for path in sys.argv[1:]:
     for i, e in eps.items():
         scenes[i // 3][i % 3] = e
     full = {s: v for s, v in scenes.items() if len(v) == 3}
-    bad = [s for s, v in full.items() if len({json.dumps(e["factors"]["object_position"], sort_keys=True) for e in v.values()}) != 1]
+    def same_scene(v):  # positions within 1 mm (logged float32 noise is ~1e-6 m), identical lighting
+        a = v[0]["factors"]
+        return all(max(abs(x - y) for b in a["object_position"] for x, y in zip(a["object_position"][b], e["factors"]["object_position"][b])) < 1e-3
+                   and e["factors"]["lighting"] == a["lighting"] for e in v.values())
+    bad = [s for s, v in full.items() if not same_scene(v)]
     succ = sum(e["status"] == "succeeded" for e in eps.values())
     print(f"=== {path}: {len(eps)} episodes, {len(full)} full scenes, success {succ}/{len(eps)}"
           + (f"; WARNING scenes with differing positions: {bad}" if bad else ""))

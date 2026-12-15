@@ -1399,3 +1399,18 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - rollout：`--visual_sorting_target <model.npz>` (和 `--state_sorting_target` 互斥)，每回合前 10 步每步投票，之後固定；jsonl 的 progress 記 `visual_target_bin`、`visual_votes`、`visual_target_right` (和真值比)。合成影像測試 2 個 (含三角形看不到)
 - GPU 佔用：20:47-22:04、23:34 起，鏈在 `gpu_wait` 等，是 Windows 上的遊戲 (SilverPalace，約 7 GB)，不是實驗程式
 - 鏈的順序 (12-14 23:50 重排)：chain_eval_fixed (剩 entry s0/123/2026 + 三個 heldout) → **chain_vcst** (Windows pull；vcst seen / heldout 50 集、cf 60 集) → **chain_aux2** (act_csp_aux_v2 300k，rollout seen / heldout) → **chain_cf** (csp 300k、aux2 300k 的 cf 各 60 集)。Visual-CST 排在 aux2 訓練前：只要約 3 小時，第一次在模擬器跑，有問題可以早點發現
+
+### 12.17 鏈的等待條件出錯：vcst / aux2 / cf 同時啟動 (12-15 08:03 起)
+
+- 原因：chain_vcst / chain_aux2 / chain_cf 用 `grep -q "all done" <前一條的 log>` 判斷前一條結束。但每條鏈啟動時會把前一條 log 的最後一行 (含 `all done`) 印進自己的 log，所以 08:03:25 chain_eval_fixed 結束後，三條在 08:03:56-59 連鎖放行，08:07 同時通過 `gpu_wait`。教訓：等待條件只看行程是否還在 (`pgrep`)，或比對整行 (`^.* all done$` 且不在 `ended:` 行)
+- 我 08:04 想停 aux2 / cf，被權限檢查擋下，等使用者決定；之後三條同時跑 (GPU 15.6 / 16.3 GB)：
+  - **vcst_300k_seen_s42 08:07 啟動後 2 分鐘崩潰** (`omni.physx.tensors` `CUDA error: unknown error`)，沒有結果。chain_vcst 往下跑到 heldout，卡在 `gpu_wait` (訓練佔 GPU)
+  - **cf_csp_300k_s42 08:07-10:56 跑完，沒有崩潰** (`--step_hz 0`，結果不受速度影響)
+  - act_csp_aux_v2 訓練 08:07 起，和 sim 共用時 4.4 step/s，cf 結束後 7.8 step/s (10:56 在 46.9k / 300k，預估再 9 小時)
+  - chain_cf 找不到 act_csp_aux_v2_300k_te，跳過 cf_aux2，10:55 `all done`。cf_aux2 和 vcst seen 之後要補跑
+- **cf_csp 300k (反事實評估，`outputs/rollout/fix/cf_csp_300k_s42.jsonl`)：整集成功 22/60**。20 個場景各 3 集，位置、光照相同 (差 < 1e-6 m)，只輪換箱子顏色，每個積木的答案三個箱子各一次
+  - 積木放對 94/180 (52%)；若選擇和顏色無關，每場景每積木期望恰好放對 1/3 (60/180)。二項近似 p = 1.4e-7 (積木之間不獨立，只當參考)
+  - 每個積木 × 場景 (60 組)：三集都放對 10 組 (亂選 1/27，期望 2.2)；三集放同一個箱子 (只看位置) 14 組；其他 (兩集同箱等) 32 組
+  - 三集都成功的場景 2/20
+  - 結論：**改變箱子顏色、其他不變時，csp 的選擇會跟著顏色移動**，這是比 permutation test 更直接的證據：csp 有用到顏色，但不穩定 (只有 1/6 的組三集全對，還有約 1/4 完全只看位置)
+- 工具：`counterfactual_breakdown.py` 的場景一致檢查原本要求浮點數完全相等，float32 的雜訊讓 20 個場景全被標警告；改成位置差 < 1 mm 且光照相同
