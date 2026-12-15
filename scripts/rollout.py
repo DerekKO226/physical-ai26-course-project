@@ -171,6 +171,15 @@ parser.add_argument(
     ),
 )
 parser.add_argument(
+    "--visual_debug_dir",
+    default=None,
+    help=(
+        "With --visual_sorting_target: save the front image of the first VisualSortingTarget.IMAGE_STEPS policy steps"
+        " of every episode as PNG under this dir (<episode>_s<step>.png). The per-step readings of the first"
+        " LOG_STEPS steps are always logged (progress.visual_steps)."
+    ),
+)
+parser.add_argument(
     "--num_envs",
     type=int,
     default=1,
@@ -780,8 +789,10 @@ class VisualSortingTarget:
     adds one vote per block; the target is the most voted bin and stays fixed after that."""
 
     VOTE_STEPS = 10
+    LOG_STEPS = 30  # per-step readings logged for diagnosis (exp log 12.19)
+    IMAGE_STEPS = 12
 
-    def __init__(self, model_path: str, env, camera_key: str = "front"):
+    def __init__(self, model_path: str, env, camera_key: str = "front", debug_dir: str | None = None):
         import importlib.util
 
         path = _Path(__file__).resolve().parent / "advanced" / "visual_sorting_target.py"
@@ -793,19 +804,34 @@ class VisualSortingTarget:
         self.camera_key = camera_key
         self.num_envs = env.num_envs
         self.device = env.device
+        self.debug_dir = _Path(debug_dir) if debug_dir else None
+        if self.debug_dir is not None:
+            self.debug_dir.mkdir(parents=True, exist_ok=True)
+        self.first_episode = 0
         self.reset()
 
-    def reset(self) -> None:
-        """Call right after the reset that starts a round."""
+    def reset(self, first_episode: int = 0) -> None:
+        """Call right after the reset that starts a round; ``first_episode`` is the episode index of env 0."""
         self.votes = np.zeros((self.num_envs, len(self.blocks), len(self.bins)), dtype=np.int64)
+        self.step_log = [[] for _ in range(self.num_envs)]  # per step: block colors + bin colors (palette indices)
         self.steps = 0
+        self.first_episode = first_episode
 
     def __call__(self, policy_obs: dict) -> torch.Tensor:
-        if self.steps < self.VOTE_STEPS:
+        if self.steps < max(self.VOTE_STEPS, self.LOG_STEPS):
             images = policy_obs[self.camera_key].detach().to("cpu").numpy()
             for e in range(self.num_envs):
-                target = self.model.target_bins(images[e])
-                self.votes[e, np.arange(len(self.blocks)), target] += 1
+                blocks, bins = self.model.detect(images[e])
+                self.step_log[e].append([int(c) for c in blocks + bins])
+                if self.steps < self.VOTE_STEPS:
+                    target = [bins.index(c) if c in bins else 0 for c in blocks]
+                    self.votes[e, np.arange(len(self.blocks)), target] += 1
+                if self.debug_dir is not None and self.steps < self.IMAGE_STEPS:
+                    from PIL import Image
+
+                    img = images[e]
+                    img = (img * 255 if img.max() <= 1.5 else img).clip(0, 255).astype(np.uint8)
+                    Image.fromarray(img).save(self.debug_dir / f"{self.first_episode + e:04d}_s{self.steps:02d}.png")
         self.steps += 1
         target = torch.as_tensor(self.votes.argmax(-1), device=self.device)
         return torch.nn.functional.one_hot(target, num_classes=len(self.bins)).float().flatten(1)
@@ -815,6 +841,7 @@ class VisualSortingTarget:
         out = {
             "visual_target_bin": {b: self.bins[k] for b, k in zip(self.blocks, chosen)},
             "visual_votes": self.votes[e].tolist(),
+            "visual_steps": self.step_log[e],
         }
         if true_target is not None:
             out["visual_target_right"] = [int(c == t) for c, t in zip(chosen, true_target)]
@@ -1256,7 +1283,9 @@ def main():
     if args_cli.visual_sorting_target and args_cli.state_sorting_target:
         raise ValueError("--visual_sorting_target and --state_sorting_target are exclusive")
     visual_target = (
-        VisualSortingTarget(args_cli.visual_sorting_target, env) if args_cli.visual_sorting_target else None
+        VisualSortingTarget(args_cli.visual_sorting_target, env, debug_dir=args_cli.visual_debug_dir)
+        if args_cli.visual_sorting_target
+        else None
     )
 
     def extra_state(policy_obs: dict):
@@ -1379,7 +1408,7 @@ def main():
         done_mask[batch:] = True
         progress.reset()
         if visual_target is not None:
-            visual_target.reset()
+            visual_target.reset(episodes_done)
         round_start_check = args_cli.render_check_round_start
         if trace is not None:
             trace.start_round(episodes_done // num_envs, episodes_done, batch)
