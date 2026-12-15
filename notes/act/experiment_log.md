@@ -1522,3 +1522,32 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **結構化端到端 ACT** `scripts/advanced/train_act_match.py` (commit f376f90)：act_cst 的 ACT，state 後 9 維不再給真值，而是配對模組對「本集開頭前視角影像」的 soft assignment (依 state 統計正規化)；動作 loss 經 soft assignment 傳到配對模組，整個網路一起訓練；`--match_weight` 為輔助配對 CE (0 = 只用動作 loss)。開頭影像：每集 frame 20/30/40/50/60 各一張 + 3 張顏色排列版本，預先解碼存半解析度。冒煙測試 30 步正常 (act_cst_v1 權重載入、只有 matcher 是新參數、存檔含 model.matcher.*)
 - 鏈 `raw/advanced/chain_match.sh` (log `/c/pai/adv/chain_match.log`)：等 cperm 訓練開始 → 1 env 3 集 sim 驗證 `--matcher_target` → 和 cperm 並行訓練 act_match_ft_v1 (act_cst_v1 300k + matcher_v1，動作 + 配對 loss，40k，sorting_v1_tgt) → act_match_a0_v1 (隨機 matcher，只用動作 loss，40k) → 等 chain_cperm 結束 → s42：match_ft seen / heldout / cf、matcher_v1 + 凍結 cst seen / heldout、vcstfix seen / heldout / cf、match_a0 seen / heldout
   - 報告用語：act_match 是「結構化端到端 ACT」(配對模組在網路內、和動作一起訓練)，但從 act_cst_v1 (真值目標訓練) 微調，且固定區域是人給的空間先驗；matcher_v1 + 凍結 cst 是「學習式模組化」
+
+### 12.23 第 21 次對話：matcher_v1 定版、dinov2 probe、act_match 訓練與評估 (12-16 05:05 起；使用者睡覺中，授權自動)
+
+- **matcher_v1 重訓** (平手存較晚 epoch，`outputs/matcher/fit_matcher_v1.log`)：40 epoch 跑滿，存 epoch 39 (loss 0.0019，τ 0.092)。sorting_val / sorting_paired_test / sorting_paired_v1 frame 15 排列都是 100%；frame 2-200 都是 100%，只有 sorting_paired_test frame 0 是 91.7% (1/12，reset 殘影幀，rollout 只用第 20 步以後)。舊的 epoch 0 版本留在 `matcher_v1_epoch0.pt`
+- **逐物件 probe，DINOv2-S** (`outputs/latent/objprobe/objprobe.log`，最後一層 patch 特徵，同 §12.22 設定)：
+
+| 特徵 (只用 paired 100 場景訓練) | P1 sorting_val (bridge / cylinder / triangle / 箱子) | P2 sorting_val perm / bridge | P2 sorting_v1 bridge |
+|---|---|---|---|
+| DINOv2-S 最後一層 (凍結) | 90 / 80 / 73 / 98-100 | 82% / 90% [80-98] | 97% [95-99] |
+| 對照：ResNet18 layer4 (§12.22) | 98 / 90 / 75 / 98-100 | 90% / 95% [88-100] | 91% [88-94] |
+
+  - DINOv2-S 沒有比 ResNet18 好 (sorting_val 小 4-8 個百分點，sorting_v1 大 6 個，都在 CI 內)。換 tower 不是解法，和 §12.22「缺的是配對結構」一致
+- **vdiag_seen_s42 50 集** (Visual-CST v1 + 逐步讀值記錄，`outputs/rollout/fix/vdiag_seen_s42.jsonl`，Windows `outputs/rollout/20261216-043332.jsonl`)：46/50 (和 Visual-CST v1 同 seed 的 46/50 一致)。`vdiag_breakdown.py`：
+  - 箱子 / 積木都讀對的集數：第 0 步 39/50、第 8 步 46、第 14 步 49、**第 18 步起 50/50 一直到記錄結束 (第 29 步)**；箱色重複讀值最多 4 集 (第 4-5 步)，第 18 步起 0
+  - 有讀錯的 11 集，讀錯最晚結束在第 17 步 (ep 14)；4 集失敗 (ep 13 / 14 / 17 / 35) 都是 v1 用前 10 步投票時投進錯的讀值，讀值正確的 46 集都成功
+  - 結論：殘影期 ≤ 18 步，v2 的第 20-39 步投票窗口有 2 步餘裕；matcher 的讀取窗口相同
+- **tower_probe P3 (整張前視角 patch 池化到 12×16 + 線性 / 2 層 attention 頭，early stopping 依場景切分，commit e10b149)**：`outputs/latent/tower_fit_resnet18.log`、`outputs/latent/tower_probe.log`；測 frame 15，bridge [95% CI]
+
+| 凍結 tower | paired 訓練，attn 頭：sorting_val perm / bridge | sorting_v1 bridge | paired + sorting_v1 訓練，attn 頭：sorting_val perm / bridge |
+|---|---|---|---|
+| ResNet18 layer4 | 20% / 35% [20-50] | 36% [30-41] | 42% / 60% [42-75] |
+| DINOv2-S | 22% / 48% [32-62] | 51% [45-56] | 72% / 82% [70-92] |
+| SigLIP-B | (CPU 還在跑) | | |
+
+  - 線性頭 (全圖平均) 都在機率附近 (bridge 22-35%)，如預期 (平均掉位置資訊就分不出哪個箱子是哪個顏色)
+  - 只有「整張影像 + 通用 attention 頭」時，DINOv2 比 ResNet18 好 (paired bridge +13-15 點，加 sorting_v1 +22 點)；但兩者都遠低於逐物件結構 (ROI 池化 + 共用比較頭) 的 90-100% (§12.22、上表)。結論：換 tower 有幫助但不是主因，**加配對結構的效果大得多**；報告把 tower 比較當成支持證據
+- **matchcheck_cst_seen_s42** (1 env 3 集，matcher_v1 hard 目標 + 凍結 act_cst，`/c/pai/adv/matchcheck_cst_seen_s42.log`)：3/3，三集是三種不同排列，`--matcher_target` 路徑在 sim 中正常
+- **act_match_ft_v1 第一次訓練失敗 (06:13 / 06:20 / 06:24 各一次，都在第 100 步左右)**：DataLoader worker 3 `Could not push packet to decoder: Invalid data found`。影片 demux 檢查全部正常 (act_cst_v1 用同一批檔案訓練 300k 沒事)。根因：`build_bank` 在主程序用 `ds[...]` 解碼，LeRobot 的全域 torchcodec decoder 快取留下開著的影片檔；DataLoader fork 的 worker 繼承同一個檔案描述子 (共用讀取位置)，互相干擾。修正：bank 建完清掉 `_default_decoder_cache` (關檔)。chain_match 停掉，改跑 `raw/advanced/chain_match2.sh` (= chain_match 第 3-5 步，不變；log `/c/pai/adv/chain_match2.log`)，06:29 重新訓練，過了第 1000 步：l1 0.0234、match_acc 1.000，4.2 step/s (和 cperm 共用 GPU)，舊 log 在 `outputs/train_act_match_ft_v1.run1_decoder.log`
+- seed 123 主要評估鏈 `raw/advanced/chain_s123.sh` (log `/c/pai/adv/chain_s123.log`)：等 chain_match2、chain_cperm 結束 → 4 env，依優先順序 match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再跑 cf match_ft / csp / cperm；沒有 checkpoint 的模型跳過

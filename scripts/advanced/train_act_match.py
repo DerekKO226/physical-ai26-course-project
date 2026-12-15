@@ -77,6 +77,13 @@ def build_bank(repo_id: str, root: str, frames: list[int], variants: int, seed: 
         perm.append(cm.PERMS.index(tuple(colors[3:].index(colors[i]) for i in range(3))))
         if e % 50 == 0:
             logging.info("start-image bank: episode %d/%d (%.0f s)", e, ds.meta.total_episodes, time.time() - t0)
+    # ds[...] filled LeRobot's process-wide torchcodec decoder cache with open video files. DataLoader workers fork
+    # later and would inherit those decoders with the same file descriptors (one shared file offset), so concurrent
+    # reads in different workers corrupt each other ("Could not push packet to decoder: Invalid data", 12-16 06:13).
+    # Close them here so every worker opens its own.
+    from lerobot.datasets.video_utils import _default_decoder_cache
+
+    _default_decoder_cache.clear()
     return torch.stack(bank), torch.tensor(perm)
 
 
