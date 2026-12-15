@@ -1417,3 +1417,16 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 12:32 使用者同意：停掉 chain_vcst (卡在 heldout 的 `gpu_wait`)，aux2 訓練繼續。新鏈 `raw/advanced/chain_rest.sh` (log `/c/pai/adv/chain_rest.log`)：用 `pgrep` 等 chain_aux2 行程結束 (訓練 → aux2 seen / heldout)，再一次一個跑 vcst seen (補跑) / heldout / cf_vcst → cf_aux2 (補跑)。結束印 `chain_rest finished` (刻意不用 `all done`)
 - 12:30 aux2 訓練 89k / 300k (約 7.5 step/s，預計 20:00 結束)。`aux:` 行 (每 1000 步，訓練資料、z = 0、分岔前幀)：aux_acc 0.867 → 0.997、aux_ce 0.32 → 0.010、l1 0.169 → 0.049、kld 0.007 → 0.0001
 - 使用者 12-15：本地 `act` 不用推到 `ACT-Eric` (含 entry README 更新)
+
+### 12.18 aux v2 rollout、Visual-CST、反事實比較 (12-15 21:18 起；結果陸續補上)
+
+- act_csp_aux_v2 訓練 08:07-21:18 (300k，前 3 小時和 sim 共用 GPU)。最後的 `aux:` 行：aux_acc 1.000、aux_ce 0.000、l1 0.027、kld 0.0000 (訓練資料、z = 0、分岔前幀)
+- 21:18-21:34 鏈在 `gpu_wait` 等 (7.7 GB，遊戲)
+- **aux2 seen (21:34-22:36，`outputs/rollout/fix/aux2_csp_300k_seen_s42.jsonl`)：17/50 (CI 22-48%)**，放對 74/150 (49%)；csp 是 17/50、78/150 (52%)
+  - 每種積木放對：bridge 21 / cylinder 31 / triangle 22 (csp 25 / 26 / 27)
+  - permutation：成功 17 vs 期望 8.1 (p 0.0013)；bridge p 0.13、cylinder p < 1e-4、triangle p 0.061
+  - 和 csp 逐集配對 (`compare_factors.py`：位置、光照、顏色 50/50 相同)：都成功 8、只有 csp 9、只有 aux2 9，**McNemar p = 1.0**
+- **aux2 heldout (22:40-23:39，`..._heldout_s42.jsonl`)：12/50 (CI 14-37%)**，放對 63/150 (42%)；csp 是 13/50、67/150 (45%)
+  - permutation：成功 12 vs 期望 7.7 (p 0.069)；bridge p 0.077、cylinder p 0.33、triangle p 0.038
+  - 和 csp 配對：都成功 3、只有 csp 10、只有 aux2 9，**McNemar p = 1.0**
+- 小結：aux v2 在訓練資料上 aux 完全答對，但 rollout 和 csp 沒有差別 (seen 相同、heldout 少 1 集)，兩個模型成功的集數也不太重疊 (seen 只有 8 集兩個都成功)。直接監督 encoder 讀出目標箱子，沒有讓動作更常走向對的箱子。cf_aux2 (chain_rest 最後一個) 會再從反事實角度確認
