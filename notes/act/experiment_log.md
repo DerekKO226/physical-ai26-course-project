@@ -1414,3 +1414,6 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 三集都成功的場景 2/20
   - 結論：**改變箱子顏色、其他不變時，csp 的選擇會跟著顏色移動**，這是比 permutation test 更直接的證據：csp 有用到顏色，但不穩定 (只有 1/6 的組三集全對，還有約 1/4 完全只看位置)
 - 工具：`counterfactual_breakdown.py` 的場景一致檢查原本要求浮點數完全相等，float32 的雜訊讓 20 個場景全被標警告；改成位置差 < 1 mm 且光照相同
+- 12:32 使用者同意：停掉 chain_vcst (卡在 heldout 的 `gpu_wait`)，aux2 訓練繼續。新鏈 `raw/advanced/chain_rest.sh` (log `/c/pai/adv/chain_rest.log`)：用 `pgrep` 等 chain_aux2 行程結束 (訓練 → aux2 seen / heldout)，再一次一個跑 vcst seen (補跑) / heldout / cf_vcst → cf_aux2 (補跑)。結束印 `chain_rest finished` (刻意不用 `all done`)
+- 12:30 aux2 訓練 89k / 300k (約 7.5 step/s，預計 20:00 結束)。`aux:` 行 (每 1000 步，訓練資料、z = 0、分岔前幀)：aux_acc 0.867 → 0.997、aux_ce 0.32 → 0.010、l1 0.169 → 0.049、kld 0.007 → 0.0001
+- 使用者 12-15：本地 `act` 不用推到 `ACT-Eric` (含 entry README 更新)
