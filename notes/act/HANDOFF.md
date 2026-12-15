@@ -55,7 +55,7 @@
 1-10. 任務、驗證工具、錄製、cs / csp / cst 訓練與離線診斷 ✔ (§12.2-12.12)
 11. 合併課程修正後重新評估 (§12.13-12.14，chain_eval_fixed) ✔
 12. codex 審查後的改善 (§12.16-12.17)：cf_csp ✔；aux v2 訓練 → rollout (chain_aux2) → Visual-CST、cf_vcst、cf_aux2 (chain_rest) ← 進行中
-13. 寫 §12.17 結果；報告 (使用者：等實驗做到一定程度再寫)。不做：資料量實驗、proposal 的新顏色 / 同色測試、csp 600k
+13. 寫 §12.18 結果 (aux2、vcst、三個 cf)；報告 (使用者：等實驗做到一定程度再寫)。不做：資料量實驗、proposal 的新顏色 / 同色測試、csp 600k
 
 ### 評估設計
 - seen `eval/toy_blocks_color_sorting_eval.py`、heldout `..._heldout_eval.py`、反事實 `..._counterfactual_eval.py` (每 3 集同場景，只輪換箱子顏色；60 集 = 20 場景)
