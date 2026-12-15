@@ -1498,3 +1498,27 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 結論：aux loss 讓訓練資料線性可分 (100%)，但沒有讓新佈局的 bridge 變好，sorting_val 上甚至較低 (CI 重疊)。兩個 encoder 在 sorting_v1 的 bridge 都只有約 44% (略高於 33%)，cylinder 約 50-56% (基準 50%)。回應 codex (§12.19)：用同一套分類器、同一組 offset 比，結論仍是 **aux2 的 encoder 沒有比 csp 多出可泛化的配對資訊**；不說「沒有任何顏色資訊」(bridge 略高於基準)
 - tower_probe 修正 (commit e10b149)：(1) early stopping 的 `evaluate()` 回傳 tuple，resnet18 fit 03:47 當掉；(2) codex 建議的 early stopping 依場景切分 (paired 依積木起始位置分組，300 集 = 100 場景 × 3)。resnet18 fit 04:10 起重跑 (log `outputs/latent/tower_fit_resnet18.log`)；dinov2_s / siglip_b 由原本的 tower_run 用新程式 fit
 - 新工具 `raw/advanced/vdiag_breakdown.py`：逐步辨色紀錄 (progress `visual_steps`) 的每步正確率、箱色重複次數、每個讀錯集的逐段讀值。現有票數看到大量「2 票錯」(10 步裡 8:2) 和 6:4 分票，懷疑 reset 後前幾步讀到舊畫面，等 vdiag 確認
+
+### 12.22 逐物件 probe、學習式配對模組、Visual-CST 失敗的根因、結構化端到端 ACT (12-16 04:30 起；使用者同意第 1 步，04:45 起睡覺授權自動)
+
+- 使用者 (04:35)：想要端到端架構；分布外顏色先不管；同意先做逐物件 probe (codex P1 / P2)，結果支持再做結構化 ACT。vdiag 的優先度交給我決定：seen 跑完就停，heldout 不跑 (cperm 提早)
+- **逐物件 probe** (`raw/advanced/object_probe.py`，CPU)：每個物件用固定區域池化一個特徵 (箱子 = Visual-CST 的箱子遮罩；積木 = 擬合的起始位置高斯，不用模擬器狀態)。P1 = 每個物件 6 色線性分類；P2 = 共用 MLP 投影 + cosine 相似度 + 6 種排列取最佳。訓練 frame 15/25/35，測 sorting_val / sorting_v1 frame 15
+
+| 特徵 (只用 paired 100 場景訓練) | P1 sorting_val (bridge / cylinder / triangle / 箱子) | P2 sorting_val perm / bridge | P2 sorting_v1 bridge |
+|---|---|---|---|
+| ROI 平均 RGB (3 維) | 90 / 88 / 50 / 98-100 | 80% / 90% [80-98] | 95% [93-98] |
+| ImageNet ResNet18 layer3 (凍結) | 100 / 100 / 98 / 100 | 100% / 100% | 99% |
+| ImageNet ResNet18 layer4 (凍結，ACT 用的層) | 98 / 90 / 75 / 98-100 | 90% / 95% [88-100] | 91% [88-94] |
+| 對照：csp enc_state 線性 probe (§12.21) | - | - | 44% |
+
+  - triangle 的 P1 低是因為前視角常被擋住，P2 靠剩下的箱子補回來
+  - 結論：**ResNet18 (含 layer4) 保留了逐物件顏色；只要有「每個物件一個特徵 + 共用比較」的結構，100 個場景就能泛化到新佈局**。端到端 ACT 的瓶頸是缺少配對的歸納偏置，不是 vision tower 也不是資料量 (回應 codex §2.2「還不能排除 ResNet18」)
+- **學習式配對模組** `scripts/advanced/color_matcher.py` (commit 88ed972 起)：前視角半解析度 → 4 層小 CNN (stride 4) → 6 個固定區域池化 (同上) + 區域平均 RGB → 共用 MLP → 3×3 cosine 相似度 / τ；loss = 每個積木對箱子 + 每個箱子對積木的 CE；訓練時每個樣本都做顏色排列增強 (training color sets only)；early stopping 依場景切分
+  - **完全沒訓練 (隨機權重)** 在 sorting_val frame 15：排列 70-80%、bridge 80-90% (3 個 seed)。結構本身 (同樣的東西經過同一個投影會得到相似向量) 就解掉大半
+  - 只用 sorting_paired_test 4 個場景訓練 2 epoch：sorting_val 排列 97.5%
+  - matcher_v1 (sorting_v1 300 場景、frame 10-100)：sorting_val、sorting_paired_test、sorting_paired_v1 (都沒訓練過) 的 frame 15 排列 **100%**。第一次存檔停在 epoch 0 (平手不更新，`outputs/matcher/matcher_v1_epoch0.pt`)，改成平手存較晚的 epoch 重訓 (`outputs/matcher/fit_matcher_v1.log`)
+- **Visual-CST 失敗的根因 (vdiag_seen_s42 前 16 集，`raw/advanced/vdiag_breakdown.py`)**：讀錯全部在每集開頭的前 2-18 步，之後 16/16 全對。存下的影像看起來正確且前 12 步幾乎相同，但箱子遮罩內的色相是**前一集和這一集顏色的混合** (reset 後渲染的時間殘影)：ep 14 bin_2 紅 → 綠讀成黃、ep 13 bin_3 紅 → 藍讀成紫、ep 15 bin_2 藍 → 紅讀成紫、ep 4 bin_3 紅 → 藍讀成紫；混出的顏色和另一個箱子相同時就觸發「箱色重複 → 照箱子順序」的 fallback，兩個積木進同一箱。rerender_on_reset 5 不夠消除這個殘影。錄製資料前 10 幀的殘影 (§12.19) 應是同一現象
+- **Visual-CST v2** (`scripts/rollout.py`，commit 5ff9019)：每步讀值對 6 種排列投票 (積木各自投票會產生不可能的分配)，只在第 20-39 步投票；箱色重複時棄權；窗口結束仍無有效票就延長到第 80 步；窗口前用最新的有效讀值。新增 `--matcher_target CKPT` (配對模組，同樣在第 20-39 步平均 logits) 與 `--matcher_soft`。soft 目標用 6 種排列 softmax 的邊際機率 (雙隨機矩陣，和 hard 的選擇一致)。這兩個類別抽出來用假 env 和合成影像測過 (殘影期不進票、重複棄權、延長投票、兩種權重檔載入)；`visual_sorting_target.py` 加 `assignment()` 與測試
+- **結構化端到端 ACT** `scripts/advanced/train_act_match.py` (commit f376f90)：act_cst 的 ACT，state 後 9 維不再給真值，而是配對模組對「本集開頭前視角影像」的 soft assignment (依 state 統計正規化)；動作 loss 經 soft assignment 傳到配對模組，整個網路一起訓練；`--match_weight` 為輔助配對 CE (0 = 只用動作 loss)。開頭影像：每集 frame 20/30/40/50/60 各一張 + 3 張顏色排列版本，預先解碼存半解析度。冒煙測試 30 步正常 (act_cst_v1 權重載入、只有 matcher 是新參數、存檔含 model.matcher.*)
+- 鏈 `raw/advanced/chain_match.sh` (log `/c/pai/adv/chain_match.log`)：等 cperm 訓練開始 → 1 env 3 集 sim 驗證 `--matcher_target` → 和 cperm 並行訓練 act_match_ft_v1 (act_cst_v1 300k + matcher_v1，動作 + 配對 loss，40k，sorting_v1_tgt) → act_match_a0_v1 (隨機 matcher，只用動作 loss，40k) → 等 chain_cperm 結束 → s42：match_ft seen / heldout / cf、matcher_v1 + 凍結 cst seen / heldout、vcstfix seen / heldout / cf、match_a0 seen / heldout
+  - 報告用語：act_match 是「結構化端到端 ACT」(配對模組在網路內、和動作一起訓練)，但從 act_cst_v1 (真值目標訓練) 微調，且固定區域是人給的空間先驗；matcher_v1 + 凍結 cst 是「學習式模組化」
