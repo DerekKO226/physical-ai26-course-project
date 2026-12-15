@@ -1460,3 +1460,21 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 從現有票數看失敗有兩型：分票 (seen 有 7 集前 10 步不一致，其中 3 集失敗) 和 10 步一致讀錯 (例：heldout ep23 / ep43、cf ep48 是兩個積木同一箱，只可能是箱色讀成重複觸發 fallback)
 - rollout 加逐步紀錄 (commit d8dda17)：progress `visual_steps` = 前 30 步每步讀到的積木顏色 + 箱子顏色；`--visual_debug_dir` 存前 12 步前視角影像。投票規則不變。鏈 `raw/advanced/chain_vdiag.sh` (log `/c/pai/adv/chain_vdiag.log`)：等 chain_rest 結束 → `vdiag_seen_s42`、`vdiag_heldout_s42` (影像在 Windows `outputs/rollout/vdiag/`)，應該重現 vcst seed 42 的結果
 - 公平 probe (02:50 起，CPU)：`feature_probe.py` 加 `--offsets`、多個 `--test_root`、`--boot` (按集 bootstrap)。csp 300k、aux2 300k 各一份：訓練 paired_v1 每 3 集、offset -150/-50/0/40/80/120 (都在分岔前)，測 sorting_val、sorting_v1。log `outputs/latent/fairprobe_{act_csp_v1,act_csp_aux_v2}.log`
+
+### 12.20 端到端 ACT 的瓶頸討論、vision tower 比較、顏色排列增強 (12-16 03:00 起；使用者同意)
+
+- 使用者問換 vision tower 會不會比較好。03:34 起 CPU 跑 `raw/advanced/tower_probe.py`：凍結 ResNet18 (ImageNet) / DINOv2-s / SigLIP-b，前視角影像 patch 平均池化到 12×16，接線性頭 (全圖平均) 或小 attention 頭 (2 層)，預測 6 類排列；paired 或 paired + sorting_v1 訓練 (frame 15/60/120/200)，sorting_val frame 15 測。log `outputs/latent/tower_probe.log`
+- 03:50 第二次 codex 審查 (herdr，全文 `raw/advanced/codex_review_1216b.md`)，加上我查的文獻：
+  - 主要瓶頸：有限場景下的關係泛化 + 捷徑。**新觀點：paired 的拉丁方陣仍留下捷徑**：「認出場景 + 看任一個箱子的絕對顏色」就能分辨同場景的三個版本，不用比對積木和箱子顏色。可解釋 csp 對箱色敏感、aux2 訓練 100%、新場景失敗。所以反事實證明 csp 對箱色有反應，不證明它在做同色配對
+  - 訓練允許的離散顏色配置 16 × 3! × 3! = 576 種，paired 只有 100 個場景
+  - 換 tower：還不能排除 ResNet18 layer4 沒保留逐物件顏色 (沒有直接的逐物件辨色 probe)；文獻沒有一致的贏家。tower_probe 的線性頭 (全圖平均) 對換箱色先天不利，主要看 attention 頭；early stopping 應依場景切分
+  - 建議：(1) 保持配對關係的顏色排列增強 (仍是原本的 ACT)；(2) 學習式 object-centric matching + 現有 CST (模組化，報告要分開稱呼)
+  - 文獻：Lin et al. Data Scaling Laws in IL (ICLR 2025, arXiv 2410.18647，泛化主要看環境 / 物件多樣性)；Geirhos et al. Shortcut Learning (2020, 2004.07780)；de Haan et al. Causal Confusion in IL (NeurIPS 2019, 1905.11979)；Scale Up Strategically (2026, 2607.21582，顏色是策略最依賴的因素)；Theia (2024, 2407.20179) / Burns et al. (2312.12444) / Tsagkas et al. (2502.03270)：預訓練表徵在機器人上沒有一致的贏家；VIOLA (2210.11339) object proposal 先驗
+- 使用者同意 (03:45)：加做顏色排列增強；順序 vdiag → 增強訓練 → 修正辨色器的 rollout；目前跑的不中斷 (GPU 不是瓶頸)
+- **顏色排列增強** (`scripts/advanced/color_permute.py`、`scripts/advanced/train_act_cperm.py`，commit 2c8a48f)：
+  - 每個訓練樣本抽一個訓練用三色組合 (只從 16 組，heldout 4 組不出現) 和一個雙射 σ: 本集三色 → 新三色；前視角、手腕兩張影像用同一個 σ 換色；動作不變 (配對關係不變)。20% 樣本保留原色
+  - 換色：每色的渲染參考 RGB r_c (錄製資料 bin 像素中位數，和材質 RGB 不是單純 gamma)；像素 p 分成 s·r_c + 殘差 (s 為 p 在 r_c 上的投影)，換成 s·r_σ(c) + 殘差，保留明暗和反光
+  - 選像素：色相最近的本集顏色 (差 < 20°)、亮度 > 0.12；飽和度權重依色相：紅 / 黃靠近木頭色相 (木頭 20-50°、飽和度最高約 0.55) 用 0.55→0.70，綠 / 青 / 藍 / 紫用 0.25→0.40 (也換到反光處)。第一版門檻 0.36 把手腕視角的木頭和機器人暗部也換掉，看圖後改掉
+  - 檢查：手寫辨色器讀換色後的影像 (frame 15)：sorting_val 六色全對 116/120、箱子 120/120 (原圖 39/40)；sorting_paired_test 34/36、36/36。4 個單元測試 (heldout 不出現、20% 保留、參考色換對、木頭 / 灰色不變、明暗保留)；dataloader worker 裡確實換色且每次不同；CPU 冒煙訓練 4 步正常
+  - 速度：換色只算候選像素，0.043 s/樣本 (單執行緒)；`--num_workers=8` (只影響讀取速度)
+  - 訓練 `act_csp_cperm_v1`：和 act_csp_v1 只差增強 (sorting_paired_v1、300k、batch 8、seed 1000)。鏈 `raw/advanced/chain_cperm.sh` (log `/c/pai/adv/chain_cperm.log`)：等 chain_vdiag 結束 → 訓練 → rollout seed 42 seen / heldout / cf
