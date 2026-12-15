@@ -1430,3 +1430,20 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - permutation：成功 12 vs 期望 7.7 (p 0.069)；bridge p 0.077、cylinder p 0.33、triangle p 0.038
   - 和 csp 配對：都成功 3、只有 csp 10、只有 aux2 9，**McNemar p = 1.0**
 - 小結：aux v2 在訓練資料上 aux 完全答對，但 rollout 和 csp 沒有差別 (seen 相同、heldout 少 1 集)，兩個模型成功的集數也不太重疊 (seen 只有 8 集兩個都成功)。直接監督 encoder 讀出目標箱子，沒有讓動作更常走向對的箱子。cf_aux2 (chain_rest 最後一個) 會再從反事實角度確認
+- **aux head 在沒訓練過的資料上 (12-16 02:00-02:30，新工具 `raw/advanced/aux_head_eval.py`，log `outputs/latent/aux_head_eval_aux2_300k.log`)**：載入 300k checkpoint 存的 aux head，eval 模式前向 (z = 0，和訓練的 aux pass 相同)，每個積木取夾起前 300 / 150 / 50 幀、夾起時、夾起後 40 / 80 / 120 幀 (都在 aux 的訓練範圍內)，看預測的目標箱子
+
+| 資料 (aux2 是否訓練過) | 全部 | bridge | cylinder | triangle |
+|---|---|---|---|---|
+| sorting_paired_v1 每 5 集 (訓練過) | 100% | 100% | 100% | 100% |
+| sorting_val 40 集 (沒有) | 64.5% | **33%** | 62% | 98% |
+| sorting_v1 每 3 集 100 集 (沒有；aux2 只用 paired 訓練) | 66.2% | **49%** | 51% | 98% |
+
+  - 亂猜 33%。triangle 是最後一個，箱子只剩一個空的，不用看顏色也答得出來；真正要辨色的是 bridge 和 cylinder，沒看過的資料上只有 33-62%，各 offset 差不多
+  - 對照 §12.15：csp (沒有 aux loss) 的 enc_state 線性探測在 sorting_val 是 bridge 55% / cylinder 74%。aux2 的 head 沒有比較好
+  - 結論：**aux head 把 100 個訓練佈局背起來了，encoder 沒有學到可以泛化的「積木顏色 = 箱子顏色」**。所以 rollout 沒改善，是因為資訊根本沒學到，不是學到了但動作沒用。100 個佈局對直接監督來說太少，這和 §12.15 cs / csp 訓練集 100% 的死記現象一致
+- **Visual-CST seen (23:42-00:26，`outputs/rollout/fix/vcst_300k_seen_s42.jsonl`)：46/50 (CI 81-97%)**，放對 141/150 (94%)
+- **Visual-CST heldout (00:29-01:19，`..._heldout_s42.jsonl`)：43/50 (CI 74-93%)**，放對 134/150 (89%)
+- **cf_vcst (01:22-02:12，`cf_vcst_300k_s42.jsonl`)：57/60**，積木放對 bridge 58 / cylinder 58 / triangle 57 (每個 60)；積木 × 場景三集全對 53/60；三集全成功的場景 17/20
+- 辨色和成敗 (progress 的 `visual_target_right`)：三份 rollout **失敗的集數正好就是辨色有錯的集數** (seen 4、heldout 7、cf 3)，辨色全對的集數全部成功 (46/46、43/43、57/57)。ACT 的動作部分給對目標就不會失敗，誤差全部來自前視角辨色器
+  - 模擬器上辨色整集全對：seen 92%、heldout 86%、cf 95%；離線錄製資料是 99% (§12.16)。heldout 是訓練沒出現過的三色組合，辨色器只靠色相，不該受組合影響，原因還沒查 (可能是 rerender、光照或積木被擋)
+  - 和 cst (真值，50 / 50) 配對：seen 都成功 46、只有 cst 4 (McNemar p 0.125)；heldout 只有 cst 7 (p 0.016)
