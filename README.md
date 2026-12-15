@@ -1,5 +1,7 @@
 # SmolVLA｜Toy Blocks Collection
 
+[下載 SmolVLA v7 權重](https://huggingface.co/daniel1688/smolvla-toyblocks-v7)
+
 **最終成績為 83/100（83%）。** 在 Isaac Lab 模擬環境中，Franka Panda 必須依照文字指令，在 60 秒內將綠色橋形、藍色圓柱形及紅色三角形積木全部放入收納盒。只放入一或兩塊仍算失敗。
 
 本分支使用 **SmolVLA**，以 ACT v6 示範軌跡微調，並在推論時平均時間上重疊的動作預測。兩組測試使用同一份模型權重，沒有替換官方隨機產生的指令。
@@ -61,7 +63,12 @@ flowchart TD
 
 ## 重現實驗
 
-先依[安裝指南](docs/getting_started.md)建立 Linux、NVIDIA GPU、LeRobot 與 Isaac Lab 環境。以下指令從專案根目錄執行。GitHub 未包含最終模型權重，先前公開的 v5 權重屬於舊實驗。
+先依[安裝指南](docs/getting_started.md)建立 Linux、NVIDIA GPU、LeRobot 與 Isaac Lab 環境。以下指令從專案根目錄執行。可從 [Hugging Face 下載最終版 v7](https://huggingface.co/daniel1688/smolvla-toyblocks-v7)。若只需要評估，請執行以下指令並直接跳到第 2 步。
+
+```bash
+source .venv/bin/activate
+hf download daniel1688/smolvla-toyblocks-v7 --local-dir outputs/train/smolvla_toyblocks_act6_dual/checkpoints/last/pretrained_model
+```
 
 ### 1. 準備資料並訓練
 

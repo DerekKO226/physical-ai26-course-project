@@ -13,7 +13,7 @@
 
 | 項目 | 位置 |
 | --- | --- |
-| 模型權重 | Hugging Face [daniel1688/smolvla-toyblocks-v5](https://huggingface.co/daniel1688/smolvla-toyblocks-v5) |
+| 模型權重 | v5 為歷史紀錄，目前僅提供 [最終版 v7](https://huggingface.co/daniel1688/smolvla-toyblocks-v7) |
 | 程式碼 | GitHub 課程專案 repo，`smolVLA` 分支 |
 | 說明文件 | `docs/smolvla_toyblocks.md` |
 
@@ -138,10 +138,4 @@ bash scripts/smolvla/train.sh toyblocks-all v5
 
 # 4. 評估：1 環境、50 回合，並產生失敗分析
 bash scripts/smolvla/eval.sh outputs/train/smolvla_toyblocks_v5/checkpoints/last
-```
-
-直接使用已訓練好的模型：
-
-```bash
-hf download daniel1688/smolvla-toyblocks-v5 --local-dir outputs/train/smolvla_toyblocks_v5/checkpoints/last/pretrained_model
 ```

@@ -51,7 +51,11 @@ The label script requires an unused destination and links to the source videos.
 Keep the original dataset. The evaluated checkpoint was trained for 30,000 steps
 with batch size 32. Its model.safetensors SHA-256 is
 `31a6b9616bcde5f42df610f16e505c9fb7a86f6c0ab4267a62c91e5aab7c952b`.
-Weights are not included in this repository. The published v5 checkpoint is a different model.
+Download the [v7 checkpoint](https://huggingface.co/daniel1688/smolvla-toyblocks-v7) before evaluation.
+
+```bash
+hf download daniel1688/smolvla-toyblocks-v7 --local-dir outputs/train/smolvla_toyblocks_act6_dual/checkpoints/last/pretrained_model
+```
 
 ## Rollout
 

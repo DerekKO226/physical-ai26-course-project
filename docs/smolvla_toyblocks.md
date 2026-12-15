@@ -5,11 +5,7 @@ The [current dual-instruction experiment](smolvla_act6.md) achieved **43/50 on s
 and **40/50 on seed 20261214** under the corrected course simulator.
 The v5 results below are historical. The older simulator used different damping and reset behavior.
 
-The v5 checkpoint is on Hugging Face: [daniel1688/smolvla-toyblocks-v5](https://huggingface.co/daniel1688/smolvla-toyblocks-v5).
-
-```bash
-hf download daniel1688/smolvla-toyblocks-v5 --local-dir outputs/train/smolvla_toyblocks_v5/checkpoints/last/pretrained_model
-```
+Only the [final v7 model](https://huggingface.co/daniel1688/smolvla-toyblocks-v7) is distributed. The following recipe describes the historical baseline.
 
 ## Reproduce
 
