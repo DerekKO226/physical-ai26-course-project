@@ -12,11 +12,11 @@
 1. `chain_cperm`：act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，共用 GPU 時 5.2 step/s，估 17:45 訓練完) → s42 seen / heldout / cf (估 21:00 完)
 2. `chain_match2` (log `/c/pai/adv/chain_match2.log`)：act_match_ft_v1 40k (06:29 起，4.2 step/s，估 09:10) → act_match_a0_v1 40k (估 11:50) → 等 chain_cperm 結束 → s42：match_ft seen/heldout/cf、matcherv1_cst seen/heldout、vcstfix seen/heldout/cf、match_a0 seen/heldout (估 12-17 07:30 完)，最後印 `chain_match finished`
 3. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_match2 + chain_cperm → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-17 21:00 完)
-4. CPU：tower_probe siglip_b fit (`outputs/latent/tower_probe.log` 印 `tower_probe finished`)
+4. CPU：無 (tower_probe 06:41 全部完成)
 
 **接下來**：
 1. act_match_ft 訓練：每 1000 步 `match:` 行 (l1、match_acc)；10k 存檔後可看 l1 是否接近 act_cst_v1；掛了就看 traceback
-2. siglip_b 結果補進 §12.23 的 tower P3 表
+2. (siglip 已補進 §12.23)
 3. s42 結果出來：act_match vs act_cs_v1 (同資料 sorting_v1)、vs csp / cperm (`paired_stats.py`，cf 以場景)；vcstfix vs Visual-CST v1 (46/50)；結果寫 §12.23 並更新「每一組在測什麼」表
 4. seed 123 結果出來後算主要結果 (Wilson CI + McNemar)；12-18 起寫報告
 
@@ -62,7 +62,7 @@
 
 ### 流程 (← 現在位置)
 1-12. 任務、資料、cs / csp / cst / aux2、Visual-CST v1、cf、公平 probe ✔
-13. 逐物件 probe、配對模組、殘影診斷、Visual-CST v2、dinov2、tower P3 (siglip 還在跑) ✔
+13. 逐物件 probe、配對模組、殘影診斷、Visual-CST v2、dinov2、tower P3 ✔
 14. cperm 訓練 + act_match 訓練 ← 進行中 (cperm 05:38 起，act_match 06:29 起)
 15. s42 評估 (cperm、act_match、matcher+cst、vcstfix) ← 排隊 (chain_cperm / chain_match2)
 16. seed 123 主要評估 ← 已排 (chain_s123)；12-17 結束停止加實驗
