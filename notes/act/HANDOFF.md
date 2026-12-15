@@ -4,29 +4,30 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 05:05，第 20 次對話結束；使用者 04:45 起睡覺，授權自動做下去)
+## 最新 (2026-12-16 06:40，第 21 次對話；使用者 04:45 起睡覺，授權自動做下去)
 
-**這次做了什麼** (細節 experiment_log §12.21-§12.22)：cf_aux2 23/60、三集全成功 2/20 場景 (= csp)；公平 probe：aux2 encoder 不比 csp 好。逐物件 probe：凍結 ResNet18 layer4 + 共用比較頭，新佈局 bridge 95%，只用 ROI 平均 RGB 也有 90%，所以**瓶頸是 ACT 缺配對結構**，不是 tower 或資料量。學習式配對模組 `scripts/advanced/color_matcher.py` 在沒看過的資料上 100%，沒訓練也有 70-80%。Visual-CST 失敗根因 = reset 後的渲染殘影 (前 2-18 步混入前一集顏色)，v2 改成第 20-39 步排列投票 + 箱色重複棄權 (commit 5ff9019，Windows 已 pull)。結構化端到端 ACT 訓練腳本 `scripts/advanced/train_act_match.py`。
+**這次做了什麼** (細節 experiment_log §12.23)：matcher_v1 定版 (epoch 39，沒看過的資料 100%)；vdiag 50 集 46/50，第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據；DINOv2 逐物件 probe 不比 ResNet18 好；tower P3 (整張影像 + attn 頭) DINOv2 > ResNet18，但兩者都遠低於逐物件結構。matchcheck 3/3。act_match_ft 訓練連掛 3 次 = build_bank 在主程序留下 LeRobot decoder 快取，fork 的 worker 共用檔案位置；修正 commit 9bedad3 (只影響 WSL 訓練，Windows 不用 pull)，chain_match 停掉改跑 chain_match2。
 
 **正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
-1. vdiag_seen_s42：chain_vdiag 主腳本已停，只剩子程序跑完 seen，約 05:45 結束，heldout 不跑。jsonl 看 `/c/pai/adv/vdiag_seen_s42.log` 的 `per-episode log:`
-2. `chain_cperm`：vdiag 後訓練 act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，和 act_match 共用 GPU 時會變慢，約 17:00-20:00) → s42 seen / heldout / cf
-3. `chain_match` (log `/c/pai/adv/chain_match.log`)：cperm 訓練開始後 → `matchcheck_cst_seen_s42` (1 env 3 集，驗證 `--matcher_target`) → 訓練 act_match_ft_v1、act_match_a0_v1 (各 40k，log `outputs/train_act_match_*.log`) → 等 chain_cperm 結束 → s42：match_ft seen/heldout/cf、matcherv1_cst seen/heldout、vcstfix seen/heldout/cf、match_a0 seen/heldout，最後印 `chain_match finished`
-4. CPU：matcher_v1 重訓 (`outputs/matcher/fit_matcher_v1.log`，約 05:20 結束)；objprobe dinov2 (`outputs/latent/objprobe/objprobe.log`，印 `objprobe finished`)；tower_probe (`outputs/latent/tower_probe.log` 印 `tower_probe finished`；resnet18 重跑在 `outputs/latent/tower_fit_resnet18.log`)
+1. `chain_cperm`：act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，共用 GPU 時 5.2 step/s，估 17:45 訓練完) → s42 seen / heldout / cf (估 21:00 完)
+2. `chain_match2` (log `/c/pai/adv/chain_match2.log`)：act_match_ft_v1 40k (06:29 起，4.2 step/s，估 09:10) → act_match_a0_v1 40k (估 11:50) → 等 chain_cperm 結束 → s42：match_ft seen/heldout/cf、matcherv1_cst seen/heldout、vcstfix seen/heldout/cf、match_a0 seen/heldout (估 12-17 07:30 完)，最後印 `chain_match finished`
+3. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_match2 + chain_cperm → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-17 21:00 完)
+4. CPU：tower_probe siglip_b fit (`outputs/latent/tower_probe.log` 印 `tower_probe finished`)
 
 **接下來**：
-1. **05:45 前確認 `outputs/matcher/matcher_v1.pt` 存在** (chain_match 會複製它)；重訓失敗就 `cp outputs/matcher/matcher_v1_epoch0.pt outputs/matcher/matcher_v1.pt`
-2. matchcheck 結果 (chain_match.log)：有 Traceback 就修 rollout.py → commit → Windows pull (runbook) → 停 chain_match 重排
-3. vdiag 50 集跑完：`vdiag_breakdown.py` 確認第 20 步後都讀對，補 §12.22；dinov2 objprobe、tower P3 結果寫 log
-4. act_match 訓練 log 看 `match:` 行 (match_acc、l1)；s42 結果出來比較 act_match vs act_cs_v1 (同資料 sorting_v1)、vs csp / cperm (`paired_stats.py`，cf 以場景)
-5. 排 seed 123 主要評估鏈 (act_match、cperm、csp、cst、vcstfix 的 seen / heldout，重要的加 cf)，接在 chain_match 後，12-17 結束前跑完；12-18 起寫報告
+1. act_match_ft 訓練：每 1000 步 `match:` 行 (l1、match_acc)；10k 存檔後可看 l1 是否接近 act_cst_v1；掛了就看 traceback
+2. siglip_b 結果補進 §12.23 的 tower P3 表
+3. s42 結果出來：act_match vs act_cs_v1 (同資料 sorting_v1)、vs csp / cperm (`paired_stats.py`，cf 以場景)；vcstfix vs Visual-CST v1 (46/50)；結果寫 §12.23 並更新「每一組在測什麼」表
+4. seed 123 結果出來後算主要結果 (Wilson CI + McNemar)；12-18 起寫報告
 
-**要使用者決定的事**：無 (push 要先問)。
+**要使用者決定的事**：無 (push 要先問；本機有未 push 的 commit 9bedad3 等)。
 
 **馬上會踩到的陷阱**：
 - seed 42 是辨色器 / 讀取窗口的開發資料，主要結果用 seed 123
+- 等待迴圈不要用 `pgrep -f` 比對會出現在自己命令列裡的字串 (會比對到自己，永遠等不完)；改用 `kill -0 <pid>` 或 log 關鍵字
+- 自訂訓練腳本若在 fork DataLoader 前用 LeRobotDataset 解碼影片，要清 `lerobot.datasets.video_utils._default_decoder_cache`
 - matcher .pt 在 outputs/ (不進 git)，要另外複製到 Windows clone；改 rollout.py 後要 Windows pull
-- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env 可以
+- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env 可以；不同 `--num_envs` 初始條件不同，不能配對
 - act_match 從 act_cst_v1 (真值目標訓練) 微調，固定區域是人給的空間先驗，報告要寫清楚
 
 ## 計畫全貌
@@ -61,10 +62,10 @@
 
 ### 流程 (← 現在位置)
 1-12. 任務、資料、cs / csp / cst / aux2、Visual-CST v1、cf、公平 probe ✔
-13. 逐物件 probe、配對模組、殘影診斷、Visual-CST v2 ✔；dinov2 / tower P3 ← CPU 進行中
-14. cperm 訓練 + act_match 訓練 ← 進行中 (05:45 起)
-15. s42 評估 (cperm、act_match、matcher+cst、vcstfix) ← 排隊
-16. seed 123 主要評估 ← 待排；12-17 結束停止加實驗
+13. 逐物件 probe、配對模組、殘影診斷、Visual-CST v2、dinov2、tower P3 (siglip 還在跑) ✔
+14. cperm 訓練 + act_match 訓練 ← 進行中 (cperm 05:38 起，act_match 06:29 起)
+15. s42 評估 (cperm、act_match、matcher+cst、vcstfix) ← 排隊 (chain_cperm / chain_match2)
+16. seed 123 主要評估 ← 已排 (chain_s123)；12-17 結束停止加實驗
 17. 12-18 起寫報告
 
 ### 評估設計
