@@ -94,7 +94,7 @@ class VisualSortingModel:
         if img.max() > 1.5:
             img = img / 255.0
         bins = self.bin_colors(img)
-        if len(set(bins)) != len(BINS):  # should not happen (bins 100% on the recorded sets); fall back to bin order
+        if len(set(bins)) != len(BINS):  # no valid reading (see assignment_of); callers must not use the blocks
             return bins, bins
         cen = self.block_centroids(img, bins)
 
@@ -110,10 +110,22 @@ class VisualSortingModel:
 
         return list(min(itertools.permutations(bins), key=cost)), bins
 
-    def target_bins(self, img: np.ndarray) -> list[int]:
-        """Each block's target bin index (``BINS`` order)."""
-        blocks, bins = self.detect(img)
-        return [bins.index(c) if c in bins else 0 for c in blocks]
+    @staticmethod
+    def assignment_of(blocks: list[int], bins: list[int]) -> tuple[int, int, int] | None:
+        """Each block's bin index (``BINS`` order) from a ``detect`` result, or None (abstain) when the bins were read
+        as a repeated color: then ``detect`` has no valid reading (exp log 12.22: right after a reset the renderer
+        blends the previous episode's colors for a few steps, e.g. red + green reads as yellow)."""
+        if len(set(bins)) != len(BINS):
+            return None
+        return tuple(bins.index(c) for c in blocks)
+
+    def assignment(self, img: np.ndarray) -> tuple[int, int, int] | None:
+        return self.assignment_of(*self.detect(img))
+
+    def target_bins(self, img: np.ndarray) -> list[int] | None:
+        """Each block's target bin index (``BINS`` order); None when the bins repeat a color."""
+        a = self.assignment(img)
+        return None if a is None else list(a)
 
 
 # --- fitting and offline evaluation (CPU) ---

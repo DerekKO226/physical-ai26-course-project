@@ -171,6 +171,22 @@ parser.add_argument(
     ),
 )
 parser.add_argument(
+    "--matcher_target",
+    default=None,
+    metavar="CKPT",
+    help=(
+        "Toy Blocks Color Sorting: like --state_sorting_target, but each block's target bin comes from the learned"
+        " color matcher (scripts/advanced/color_matcher.py) on the front camera: a color_matcher.py checkpoint (.pt)"
+        " or a train_act_match.py policy checkpoint dir (model.matcher.* weights). The true assignment is only"
+        " logged (progress.matcher_*)."
+    ),
+)
+parser.add_argument(
+    "--matcher_soft",
+    action="store_true",
+    help="With --matcher_target: feed the soft assignment (ColorMatcher.soft_target, train_act_match.py) instead of the one-hot.",
+)
+parser.add_argument(
     "--visual_debug_dir",
     default=None,
     help=(
@@ -783,22 +799,40 @@ def sorting_target_state(env) -> torch.Tensor:
     return torch.nn.functional.one_hot(target, num_classes=3).float().flatten(1)
 
 
+def _load_advanced(name: str):
+    import importlib.util
+
+    path = _Path(__file__).resolve().parent / "advanced" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# Right after a reset the renderer blends the previous episode's colors into the first frames (2-18 policy steps in
+# vdiag_seen_s42; a red bin turning green reads yellow), so the target is read over steps [READ_START, READ_END) of
+# each round (exp log 12.22). Before READ_START the latest reading is used provisionally.
+READ_START = 20
+READ_END = 40
+SORTING_PERMS = [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)]  # bin of each block
+
+
 class VisualSortingTarget:
     """``--visual_sorting_target``: each env's target bins (``sorting_target_state`` encoding) read from the front
-    camera by ``scripts/advanced/visual_sorting_target.py``. Every policy step of the first ``VOTE_STEPS`` of a round
-    adds one vote per block; the target is the most voted bin and stays fixed after that."""
+    camera by ``scripts/advanced/visual_sorting_target.py``. Every policy step in [READ_START, READ_END) of a round
+    votes for one of the 6 permutations block -> bin (a reading with a repeated bin color abstains); if none voted by
+    READ_END, the voting goes on until the first valid reading (at most VOTE_MAX steps). The target is the most voted
+    permutation and stays fixed after the window. Before the window the latest valid reading is used.
 
-    VOTE_STEPS = 10
-    LOG_STEPS = 30  # per-step readings logged for diagnosis (exp log 12.19)
+    v1 (until commit d8dda17, exp log 12.18-12.19) voted per block over steps 0-9 and fell back to the bin order on a
+    repeated bin color, which sent two blocks to one bin."""
+
+    VOTE_MAX = 80
+    LOG_STEPS = READ_END  # per-step readings logged for diagnosis (exp log 12.19)
     IMAGE_STEPS = 12
 
     def __init__(self, model_path: str, env, camera_key: str = "front", debug_dir: str | None = None):
-        import importlib.util
-
-        path = _Path(__file__).resolve().parent / "advanced" / "visual_sorting_target.py"
-        spec = importlib.util.spec_from_file_location("visual_sorting_target", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = _load_advanced("visual_sorting_target")
         self.model = module.VisualSortingModel(model_path)
         self.blocks, self.bins = module.BLOCKS, module.BINS
         self.camera_key = camera_key
@@ -812,20 +846,34 @@ class VisualSortingTarget:
 
     def reset(self, first_episode: int = 0) -> None:
         """Call right after the reset that starts a round; ``first_episode`` is the episode index of env 0."""
-        self.votes = np.zeros((self.num_envs, len(self.blocks), len(self.bins)), dtype=np.int64)
+        self.votes = np.zeros((self.num_envs, len(SORTING_PERMS)), dtype=np.int64)
+        self.latest = [None] * self.num_envs  # latest valid reading (permutation index)
         self.step_log = [[] for _ in range(self.num_envs)]  # per step: block colors + bin colors (palette indices)
         self.steps = 0
         self.first_episode = first_episode
 
+    def _voting(self, e: int) -> bool:
+        return READ_START <= self.steps < READ_END or (READ_END <= self.steps < self.VOTE_MAX and self.votes[e].sum() == 0)
+
+    def _choice(self, e: int) -> int:
+        if self.votes[e].sum() > 0:
+            return int(self.votes[e].argmax())
+        return self.latest[e] if self.latest[e] is not None else 0
+
     def __call__(self, policy_obs: dict) -> torch.Tensor:
-        if self.steps < max(self.VOTE_STEPS, self.LOG_STEPS):
-            images = policy_obs[self.camera_key].detach().to("cpu").numpy()
-            for e in range(self.num_envs):
+        if self.steps < max(self.VOTE_MAX, self.LOG_STEPS):
+            need = [e for e in range(self.num_envs)
+                    if self.steps < max(READ_END, self.LOG_STEPS) or self._voting(e)]
+            images = policy_obs[self.camera_key].detach().to("cpu").numpy() if need else None
+            for e in need:
                 blocks, bins = self.model.detect(images[e])
-                self.step_log[e].append([int(c) for c in blocks + bins])
-                if self.steps < self.VOTE_STEPS:
-                    target = [bins.index(c) if c in bins else 0 for c in blocks]
-                    self.votes[e, np.arange(len(self.blocks)), target] += 1
+                if self.steps < self.LOG_STEPS:
+                    self.step_log[e].append([int(c) for c in blocks + bins])
+                a = self.model.assignment_of(blocks, bins)
+                if a is not None:
+                    self.latest[e] = SORTING_PERMS.index(a)
+                    if self._voting(e):
+                        self.votes[e, self.latest[e]] += 1
                 if self.debug_dir is not None and self.steps < self.IMAGE_STEPS:
                     from PIL import Image
 
@@ -833,18 +881,92 @@ class VisualSortingTarget:
                     img = (img * 255 if img.max() <= 1.5 else img).clip(0, 255).astype(np.uint8)
                     Image.fromarray(img).save(self.debug_dir / f"{self.first_episode + e:04d}_s{self.steps:02d}.png")
         self.steps += 1
-        target = torch.as_tensor(self.votes.argmax(-1), device=self.device)
+        target = torch.tensor([SORTING_PERMS[self._choice(e)] for e in range(self.num_envs)], device=self.device)
         return torch.nn.functional.one_hot(target, num_classes=len(self.bins)).float().flatten(1)
 
     def record(self, e: int, true_target: list[int] | None) -> dict:
-        chosen = self.votes[e].argmax(-1).tolist()
+        chosen = list(SORTING_PERMS[self._choice(e)])
         out = {
             "visual_target_bin": {b: self.bins[k] for b, k in zip(self.blocks, chosen)},
-            "visual_votes": self.votes[e].tolist(),
+            "visual_perm_votes": self.votes[e].tolist(),
             "visual_steps": self.step_log[e],
         }
         if true_target is not None:
             out["visual_target_right"] = [int(c == t) for c, t in zip(chosen, true_target)]
+        return out
+
+
+class MatcherTarget:
+    """``--matcher_target``: each env's target bins from the learned color matcher
+    (``scripts/advanced/color_matcher.py``) on the front camera: the matcher's logits are averaged over the policy
+    steps [READ_START, READ_END) of a round (before READ_START the latest step's logits are used), then fixed. The
+    weights come from a ``color_matcher.py`` checkpoint (.pt) or from a policy checkpoint trained with
+    ``train_act_match.py`` (``model.matcher.*``). ``soft``: the permutation-marginal assignment probabilities (as in
+    train_act_match.py training); otherwise the one-hot of the best permutation (as act_cst_v1 was trained)."""
+
+    def __init__(self, path: str, env, soft: bool, camera_key: str = "front"):
+        cm = _load_advanced("color_matcher")
+        self.cm = cm
+        self.model = cm.ColorMatcher()
+        p = _Path(path)
+        if p.suffix == ".pt":
+            state = torch.load(p, map_location="cpu")["state_dict"]
+        else:
+            from safetensors.torch import load_file
+
+            full = load_file(str(p / "model.safetensors" if p.is_dir() else p))
+            state = {k[len("model.matcher."):]: v for k, v in full.items() if k.startswith("model.matcher.")}
+            if not state:
+                raise ValueError(f"{path}: no model.matcher.* weights")
+        self.model.load_state_dict(state)
+        self.model.to(env.device).eval()
+        print(f"[rollout] matcher target from {path} ({'soft' if soft else 'hard'})", flush=True)
+        self.soft = soft
+        self.camera_key = camera_key
+        self.num_envs = env.num_envs
+        self.device = env.device
+        self.blocks, self.bins = cm.BLOCKS, cm.BINS
+        self.reset()
+
+    def reset(self, first_episode: int = 0) -> None:
+        self.sum = torch.zeros(self.num_envs, 3, 3, device=self.device)
+        self.n = 0
+        self.latest = torch.zeros(self.num_envs, 3, 3, device=self.device)
+        self.step_log = [[] for _ in range(self.num_envs)]  # best permutation index per step
+        self.steps = 0
+
+    def _logits(self) -> torch.Tensor:
+        return self.sum / self.n if self.n > 0 else self.latest
+
+    @torch.no_grad()
+    def __call__(self, policy_obs: dict) -> torch.Tensor:
+        if self.steps < READ_END:
+            x = policy_obs[self.camera_key].to(self.device).float()
+            if x.shape[-1] == 3:
+                x = x.permute(0, 3, 1, 2)
+            if x.max() > 1.5:
+                x = x / 255
+            logits = self.model(x)
+            self.latest = logits
+            for e, k in enumerate(self.cm.ColorMatcher.perm_scores(logits).argmax(-1).tolist()):
+                self.step_log[e].append(k)
+            if self.steps >= READ_START:
+                self.sum += logits
+                self.n += 1
+        self.steps += 1
+        lo = self._logits()
+        return self.cm.ColorMatcher.soft_target(lo) if self.soft else self.cm.ColorMatcher.hard_target(lo)
+
+    def record(self, e: int, true_target: list[int] | None) -> dict:
+        lo = self._logits()[e : e + 1]
+        chosen = list(SORTING_PERMS[int(self.cm.ColorMatcher.perm_scores(lo).argmax(-1))])
+        out = {
+            "matcher_target_bin": {b: self.bins[k] for b, k in zip(self.blocks, chosen)},
+            "matcher_probs": [[round(v, 4) for v in row] for row in self.cm.ColorMatcher.soft_target(lo).view(3, 3).tolist()],
+            "matcher_steps": self.step_log[e],
+        }
+        if true_target is not None:
+            out["matcher_target_right"] = [int(c == t) for c, t in zip(chosen, true_target)]
         return out
 
 
@@ -1197,6 +1319,8 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "render_on_demand": args_cli.render_on_demand,
         "state_sorting_target": bool(args_cli.state_sorting_target),
         "visual_sorting_target": args_cli.visual_sorting_target,
+        "matcher_target": args_cli.matcher_target,
+        "matcher_soft": args_cli.matcher_soft,
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
@@ -1280,13 +1404,14 @@ def main():
         return getattr(env_cfg, "task_description", None)
 
     language_instruction = instructions()
-    if args_cli.visual_sorting_target and args_cli.state_sorting_target:
-        raise ValueError("--visual_sorting_target and --state_sorting_target are exclusive")
-    visual_target = (
-        VisualSortingTarget(args_cli.visual_sorting_target, env, debug_dir=args_cli.visual_debug_dir)
-        if args_cli.visual_sorting_target
-        else None
-    )
+    if sum(map(bool, (args_cli.visual_sorting_target, args_cli.state_sorting_target, args_cli.matcher_target))) > 1:
+        raise ValueError("--visual_sorting_target, --state_sorting_target and --matcher_target are exclusive")
+    if args_cli.visual_sorting_target:
+        visual_target = VisualSortingTarget(args_cli.visual_sorting_target, env, debug_dir=args_cli.visual_debug_dir)
+    elif args_cli.matcher_target:
+        visual_target = MatcherTarget(args_cli.matcher_target, env, soft=args_cli.matcher_soft)
+    else:
+        visual_target = None
 
     def extra_state(policy_obs: dict):
         if visual_target is not None:
@@ -1308,7 +1433,9 @@ def main():
         device=args_cli.device,
         debug_policy_shapes=args_cli.debug_policy_shapes,
         extra_state_names=(
-            SORTING_TARGET_NAMES if args_cli.state_sorting_target or args_cli.visual_sorting_target else None
+            SORTING_TARGET_NAMES
+            if args_cli.state_sorting_target or args_cli.visual_sorting_target or args_cli.matcher_target
+            else None
         ),
     )
 

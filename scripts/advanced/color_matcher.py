@@ -102,9 +102,13 @@ class ColorMatcher(nn.Module):
         idx = torch.tensor(PERMS, device=logits.device)
         return logits[:, torch.arange(3, device=logits.device)[None, :], idx].sum(-1)
 
-    @staticmethod
-    def soft_target(logits: torch.Tensor) -> torch.Tensor:  # (B, 9), per block a distribution over the bins
-        return logits.softmax(-1).flatten(1)
+    @classmethod
+    def soft_target(cls, logits: torch.Tensor) -> torch.Tensor:
+        """(B, 9): P(block i -> bin j) under the softmax over the 6 permutations (a doubly stochastic matrix, so the
+        soft target always describes a one-to-one assignment; its argmax matches ``hard_target``)."""
+        p = cls.perm_scores(logits).softmax(-1)  # (B, 6)
+        onehot = F.one_hot(torch.tensor(PERMS, device=logits.device), 3).float()  # (6, 3 blocks, 3 bins)
+        return torch.einsum("bp,pij->bij", p, onehot).flatten(1)
 
     @classmethod
     def hard_target(cls, logits: torch.Tensor) -> torch.Tensor:  # (B, 9) one-hot of the best permutation
@@ -211,8 +215,9 @@ def fit(args):
         lv = predict(model, imgs[torch.from_numpy(va)], device)
         acc = (ColorMatcher.perm_scores(lv).argmax(-1) == perm[torch.from_numpy(va)]).float().mean().item()
         print(f"epoch {epoch:3d} loss {tot / n:.4f} val-split perm {acc:.1%} tau {model.log_tau.exp().item():.3f} ({time.time() - t0:.0f} s)", flush=True)
-        if acc > best:
-            best, bad = acc, 0
+        if acc >= best:  # ties keep the later epoch (lower training loss)
+            bad = 0 if acc > best else bad + 1
+            best = acc
             torch.save({"state_dict": model.state_dict(), "train": args.train, "epoch": epoch, "val_perm": acc}, args.out)
         else:
             bad += 1

@@ -48,3 +48,13 @@ def test_reads_every_assignment(hidden):
             assert [V.COLORS[c] for c in got_bins] == list(bins)
             assert [V.COLORS[c] for c in got_blocks] == list(blocks)
             assert model.target_bins(img) == [bins.index(c) for c in blocks]
+
+
+def test_repeated_bin_color_abstains():
+    model = V.VisualSortingModel(str(MODEL))
+    img = scene(model, ("red", "blue", "green"), ("red", "red", "green"))
+    blocks, bins = model.detect(img)
+    assert [V.COLORS[c] for c in bins] == ["red", "red", "green"]
+    assert model.assignment(img) is None
+    assert model.target_bins(img) is None
+    assert V.VisualSortingModel.assignment_of([0, 4, 2], [2, 0, 4]) == (1, 2, 0)
