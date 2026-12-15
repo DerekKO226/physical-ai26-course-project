@@ -4,31 +4,30 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 04:00，第 19 次對話結束)
+## 最新 (2026-12-16 05:15，第 20 次對話進行中；使用者 04:45 睡覺，授權自動)
 
-**這次做了什麼** (細節 experiment_log §12.18-§12.20)：aux2 rollout 沒改善 (seen 17、heldout 12，vs csp McNemar p 1.0)，aux head 在沒看過的資料 bridge 33-49% (背資料)。Visual-CST seen 46/50、heldout 43/50、cf 57/60，失敗集 = 辨色錯的集。codex 兩次審查 (herdr)。使用者同意：修辨色器、**顏色排列增強訓練** (`act_csp_cperm_v1`)、seed 123 當主要結果、12-18 起寫報告。
+**這次做了什麼** (細節 experiment_log §12.21-§12.22)：cf_aux2 23/60、2/20 場景 (= csp)；公平 probe：aux2 encoder 不比 csp 好。逐物件 probe：凍結 ResNet18 layer4 + 共用比較頭在新佈局 bridge 95%，連 ROI 平均 RGB 都 90%，**瓶頸是 ACT 缺配對結構，不是 tower 或資料量**。學習式配對模組 `scripts/advanced/color_matcher.py` 沒看過的資料 100%。Visual-CST 失敗根因 = reset 後渲染殘影 (前 2-18 步混前一集顏色)，v2 投票改第 20-39 步 + 排列投票 + 重複棄權。使用者：要端到端架構、分布外顏色先不管。
 
-**正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
-1. `chain_rest`：cf_aux2_300k_s42 (02:15 起，約 04:45 結束，印 `chain_rest finished`)
-2. `chain_vdiag`：等 chain_rest → vdiag_seen_s42、vdiag_heldout_s42 (重現辨色失敗，逐步紀錄 + 前 12 步影像在 Windows `outputs/rollout/vdiag/`)，約 06:45 結束
-3. `chain_cperm`：等 chain_vdiag → 訓練 act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，約 17:00) → rollout cperm_300k_seen/heldout_s42、cf_cperm_300k_s42 (約 20:00)，印 `chain_cperm finished`
-4. CPU：公平 probe `outputs/latent/fairprobe_{act_csp_v1,act_csp_aux_v2}.log` (約 04:30)；tower 比較 `outputs/latent/tower_probe.log` (`raw/advanced/tower_run.sh`，印 `tower_probe finished`，約 06:00)
+**正在跑** (判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
+1. vdiag_seen_s42 (chain_vdiag 主腳本已停，只剩子程序跑完 seen，heldout 不跑)
+2. `chain_cperm`：vdiag 後訓練 act_csp_cperm_v1 300k → s42 seen / heldout / cf
+3. `chain_match`：cperm 訓練開始後 → 1 env sim 驗證 matcher → 並行訓練 act_match_ft_v1、act_match_a0_v1 (各 40k) → 等 chain_cperm 結束 → s42 rollouts (match_ft、matcher+cst、vcstfix、match_a0)
+4. CPU：tower_probe (resnet18 fit、dinov2 fit、siglip)、objprobe dinov2、matcher_v1 重訓 (`outputs/matcher/fit_matcher_v1.log`)
 
 **接下來**：
-1. cf_aux2：jsonl 複製到 `outputs/rollout/fix/cf_aux2_300k_s42.jsonl` (路徑看 `/c/pai/adv/cf_aux2_300k_s42.log` 的 `per-episode log:`)，`counterfactual_breakdown.py`；以場景報 (csp 2/20、vcst 17/20 三集全成功)
-2. 公平 probe、tower 結果寫 §12.19 / §12.20 (主看 bridge、attention 頭；codex：linear 頭對此題先天不利、early stopping 沒依場景切分)
-3. vdiag 完成後：看 progress `visual_steps` 和影像找 8:2 分票、箱色讀成重複的原因 → 修 `visual_sorting_target.py` / `rollout.py VisualSortingTarget`：對 6 種合法排列投票、箱色重複時棄權、必要時跳過出錯的步 → 測試、commit、Windows pull → 新鏈接在 chain_cperm 後：vcstfix s42 seen/heldout/cf；**seed 123**：vcstfix、csp、cperm (seen/heldout/cf)、cst (seen/heldout)
-4. cperm 結果：和 csp 逐集配對 (`paired_stats.py`、cf 以場景)，寫 §12.21
-5. 可選 (CPU)：學習式 matching + CST (codex 方法二)
-6. 12-17 結束停止加實驗；12-18 起寫報告 (英文 ≤ 15 頁，對上 spec Requirements 1-6)
+1. matcher sim 驗證結果 (chain_match.log)；有錯就修 rollout.py、pull Windows
+2. vdiag 全部 50 集：確認第 20 步後都讀對，寫 §12.22
+3. dinov2 objprobe、tower P3 結果寫 log
+4. s42 結果出來：act_match vs cs (同資料 sorting_v1)、vs csp / cperm；cf 以場景
+5. seed 123 主要評估鏈 (act_match、cperm、csp、cst、vcstfix)，12-17 結束前跑完；12-18 起寫報告
 
-**要使用者決定的事**：無。
+**要使用者決定的事**：無 (push 要問)。
 
 **馬上會踩到的陷阱**：
-- seed 42 已是辨色器的開發資料，主要結果用 seed 123
-- 修 rollout.py 後要 Windows pull (runbook)；sim 在跑時 pull 不影響正在跑的 Python
-- CPU 工作互搶 (probe 兩個 + tower 同時跑很慢)；sim 用 `--step_hz 0`，結果不受 CPU 影響
-- 使用者的遊戲 (約 7 GB GPU) 開著時鏈卡在 `gpu_wait`
+- seed 42 是辨色器 / 配對讀取窗口的開發資料，主要結果用 seed 123
+- 修 rollout.py 後要 Windows pull (runbook)；matcher .pt 在 outputs/ (不進 git)，要複製到 Windows clone
+- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env 可以
+- act_match 是從 act_cst_v1 (真值目標) 微調的結構化端到端，報告要寫清楚
 
 ## 計畫全貌
 
