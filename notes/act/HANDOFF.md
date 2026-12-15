@@ -4,33 +4,31 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-15 00:05，第 17 次對話結束)
+## 最新 (2026-12-15 11:00，第 18 次對話進行中)
 
-**這次做了什麼** (細節 experiment_log §12.14-12.16)：
-- 修正後 seen：cs 12/50、csp 17/50、**cst 50/50**；entry act_v6 te s42 **50/50**。
-- herdr 叫 codex (tab 2，pane `wC:p2`) 審查計畫；使用者同意：aux v2 (z=0、只算分岔前)、Visual-CST (前視角辨色 + act_cst_v1，離線約 99%)、反事實評估、取消 csp 600k。
-- 程式都寫好、測試過，本地 `act` 到最新 commit，沒推。
+**這次做了什麼** (細節 experiment_log §12.14、§12.17)：
+- 修正後全部結果：entry act_v6 te 4 seed **200/200**；cs seen 12 / heldout 9；csp seen 17 / heldout 13；cst 50 / 50 (各 50 集)。HF README 已更新；`ACT-Eric` README 本地改好 (commit `0f6cf81` 之後還有數個 commit)，**沒推，等使用者回覆**
+- 新工具 `raw/advanced/paired_stats.py` (permutation test + McNemar)；`counterfactual_breakdown.py` 場景一致檢查改成容差
+- **鏈的等待條件 bug** (§12.17)：grep `all done` 會抓到下游鏈印出的上游 log 行，08:03 vcst / aux2 / cf 同時啟動。我要停 aux2 / cf 被權限檢查擋，使用者還沒回
+  - vcst seen 崩潰 (CUDA error)，沒結果；cf_csp 跑完 **22/60**，積木放對 94/180 (52%，顏色無關期望 33%)：csp 的選擇會跟著箱子顏色移動
+  - cf_aux2 被跳過 (模型還沒訓練好)
 
-**正在跑的東西** (setsid，不要停；依序等前一條；log 都在 `/c/pai/adv/`，各鏈印 `all done` 就是完成)：
-1. `chain_eval_fixed`：剩 entry s0/123/2026 → csp/cs/cst heldout (約 6 小時)。23:34 起卡在 `gpu_wait`：Windows 上使用者的遊戲 (SilverPalace) 佔約 7 GB，不要關。
-2. `chain_vcst`：Windows pull → vcst seen / heldout (50 集)、cf_vcst (60 集)，約 3 小時。
-3. `chain_aux2`：訓練 act_csp_aux_v2 300k (約 10 小時，log `outputs/train_act_csp_aux_v2.log`) → seen / heldout。
-4. `chain_cf`：cf_csp_300k、cf_aux2_300k (各 60 集)。
-- 新 session 重掛 waiter (run_in_background)：`<chain>.log` 出現 `all done`，或 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'` 消失。
+**正在跑的東西**：
+- `chain_aux2`：act_csp_aux_v2 訓練 (log `outputs/train_act_csp_aux_v2.log`)，10:56 在 46.9k / 300k、7.8 step/s，約 20:00 結束 → 之後 rollout seen / heldout
+- `chain_vcst`：卡在 `gpu_wait` 等跑 vcst heldout → cf_vcst。**訓練結束時會和 aux2 的 rollout 同時通過 gpu_wait，兩個 sim 同時跑會崩潰**，要在約 20:00 前處理 (需使用者同意停行程)
+- `chain_eval_fixed`、`chain_cf` 已結束
 
 **接下來**：
-1. 每個 rollout 的 jsonl (`/c/pai/adv/<run>.log` 裡 `per-episode log:`，在 `/c/pai/physical-ai26-course-project/outputs/rollout/`) 複製到 `outputs/rollout/fix/<run>.jsonl`；跑 `notes/act/raw/advanced/sorting_breakdown.py`、`compare_factors.py`，cf 跑 `counterfactual_breakdown.py`。
-2. entry 4 seed 結果補 §12.14，更新 HF README (`.venv/bin/hf upload Eric-Hong/act-toyblocks-entry README.md`)；`ACT-Eric` README 的數字也要改 (推之前問)。
-3. vcst：看 progress 的 `visual_target_right` (模擬器上的辨色正確率) 和成功率，對照 cst 50/50。
-4. aux2：`aux:` 行的 aux_acc 要上升、l1 不要比 csp 差太多、kld 不要變大；結果寫 §12.17，和 csp 逐集配對比。
-5. 三個 cf 都出來後寫反事實結果。報告等實驗做到一定程度再寫 (使用者)。
-
-**要使用者決定的事**：無。
+1. 和使用者決定怎麼處理 chain_vcst 與 aux2 rollout 的衝突；補跑 vcst seen、cf_aux2。新的鏈等待條件只用 `pgrep` 看前一條是否還在
+2. 每個 rollout：jsonl 複製到 `outputs/rollout/fix/<run>.jsonl`，跑 `sorting_breakdown.py`、`compare_factors.py`、`paired_stats.py`；cf 跑 `counterfactual_breakdown.py`
+3. vcst：看 progress 的 `visual_target_right` 和成功率，對照 cst 50/50
+4. aux2：`aux:` 行的 aux_acc 要上升、l1 不要比 csp 差太多；結果和 csp 逐集配對比
+5. 推 `ACT-Eric` 要先問。報告等實驗做到一定程度再寫 (使用者)
 
 **馬上會踩到的陷阱**：
-- 重排鏈時先起被等的那條 (等待者看到它不在就會直接往下跑)；不能改正在跑的 .sh，要另起。
-- 離線工具前面加 `CUDA_VISIBLE_DEVICES=""`，否則佔 GPU 卡住 `gpu_wait`。
-- Windows 上 sim 不加 `--headless`。
+- 等待條件不要 grep `all done` (會抓到別條鏈轉印的行)，用 `pgrep` 看行程
+- 離線工具前面加 `CUDA_VISIBLE_DEVICES=""`；Windows 上 sim 不加 `--headless`
+- 使用者的遊戲 (SilverPalace) 會佔約 7 GB GPU，開著時鏈會卡在 gpu_wait
 
 ## 計畫全貌
 
