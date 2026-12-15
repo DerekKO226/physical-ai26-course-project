@@ -10,7 +10,7 @@ trained on. If the features of unseen episodes tell the bin, the information is 
 if not, the features do not carry the color relation.
 
 usage: .venv/bin/python notes/act/raw/advanced/feature_probe.py <pretrained_model dir> --train_root datasets/local/<train>
-       [--train_every 3] [--test_root datasets/local/sorting_val] [--out x.npz]
+       [--train_every 3] [--test_root datasets/local/sorting_val ...] [--offsets -150,-50,0,40,80,120] [--boot 2000] [--out x.npz]
 """
 
 import argparse
@@ -26,17 +26,17 @@ from lerobot.policies.factory import make_pre_post_processors
 BLOCKS = ("bridge", "cylinder", "triangle")
 BINS = ("bin_1", "bin_2", "bin_3")
 CLOSE_FRAMES = (345, 1155, 1965)  # gripper closes on each block (experiment_log 12.4)
-OFFSETS = (80, 100, 120, 140)  # as probe_val.sh: lifted, not yet moving toward the bin
+OFFSETS = (80, 100, 120, 140)  # default, as probe_val.sh: lifted, not yet moving toward the bin (--offsets to change)
 FEATS = ("enc_state", "enc_mean", "dec_mean")
 
 
-def extract(policy, pre, root, every, batch_size):
+def extract(policy, pre, root, every, batch_size, offsets=OFFSETS):
     name = root.rstrip("/").split("/")[-1]
     ds = LeRobotDataset("local/" + name, root=root)
     starts = ds.meta.episodes["dataset_from_index"]
     samples = [(ep, bi, off, int(starts[ep]) + close + off)
                for ep in range(0, ds.meta.total_episodes, every)
-               for bi, close in enumerate(CLOSE_FRAMES) for off in OFFSETS]
+               for bi, close in enumerate(CLOSE_FRAMES) for off in offsets]
     cap = {}
     h1 = policy.model.encoder.register_forward_hook(lambda m, i, o: cap.__setitem__("enc", o))
     h2 = policy.model.decoder.register_forward_hook(lambda m, i, o: cap.__setitem__("dec", o))
@@ -86,26 +86,42 @@ def main():
     ap.add_argument("model")
     ap.add_argument("--train_root", required=True)
     ap.add_argument("--train_every", type=int, default=3)
-    ap.add_argument("--test_root", default="datasets/local/sorting_val")
+    ap.add_argument("--test_root", action="append", default=None, help="repeatable; default sorting_val")
+    ap.add_argument("--offsets", default=None, help="frames after each close, comma separated (default 80,100,120,140)")
+    ap.add_argument("--boot", type=int, default=0, help="episode bootstrap resamples for a 95%% CI per block")
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     torch.set_num_threads(8)
     policy = ACTPolicy.from_pretrained(a.model).to("cpu").eval()
     pre, _ = make_pre_post_processors(policy.config, a.model, preprocessor_overrides={"device_processor": {"device": "cpu"}})
-    tr = extract(policy, pre, a.train_root, a.train_every, a.batch)
-    te = extract(policy, pre, a.test_root, 1, a.batch)
+    offsets = tuple(int(x) for x in a.offsets.split(",")) if a.offsets else OFFSETS
+    tests = a.test_root or ["datasets/local/sorting_val"]
+    tr = extract(policy, pre, a.train_root, a.train_every, a.batch, offsets)
+    tes = {t: extract(policy, pre, t, 1, a.batch, offsets) for t in tests}
     if a.out:
-        np.savez(a.out, **{f"train_{k}": v for k, v in tr.items()}, **{f"test_{k}": v for k, v in te.items()})
-    print(f"model {a.model}\ntrain {a.train_root} ({len(tr['target'])} samples), test {a.test_root} ({len(te['target'])} samples)")
-    print("accuracy of the target bin (chance 33%); per block on the test set")
+        np.savez(a.out, **{f"train_{k}": v for k, v in tr.items()},
+                 **{f"test{j}_{k}": v for j, te in enumerate(tes.values()) for k, v in te.items()})
+    print(f"model {a.model}\ntrain {a.train_root} ({len(tr['target'])} samples), offsets {offsets}")
+    print("accuracy of the target bin (chance 33%; cylinder 50% if the first block's bin is known, triangle needs no color)")
+    rng = np.random.default_rng(0)
     for f in FEATS:
         for wd in (1e-2, 1e-1, 1.0):
             pred = fit_logreg(tr[f], tr["target"], wd)
             acc_tr = (pred(tr[f]) == tr["target"]).mean()
-            p = pred(te[f]) == te["target"]
-            per = " ".join(f"{b} {p[te['block'] == i].mean():.0%}" for i, b in enumerate(BLOCKS))
-            print(f"  {f:9s} wd {wd:g}: train {acc_tr:.0%}  test {p.mean():.0%}  ({per})")
+            for t, te in tes.items():
+                p = pred(te[f]) == te["target"]
+                per = []
+                for i, b in enumerate(BLOCKS):
+                    sel = te["block"] == i
+                    txt = f"{b} {p[sel].mean():.0%}"
+                    if a.boot:
+                        eps = np.unique(te["ep"][sel])
+                        by_ep = np.array([p[sel & (te["ep"] == e)].mean() for e in eps])
+                        bs = [by_ep[rng.integers(0, len(eps), len(eps))].mean() for _ in range(a.boot)]
+                        txt += f" [{np.percentile(bs, 2.5):.0%}-{np.percentile(bs, 97.5):.0%}]"
+                    per.append(txt)
+                print(f"  {f:9s} wd {wd:g}: train {acc_tr:.0%}  {t.rstrip('/').split('/')[-1]} {p.mean():.0%}  ({'  '.join(per)})")
 
 
 if __name__ == "__main__":

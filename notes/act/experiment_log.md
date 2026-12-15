@@ -1447,3 +1447,16 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 辨色和成敗 (progress 的 `visual_target_right`)：三份 rollout **失敗的集數正好就是辨色有錯的集數** (seen 4、heldout 7、cf 3)，辨色全對的集數全部成功 (46/46、43/43、57/57)。ACT 的動作部分給對目標就不會失敗，誤差全部來自前視角辨色器
   - 模擬器上辨色整集全對：seen 92%、heldout 86%、cf 95%；離線錄製資料是 99% (§12.16)。heldout 是訓練沒出現過的三色組合，辨色器只靠色相，不該受組合影響，原因還沒查 (可能是 rerender、光照或積木被擋)
   - 和 cst (真值，50 / 50) 配對：seen 都成功 46、只有 cst 4 (McNemar p 0.125)；heldout 只有 cst 7 (p 0.016)
+
+### 12.19 codex 審查與之後的計畫；Visual-CST 辨色失敗重現 (12-16 02:30 起；使用者同意)
+
+- 02:33 經 herdr 請 codex 審查 (只讀檔，沒改檔、沒用 GPU)。重點：
+  - aux2：同意「aux head 過擬合、rollout 沒改善」，但「encoder 沒學到顏色」證據不足 (head 泛化失敗不等於 encoder 沒資訊；§12.15 csp probe 和 aux head 的分類器、offset 都不同，不能直接比)。建議用同一套凍結特徵 linear probe 比 csp / aux2，只用分岔前 offset，主看 bridge，按集 bootstrap。cylinder 的基準應是 50% (第一個積木已放好，剩兩個箱子)。McNemar p = 1.0 不代表兩模型等價 (seen 18 集、heldout 19 集結果不同)
+  - Visual-CST 14 次失敗：4 次是合法但錯的排列，10 次是兩個積木被分到同一個箱子 (任務不可能出現的分配)。程式風險：(1) 只投票前 10 步；(2) `detect()` 箱色重複時回傳 `bins, bins`，`bins.index` 讓不同積木指向同一箱；(3) 每個積木各自投票，沒有一對一限制。用現有票數改成對 6 種排列投票，146 個成功不變，再救回 4 個失敗 (離線，不算 rollout 成績)
+  - 建議 A (修辨色，限時到 12-17) + C (開始寫報告)，B (再訓練端到端) 放 future work；修辨色是看 seed 42 的失敗做的，seed 42 要當開發資料，主要結果用新 seed 重跑 (csp 也補新 seed)；反事實要以場景為單位報 (csp 2/20、vcst 17/20 三集全成功)，不要把 180 個積木當獨立樣本；報告還要對應 spec Requirements 5、6 (完整程式、安裝說明、評估流程、可重現性檢查表)
+- 使用者 (12-16 02:40) 同意：修辨色器，修正版在 seed 42 (開發，可和修正前逐集對照) 和新 seed 各跑 seen / heldout / 反事實；新 seed 也跑 csp；12-17 後停止加實驗、寫報告
+- 我核對 codex 的兩個程式指控：都成立 (`visual_sorting_target.py` 第 98 行的 fallback；`rollout.py` `VisualSortingTarget` 各積木獨立 argmax)
+- 重現第一步，錄製資料上的逐幀辨色 (sorting_val 40 集 / sorting_paired_test 12 集，六色全對 / 箱子全對)：第 0、1、2、3、5、8、10、15、30 幀分別 38-40 / 40、11-12 / 12。**錄製資料前幾幀沒有明顯變差**，所以 rollout 的 8:2 分票不是錄製時那種殘影，要在 sim 裡重現
+- 從現有票數看失敗有兩型：分票 (seen 有 7 集前 10 步不一致，其中 3 集失敗) 和 10 步一致讀錯 (例：heldout ep23 / ep43、cf ep48 是兩個積木同一箱，只可能是箱色讀成重複觸發 fallback)
+- rollout 加逐步紀錄 (commit d8dda17)：progress `visual_steps` = 前 30 步每步讀到的積木顏色 + 箱子顏色；`--visual_debug_dir` 存前 12 步前視角影像。投票規則不變。鏈 `raw/advanced/chain_vdiag.sh` (log `/c/pai/adv/chain_vdiag.log`)：等 chain_rest 結束 → `vdiag_seen_s42`、`vdiag_heldout_s42` (影像在 Windows `outputs/rollout/vdiag/`)，應該重現 vcst seed 42 的結果
+- 公平 probe (02:50 起，CPU)：`feature_probe.py` 加 `--offsets`、多個 `--test_root`、`--boot` (按集 bootstrap)。csp 300k、aux2 300k 各一份：訓練 paired_v1 每 3 集、offset -150/-50/0/40/80/120 (都在分岔前)，測 sorting_val、sorting_v1。log `outputs/latent/fairprobe_{act_csp_v1,act_csp_aux_v2}.log`
