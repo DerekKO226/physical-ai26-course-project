@@ -57,10 +57,12 @@ class RolloutLogWriter:
         self._file = self.path.open("w")
         self._write({"type": "header", "version": ROLLOUT_LOG_VERSION, **header})
 
-    def write_episode(self, episode: int, status: str, factors: dict[str, dict], instruction: str | None = None) -> None:
+    def write_episode(self, episode: int, status: str, factors: dict[str, dict], instruction: str | None = None, *, failure_reason: str | None = None) -> None:
         record = {"type": "episode", "episode": episode, "status": status, "factors": factors}
         if instruction is not None:
             record["instruction"] = instruction
+        if failure_reason is not None:
+            record["failure_reason"] = failure_reason
         self._write(record)
 
     def flush(self) -> None:

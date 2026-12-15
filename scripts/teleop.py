@@ -66,6 +66,12 @@ parser.add_argument("--use_lerobot_recorder", action="store_true", help="whether
 parser.add_argument("--lerobot_dataset_repo_id", type=str, default=None, help="Lerobot Dataset repository ID.")
 parser.add_argument("--lerobot_dataset_fps", type=int, default=60, help="Lerobot Dataset frames per second (one frame per env.step at 60 Hz).")
 
+parser.add_argument(
+    "--dual_viewports",
+    action="store_true",
+    help="Show the Franka wrist and front cameras side by side in the simulator UI.",
+)
+
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
 # parse the arguments
@@ -349,6 +355,11 @@ def main():  # noqa: C901
         env.initialize()
     env.reset()
     teleop_interface.reset()
+
+    if args_cli.dual_viewports:
+        from simulator.utils.camera_viewports import setup_dual_viewports
+
+        setup_dual_viewports()
 
     resume_recorded_demo_count = 0
     if args_cli.record and args_cli.resume:

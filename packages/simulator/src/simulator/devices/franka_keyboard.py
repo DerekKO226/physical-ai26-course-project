@@ -139,15 +139,7 @@ class FrankaKeyboard(Device):
         jac_b[:, 3:, :] = torch.bmm(base_R, jac_b[:, 3:, :])
         return jac_b
 
-    def _integrate_target(self):
-        """Advance the latched target pose by one step of key deltas."""
-        num_envs = self.env.num_envs
-        self._delta_smoothed += self._smoothing * (
-            self._delta_action[:6] - self._delta_smoothed
-        )
-        delta = torch.tensor(
-            self._delta_smoothed, device=self.env.device, dtype=torch.float32
-        ).unsqueeze(0).repeat(num_envs, 1)
+    def _motion_deltas_in_base(self, delta):
         d_pos = delta[:, :3]
         d_rotvec = delta[:, 3:6]
 
@@ -158,6 +150,19 @@ class FrankaKeyboard(Device):
             q = self._target_quat_b
             d_pos = math_utils.quat_apply(q, d_pos)
             d_rotvec = math_utils.quat_apply(q, d_rotvec)
+
+        return d_pos, d_rotvec
+
+    def _integrate_target(self):
+        """Advance the latched target pose by one step of key deltas."""
+        num_envs = self.env.num_envs
+        self._delta_smoothed += self._smoothing * (
+            self._delta_action[:6] - self._delta_smoothed
+        )
+        delta = torch.tensor(
+            self._delta_smoothed, device=self.env.device, dtype=torch.float32
+        ).unsqueeze(0).repeat(num_envs, 1)
+        d_pos, d_rotvec = self._motion_deltas_in_base(delta)
 
         self._target_pos_b = self._target_pos_b + d_pos
 

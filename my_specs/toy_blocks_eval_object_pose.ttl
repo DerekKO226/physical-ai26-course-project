@@ -1,0 +1,95 @@
+# Public Toy Blocks eval reset bounds in metres, on a 3-by-3 grid.
+# Three demonstrations per cell is the experiment's coverage threshold.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+# The Object Poses axis. Each block below adds one object position requirement to it.
+spec:object_pose_axis a cp:ObjectPoseAxis .
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:green_block_requirement .
+
+spec:green_block_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:green_block ;
+    cp:hasAreaConfiguration spec:green_block_area ;
+
+    # Minimum number of episodes whose initial position of this object falls
+    # inside each cell. Whole number, e.g. 2.
+    cp:minEpisodesPerCell 3 .
+
+spec:green_block a cp:TaskObject ;
+    # Must match the dataset column name object_position.green_block.
+    cp:name "green_block" .
+
+spec:green_block_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:green_block_grid ;
+
+    # Rectangle your data should cover: where this object may start.
+    # Numbers, e.g. 8.80 (not quoted).
+    cp:areaXMin 3.42 ; cp:areaXMax 3.48 ;
+    cp:areaYMin 0.79 ; cp:areaYMax 0.85 .
+
+spec:green_block_grid a cp:CoverageGrid ;
+    # Number of cells along x (width) and along y (height).
+    # Cell width = (areaXMax - areaXMin) / numCellW. Whole numbers, e.g. 3.
+    cp:numCellW 3 ; cp:numCellH 3 .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:blue_block_requirement .
+
+spec:blue_block_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:blue_block ;
+    cp:hasAreaConfiguration spec:blue_block_area ;
+
+    # Minimum number of episodes whose initial position of this object falls
+    # inside each cell. Whole number, e.g. 2.
+    cp:minEpisodesPerCell 3 .
+
+spec:blue_block a cp:TaskObject ;
+    # Must match the dataset column name object_position.blue_block.
+    cp:name "blue_block" .
+
+spec:blue_block_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:blue_block_grid ;
+
+    # Rectangle your data should cover: where this object may start.
+    # Numbers, e.g. 8.80 (not quoted).
+    cp:areaXMin 3.30 ; cp:areaXMax 3.36 ;
+    cp:areaYMin 0.79 ; cp:areaYMax 0.85 .
+
+spec:blue_block_grid a cp:CoverageGrid ;
+    # Number of cells along x (width) and along y (height).
+    # Cell width = (areaXMax - areaXMin) / numCellW. Whole numbers, e.g. 3.
+    cp:numCellW 3 ; cp:numCellH 3 .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:red_block_requirement .
+
+spec:red_block_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:red_block ;
+    cp:hasAreaConfiguration spec:red_block_area ;
+
+    # Minimum number of episodes whose initial position of this object falls
+    # inside each cell. Whole number, e.g. 2.
+    cp:minEpisodesPerCell 3 .
+
+spec:red_block a cp:TaskObject ;
+    # Must match the dataset column name object_position.red_block.
+    cp:name "red_block" .
+
+spec:red_block_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:red_block_grid ;
+
+    # Rectangle your data should cover: where this object may start.
+    # Numbers, e.g. 8.80 (not quoted).
+    cp:areaXMin 3.36 ; cp:areaXMax 3.42 ;
+    cp:areaYMin 0.69 ; cp:areaYMax 0.75 .
+
+spec:red_block_grid a cp:CoverageGrid ;
+    # Number of cells along x (width) and along y (height).
+    # Cell width = (areaXMax - areaXMin) / numCellW. Whole numbers, e.g. 3.
+    cp:numCellW 3 ; cp:numCellH 3 .
+# --- END OBJECT ---

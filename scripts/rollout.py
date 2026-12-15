@@ -140,13 +140,82 @@ parser.add_argument(
 parser.add_argument(
     "--policy_checkpoint_path",
     type=str,
-    required=True,
-    help="Path to the local LeRobot checkpoint.",
+    help="Path to the local LeRobot checkpoint (required for policy inference).",
 )
 parser.add_argument(
     "--debug_policy_shapes",
     action="store_true",
     help="Print observation and action tensor shapes around each local LeRobot inference call.",
+)
+parser.add_argument(
+    "--replay_dataset",
+    help="Local Toy Blocks dataset to use for fixed initial conditions.",
+)
+parser.add_argument(
+    "--replay_expert_actions",
+    action="store_true",
+    help="Execute recorded actions instead of running policy inference during dataset replay.",
+)
+parser.add_argument(
+    "--replay_episode",
+    type=int,
+    default=None,
+    help="Zero-based demonstration index for --replay_dataset.",
+)
+parser.add_argument("--phase_block", choices=("green_block", "red_block"), default="green_block",
+                    help="Target block for scripted grasp and scripted release evaluation.")
+parser.add_argument(
+    "--phase_checkpoints", nargs="+", metavar="CHECKPOINT",
+    help="Stage checkpoint paths in order: Approach, Grasp, then Place when used.",
+)
+parser.add_argument(
+    "--phase_scripted_grasp", action="store_true",
+    help="Use one Approach checkpoint, then descend, close and lift when measured XY error drops below 2 cm.",
+)
+parser.add_argument(
+    "--phase_scripted_release", action="store_true",
+    help="With scripted grasp, run a Place checkpoint and open over the box.",
+)
+parser.add_argument("--phase_stop_after_grasp", action="store_true",
+                    help="Run only Approach and Grasp, then stop at a stable lift.")
+parser.add_argument("--phase_test", choices=("approach", "grasp", "place"))
+parser.add_argument("--phase_start_step", type=int, default=0, help="Expert prefix length for an isolated phase test.")
+parser.add_argument("--failure_rollout_log", help="Replay a manually failed Toy Blocks start for expert recording.")
+parser.add_argument("--failure_episode", type=int, help="One-based episode number from the evaluation terminal.")
+parser.add_argument("--replay_frame", type=int, default=0, help="Recorded frame used to initialize the scene.")
+parser.add_argument(
+    "--intervention_from_reset", action="store_true",
+    help="Wait at the reconstructed pose for B before starting human control.",
+)
+parser.add_argument(
+    "--intervention_after_grasp", action="store_true",
+    help="Run scripted grasp to a stable lift, then wait for B to start a Place demonstration.",
+)
+parser.add_argument("--intervention_repo_id", help="Record keyboard corrections to this local LeRobot dataset.")
+parser.add_argument("--intervention_demos", type=int, default=5, help="Total saved corrections before stopping.")
+parser.add_argument(
+    "--intervention_frame", choices=("ee", "base", "front", "wrist"), default="ee",
+    help="Keyboard motion axes: end-effector, robot base, front camera, or wrist camera.",
+)
+parser.add_argument(
+    "--intervention_invert_motion", action="store_true",
+    help="Invert the six keyboard translation directions during intervention.",
+)
+parser.add_argument("--intervention_resume", action="store_true", help="Append to the intervention dataset.")
+parser.add_argument("--approach_varied", action="store_true",
+                    help="Vary the target pose, basket contents, and starting arm posture.")
+parser.add_argument("--red_approach_varied", action="store_true",
+                    help="Vary the red block pose, basket contents, and starting arm posture.")
+parser.add_argument("--approach_block", choices=("red_block", "blue_block"), help="Target for manual XY recording.")
+parser.add_argument("--approach_pose_deg", type=float, nargs=3, metavar=("ROLL", "PITCH", "YAW"),
+                    help="Fixed rotation offsets from the default block pose, in degrees.")
+parser.add_argument("--approach_spawn_z", type=float, default=0.0, help="Spawn height offset in metres.")
+parser.add_argument("--intervention_goal", choices=("green-xy", "green-align", "green-lift", "green-above-box", "green-in-box", "green-over-box-release", "all-in-box"), default="green-lift")
+parser.add_argument(
+    "--diagnostic_every",
+    type=int,
+    default=0,
+    help="Save annotated front/wrist PNGs every N simulation steps (0 disables; one environment).",
 )
 parser.add_argument(
     "--num_envs",
@@ -161,7 +230,101 @@ parser.add_argument(
 
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
+if args_cli.diagnostic_every < 0:
+    parser.error("--diagnostic_every must be non-negative")
+if args_cli.diagnostic_every and (args_cli.num_envs != 1 or args_cli.policy_type != "lerobot-diffusion"):
+    parser.error("--diagnostic_every requires lerobot-diffusion and --num_envs 1")
 
+if (args_cli.replay_dataset is None) != (args_cli.replay_episode is None):
+    parser.error("--replay_dataset and --replay_episode must be supplied together")
+if args_cli.replay_frame < 0 or (args_cli.replay_frame and not args_cli.replay_dataset):
+    parser.error("--replay_frame requires a dataset and a non-negative frame index")
+if args_cli.replay_expert_actions and args_cli.replay_frame:
+    parser.error("Expert playback starts at frame 0")
+if (args_cli.failure_rollout_log is None) != (args_cli.failure_episode is None):
+    parser.error("--failure_rollout_log and --failure_episode must be supplied together")
+if args_cli.failure_rollout_log and (
+    args_cli.failure_episode < 1 or args_cli.replay_dataset or not args_cli.intervention_from_reset
+    or args_cli.num_envs != 1 or args_cli.eval_rounds != 1
+):
+    parser.error("Failure replay requires manual recording, one environment, and one evaluation round")
+if args_cli.red_approach_varied and args_cli.approach_block != "red_block":
+    parser.error("--red_approach_varied requires --approach_block red_block")
+args_cli.approach_varied |= args_cli.red_approach_varied
+if args_cli.approach_varied and (
+    not args_cli.approach_block or args_cli.approach_pose_deg is not None
+    or args_cli.approach_spawn_z or args_cli.failure_rollout_log
+):
+    parser.error("--approach_varied requires a target block and a random reset without fixed pose offsets")
+if args_cli.approach_block and (
+    args_cli.intervention_goal != "green-xy" or not args_cli.intervention_from_reset
+    or args_cli.replay_dataset
+):
+    parser.error("--approach_block requires manual XY recording from reset")
+if (not args_cli.approach_block or args_cli.failure_rollout_log) and (
+    args_cli.approach_pose_deg is not None or args_cli.approach_spawn_z
+):
+    parser.error("Approach pose options require --approach_block with a random reset")
+if args_cli.intervention_from_reset and not (
+    args_cli.intervention_repo_id and (args_cli.replay_dataset or args_cli.failure_rollout_log or args_cli.approach_block)
+):
+    parser.error("--intervention_from_reset requires a replay scene and an intervention repo ID")
+if args_cli.phase_start_step < 0 or (
+    args_cli.phase_test and (
+        not args_cli.phase_checkpoints or not args_cli.replay_dataset or args_cli.replay_frame
+        or (args_cli.phase_test != "approach" and args_cli.phase_start_step == 0)
+    )
+) or (args_cli.phase_start_step and not args_cli.phase_test):
+    parser.error("Phase tests require replay from frame 0 and three checkpoint paths; grasp/place need an expert prefix")
+if args_cli.phase_scripted_grasp and (
+    not args_cli.phase_checkpoints or args_cli.phase_test or args_cli.phase_stop_after_grasp
+):
+    parser.error("--phase_scripted_grasp requires stage checkpoints and no isolated phase or grasp-stop mode")
+if args_cli.phase_block != "green_block" and not (args_cli.phase_checkpoints and args_cli.phase_scripted_release):
+    parser.error("--phase_block red_block requires phase checkpoints and scripted release")
+if args_cli.phase_scripted_release and (
+    not args_cli.phase_scripted_grasp or args_cli.intervention_repo_id
+):
+    parser.error("--phase_scripted_release requires scripted grasp and no manual intervention")
+if args_cli.phase_stop_after_grasp and (not args_cli.phase_checkpoints or args_cli.phase_test):
+    parser.error("--phase_stop_after_grasp requires stage checkpoints and no --phase_test")
+if args_cli.phase_checkpoints:
+    phase_names = (
+        ("approach", "place") if args_cli.phase_scripted_release
+        else ("approach",) if args_cli.phase_scripted_grasp
+        else ("approach", "grasp") if args_cli.phase_stop_after_grasp
+        else ("approach", "grasp", "place")
+    )
+    if len(args_cli.phase_checkpoints) != len(phase_names):
+        parser.error(f"--phase_checkpoints requires paths for: {', '.join(phase_names)}")
+if args_cli.intervention_after_grasp and (
+    not args_cli.phase_scripted_grasp or not args_cli.intervention_repo_id
+    or args_cli.intervention_from_reset
+    or args_cli.intervention_goal not in ("green-in-box", "green-over-box-release")
+):
+    parser.error("--intervention_after_grasp requires scripted grasp and a Place recording goal")
+if args_cli.phase_checkpoints and (
+    args_cli.policy_type != "lerobot-diffusion" or args_cli.num_envs != 1
+    or (args_cli.intervention_repo_id and not args_cli.intervention_after_grasp)
+    or args_cli.replay_expert_actions
+    or args_cli.diagnostic_every or args_cli.eval_rounds <= 0
+    or args_cli.policy_checkpoint_path
+):
+    parser.error("--phase_checkpoints requires single-env Diffusion evaluation without other control modes")
+if not (args_cli.replay_expert_actions or args_cli.intervention_from_reset or args_cli.phase_checkpoints) and args_cli.policy_checkpoint_path is None:
+    parser.error("--policy_checkpoint_path is required for policy inference")
+if args_cli.replay_expert_actions and args_cli.replay_dataset is None:
+    parser.error("--replay_expert_actions requires --replay_dataset and --replay_episode")
+if args_cli.replay_dataset and (args_cli.num_envs != 1 or args_cli.eval_rounds != 1):
+    parser.error("Dataset replay requires --num_envs 1 and --eval_rounds 1")
+
+if args_cli.intervention_resume and not args_cli.intervention_repo_id:
+    parser.error("--intervention_resume requires --intervention_repo_id")
+if args_cli.intervention_repo_id and (
+    args_cli.num_envs != 1 or args_cli.replay_expert_actions
+    or args_cli.diagnostic_every or args_cli.intervention_demos <= 0
+):
+    parser.error("Interventions require one environment, policy inference, and a positive demo count")
 app_launcher = AppLauncher(vars(args_cli))
 simulation_app = app_launcher.app
 
@@ -171,9 +334,6 @@ import time
 import traceback
 from typing import Any
 
-import omni.ui as ui
-import omni.kit.app
-import omni.kit.viewport.utility as vp_util
 
 import carb
 import gymnasium as gym
@@ -193,55 +353,8 @@ import leisaac  # noqa: F401
 import simulator.tasks  # noqa: F401
 from simulator.tasks.external import resolve_task
 from simulator import FRANKA_JOINT_NAMES
+from simulator.utils.camera_viewports import setup_dual_viewports
 from simulator.utils.rollout_log import RolloutLogWriter, asset_pose, file_sha256, start_factors
-
-
-def setup_dual_viewports():
-    """Setup dual viewports: wrist camera view and front camera view."""
-    perspective_path = "/World/envs/env_0/Robot/panda_hand/wrist"
-
-    # Get main viewport window
-    v1_window = ui.Workspace.get_window("Viewport")
-    if not v1_window:
-        print("Error: Main viewport window not found")
-        return
-
-    v1_api = vp_util.get_viewport_from_window_name("Viewport")
-    if v1_api:
-        v1_api.camera_path = perspective_path
-
-    # Get or create secondary viewport window
-    v2_window = ui.Workspace.get_window("Viewport 2")
-    if not v2_window:
-        v2_window = vp_util.create_viewport_window("Viewport 2")
-        # Important: Wait for UI to register the new window
-        omni.kit.app.get_app().update()  # Synchronous frame update
-
-    v2_api = vp_util.get_viewport_from_window_name("Viewport 2")
-    if v2_api:
-        v2_api.camera_path = "/World/envs/env_0/front_camera"
-
-    # Ensure both windows exist before docking
-    if v1_window and v2_window:
-        # Wait for UI to stabilize before docking
-        omni.kit.app.get_app().update()
-
-        # Attempt docking with error handling
-        try:
-            v2_window.dock_in(v1_window, ui.DockPosition.RIGHT)
-            print("Viewports docked: [Viewport (Persp)] | [Viewport 2 (Camera)]")
-        except Exception as e:
-            print(f"Docking failed: {str(e)}")
-            # Alternative docking approach if direct docking fails
-            try:
-                # Try docking after another frame
-                omni.kit.app.get_app().update()
-                v2_window.dock_in(v1_window, ui.DockPosition.RIGHT)
-                print("Viewports docked on second attempt")
-            except Exception as e2:
-                print(f"Second docking attempt failed: {str(e2)}")
-    else:
-        print("Error: Could not find one or both viewport windows for docking.")
 
 
 class RateLimiter:
@@ -266,7 +379,9 @@ class RateLimiter:
 
 
 class Controller:
-    def __init__(self):
+    def __init__(self, *, allow_manual_failure=False):
+        self.allow_manual_failure = allow_manual_failure
+        self.reset()
         self._appwindow = omni.appwindow.get_default_app_window()
         self._input = carb.input.acquire_input_interface()
         self._keyboard = self._appwindow.get_keyboard()
@@ -274,7 +389,6 @@ class Controller:
             self._keyboard,
             self._on_keyboard_event,
         )
-        self.reset_state = False
 
     def __del__(self):
         if (
@@ -289,9 +403,13 @@ class Controller:
 
     def reset(self):
         self.reset_state = False
+        self.fail_state = False
 
     def _on_keyboard_event(self, event, *args, **kwargs):
         if event.type == carb.input.KeyboardEventType.KEY_PRESS:
+            if self.allow_manual_failure and event.input.name == "F8":
+                self.fail_state = True
+                return False
             if event.input.name == "R":
                 self.reset_state = True
         return True
@@ -500,9 +618,64 @@ class LeRobotSyncPolicy:
         return torch.from_numpy(actions)
 
 
+def save_diagnostic_frame(directory, episode, step, sim_time, observation, sequence, env, source):
+    """Overlay upcoming commands on the observation cameras."""
+    from PIL import Image, ImageDraw, ImageFont
+    from rollout_trajectory import overlay_trajectory, predicted_points
+
+    cameras = [
+        Image.fromarray(observation[name][0].detach().cpu().numpy().astype(np.uint8))
+        for name in ("front", "wrist")
+    ]
+    measured = observation["joint_pos"][0].detach().cpu().tolist()
+    sequence = sequence.detach().cpu().numpy()
+    predicted = sequence[0].tolist()
+    points = predicted_points(env, measured, sequence)
+    visible = [
+        overlay_trajectory(camera, env, name, points, sequence[:, 7])
+        for name, camera in zip(("front", "wrist"), cameras, strict=True)
+    ]
+    errors = [target - actual for actual, target in zip(measured[:7], predicted[:7], strict=True)]
+
+    width = sum(image.width for image in cameras)
+    image_height = max(image.height for image in cameras)
+    panel = Image.new("RGB", (width, image_height + 278), "#141b24")
+    draw = ImageDraw.Draw(panel)
+    font = ImageFont.load_default(size=18)
+    x = 0
+    for name, image in zip(("Front camera", "Wrist camera"), cameras, strict=True):
+        panel.paste(image, (x, 30))
+        draw.text((x + 10, 6), name, font=font, fill="white")
+        x += image.width
+
+    gripper = "close" if predicted[7] < 0 else "open"
+    lines = [
+        f"{source} | Episode {episode} | Step {step} | Simulation time {sim_time:.2f} s",
+        "Joint               Measured (rad)      Target (rad)                Target - measured (rad)",
+    ]
+    lines.extend(
+        f"J{joint}                  {actual:+8.3f}             {target:+8.3f}                  {error:+8.3f}"
+        for joint, (actual, target, error) in enumerate(
+            zip(measured[:7], predicted[:7], errors, strict=True), start=1
+        )
+    )
+    lines.append(
+        f"Gripper command: {predicted[7]:+.3f} ({gripper})"
+        f"  |  Measured fingers: {measured[7]:.4f}, {measured[8]:.4f} m"
+    )
+    lines.append(
+        f"Action steps 1-{len(sequence)}: blue to red | circle=open, square=close"
+        f" | in view: front {visible[0]}, wrist {visible[1]}"
+    )
+    for row, line in enumerate(lines):
+        draw.text((12, image_height + 38 + row * 21), line, font=font, fill="white")
+
+    panel.save(directory / f"ep{episode:03d}_step{step:05d}.png")
+
+
 def preprocess_obs_dict(obs_dict: dict, language_instruction: str):
-    obs_dict["task_description"] = language_instruction
-    return obs_dict
+    # The simulator recorder reads the original policy observation as tensors.
+    return {**obs_dict, "task_description": language_instruction}
 
 
 def get_policy_type(policy_type_arg: str) -> str:
@@ -549,10 +722,119 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
+    if args_cli.phase_checkpoints:
+        header["phase_checkpoints"] = args_cli.phase_checkpoints
+        header["phase_block"] = args_cli.phase_block
+        if args_cli.phase_scripted_grasp:
+            header["evaluation_goal"] = f"{args_cli.phase_block.removesuffix('_block')}-in-box" if args_cli.phase_scripted_release else "green-above-box"
+            header["grasp_controller"] = "scripted-descend-close-lift-retry"
+            if args_cli.phase_scripted_release:
+                header["release_controller"] = "scripted-open-over-box"
+        else:
+            header["evaluation_goal"] = "green-lift" if args_cli.phase_stop_after_grasp else "green-in-box"
+    if args_cli.replay_dataset:
+        header["replay_dataset"] = args_cli.replay_dataset
+        header["replay_episode"] = args_cli.replay_episode
+        header["action_source"] = "expert" if args_cli.replay_expert_actions else "policy"
     writer = RolloutLogWriter(path, header)
+    writer.flush()
     print(f"[rollout] per-episode log: {writer.path}", flush=True)
 
     return writer
+
+
+def configure_replay(env_cfg, dataset_path, episode_index, frame_index=0):
+    """Pin the Toy Blocks reset to the selected recorded frame."""
+    from pathlib import Path
+
+    import pyarrow.parquet as pq
+
+    names = ("green_block", "blue_block", "red_block")
+    if tuple(env_cfg.tracked_object_names) != names:
+        raise ValueError("Dataset replay requires the Toy Blocks collection scene")
+    root = Path(dataset_path)
+    frames = pq.read_table(
+        root / "data",
+        columns=["frame_index", "observation.state", "lighting.rect_light",
+                 *(f"object_position.{name}" for name in names)],
+        filters=[("episode_index", "=", episode_index), ("frame_index", "=", frame_index)],
+    )
+    episodes = pq.read_table(
+        root / "meta" / "episodes",
+        columns=["tasks"],
+        filters=[("episode_index", "=", episode_index)],
+    )
+    if frames.num_rows != 1 or episodes.num_rows != 1:
+        raise ValueError(f"Expected one frame and index row for episode {episode_index}, frame {frame_index}")
+    frame = frames.to_pylist()[0]
+    for name in names:
+        getattr(env_cfg.scene, name).init_state.pos = tuple(frame[f"object_position.{name}"])
+    env_cfg.scene.robot.init_state.joint_pos = dict(
+        zip(FRANKA_JOINT_NAMES, frame["observation.state"], strict=True)
+    )
+
+    intensity, temperature = frame["lighting.rect_light"]
+    events = [event for event in vars(env_cfg.events).values() if hasattr(event, "params")]
+    (object_event,) = [event for event in events if "pose_ranges" in event.params]
+    (light_event,) = [
+        event for event in events
+        if "intensity_range" in event.params and event.params["asset_cfg"].name == "rect_light"
+    ]
+    object_event.params["pose_ranges"] = {name: {} for name in names}
+    light_event.params["intensity_range"] = (intensity, intensity)
+    light_event.params["color_temperature_range"] = (temperature, temperature)
+    return episodes["tasks"][0].as_py()[0]
+
+
+def configure_failure_replay(env_cfg, log_path, episode_number, *, block_name="green_block"):
+    """Pin recorded object positions and lighting for manual expert recollection."""
+    import json
+    from pathlib import Path
+
+    with Path(log_path).open() as log:
+        for line in log:
+            row = json.loads(line)
+            if row.get("type") == "episode" and row["episode"] == episode_number - 1:
+                break
+        else:
+            raise ValueError(f"Episode {episode_number} is missing from {log_path}")
+    if row.get("status") != "failed" or row.get("failure_reason") != "manual_f8":
+        raise ValueError(f"Episode {episode_number} was not marked failed with F8")
+
+    names = ("green_block", "blue_block", "red_block")
+    if tuple(getattr(env_cfg, "tracked_object_names", ())) != names:
+        raise ValueError("Failure replay requires the Toy Blocks collection scene")
+    factors = row["factors"]
+    for name in names:
+        getattr(env_cfg.scene, name).init_state.pos = tuple(factors["object_position"][name])
+    events = [event for event in vars(env_cfg.events).values() if hasattr(event, "params")]
+    (object_event,) = [event for event in events if "pose_ranges" in event.params]
+    object_event.params["pose_ranges"] = {name: {} for name in names}
+    if "rect_light" in factors.get("lighting", {}):
+        intensity, temperature = factors["lighting"]["rect_light"]
+        (light_event,) = [
+            event for event in events
+            if "intensity_range" in event.params and event.params["asset_cfg"].name == "rect_light"
+        ]
+        light_event.params["intensity_range"] = (intensity, intensity)
+        light_event.params["color_temperature_range"] = (temperature, temperature)
+    print(f"[rollout] replaying F8 failure {episode_number}: {block_name} XYZ={factors['object_position'][block_name]}", flush=True)
+    return row.get("instruction")
+
+
+def load_expert_actions(dataset_path, episode_index):
+    from pathlib import Path
+
+    import pyarrow.parquet as pq
+
+    frames = pq.read_table(
+        Path(dataset_path) / "data",
+        columns=["frame_index", "action"],
+        filters=[("episode_index", "=", episode_index)],
+    ).sort_by("frame_index")
+    if frames.num_rows == 0 or frames["frame_index"].to_pylist() != list(range(frames.num_rows)):
+        raise ValueError(f"Episode {episode_index} has missing or noncontiguous action frames")
+    return torch.tensor(frames["action"].to_pylist(), dtype=torch.float32)
 
 
 def main():
@@ -574,8 +856,75 @@ def main():
         if hasattr(env_cfg.terminations, "time_out"):
             env_cfg.terminations.time_out = None
     max_episode_count = args_cli.eval_rounds
-    env_cfg.recorders = None
+    phase_success = None
+    intervention_success = None
+    if args_cli.phase_checkpoints or args_cli.intervention_repo_id:
+        if "green_block" not in getattr(env_cfg, "tracked_object_names", ()):
+            raise ValueError("Phase routing and interventions require the Toy Blocks scene")
+        success_term = env_cfg.terminations.success
+        if args_cli.phase_checkpoints:
+            phase_success = success_term.params
+            env_cfg.terminations.success = None
+        if args_cli.intervention_repo_id:
+            intervention_success = success_term
+    if args_cli.intervention_repo_id:
+        env_cfg.terminations.success = None
+        env_cfg.terminations.time_out = None
+        if args_cli.intervention_from_reset:
+            env_cfg.events.reset_all.params["reset_joint_targets"] = True
+    else:
+        env_cfg.recorders = None
+    if args_cli.approach_block:
+        from math import radians
 
+        (object_event,) = [
+            event for event in vars(env_cfg.events).values()
+            if hasattr(event, "params") and "pose_ranges" in event.params
+        ]
+        ranges = object_event.params["pose_ranges"][args_cli.approach_block]
+        for axis, value in zip(("roll", "pitch", "yaw"), args_cli.approach_pose_deg or (0, 0, 0)):
+            ranges[axis] = (radians(value), radians(value))
+        ranges["z"] = (args_cli.approach_spawn_z, args_cli.approach_spawn_z)
+    if args_cli.replay_dataset:
+        replay_instruction = configure_replay(
+            env_cfg, args_cli.replay_dataset, args_cli.replay_episode, args_cli.replay_frame
+        )
+        if args_cli.policy_language_instruction is None:
+            args_cli.policy_language_instruction = replay_instruction
+        print(
+            f"[rollout] replay initial conditions: {args_cli.replay_dataset},"
+            f" episode {args_cli.replay_episode}, frame {args_cli.replay_frame}",
+            flush=True,
+        )
+    if args_cli.failure_rollout_log:
+        replay_instruction = configure_failure_replay(
+            env_cfg, args_cli.failure_rollout_log, args_cli.failure_episode,
+            block_name=args_cli.approach_block or "green_block",
+        )
+        if args_cli.policy_language_instruction is None:
+            args_cli.policy_language_instruction = replay_instruction
+    if args_cli.diagnostic_every or (args_cli.intervention_repo_id and args_cli.intervention_frame == "wrist"):
+        # The moving wrist camera otherwise caches its pose at reset.
+        env_cfg.scene.wrist.update_latest_camera_pose = True
+    if args_cli.diagnostic_every:
+        env_cfg.scene.front.update_latest_camera_pose = True
+
+    if args_cli.phase_scripted_grasp:
+        from isaaclab.sensors import ContactSensorCfg
+
+        env_cfg.scene.robot.spawn = env_cfg.scene.robot.spawn.replace(activate_contact_sensors=True)
+        table_path = env_cfg.scene.table.prim_path
+        for side in ("left", "right"):
+            setattr(
+                env_cfg.scene,
+                f"{side}_finger_table_contact",
+                ContactSensorCfg(
+                    prim_path=f"{env_cfg.scene.robot.prim_path}/panda_{side}finger",
+                    filter_prim_paths_expr=[table_path, f"{table_path}/.*"],
+                ),
+            )
+
+    env_cfg.num_rerenders_on_reset = 5
     env: ManagerBasedRLEnv = gym.make(task_id, cfg=env_cfg).unwrapped
 
     # Warm up the renderer before the first reset. Headless Isaac Sim with
@@ -597,7 +946,8 @@ def main():
     # raises "Inplace update to inference tensor outside InferenceMode".
     with torch.inference_mode():
         obs_dict, _ = env.reset()
-        rollout_log = open_rollout_log(env_cfg, task_id, env)
+        if not args_cli.intervention_repo_id:
+            rollout_log = open_rollout_log(env_cfg, task_id, env)
     print("[rollout] env.reset() returned", flush=True)
 
     def instructions():
@@ -616,18 +966,60 @@ def main():
         flush=True,
     )
 
-    policy = LeRobotSyncPolicy(
-        policy_type=get_policy_type(args_cli.policy_type),
-        pretrained_name_or_path=args_cli.policy_checkpoint_path,
-        camera_infos=camera_infos,
-        actions_per_chunk=args_cli.policy_action_horizon,
-        device=args_cli.device,
-        debug_policy_shapes=args_cli.debug_policy_shapes,
-    )
+    phase_prefix = None
+    if args_cli.phase_test and args_cli.phase_start_step:
+        phase_prefix = load_expert_actions(args_cli.replay_dataset, args_cli.replay_episode).to(env.device)
+        if args_cli.phase_start_step >= len(phase_prefix):
+            raise ValueError("The expert prefix must end before the last recorded action")
+    expert_actions = None
+    policy = None
+    if args_cli.replay_expert_actions:
+        expert_actions = load_expert_actions(args_cli.replay_dataset, args_cli.replay_episode).to(env.device)
+        print(f"[rollout] loaded {len(expert_actions)} recorded expert actions", flush=True)
+    elif args_cli.phase_checkpoints:
+        from rollout_phases import GreenBlockPhases
+
+        stage_policies = {
+            stage: LeRobotSyncPolicy(
+                policy_type="diffusion", pretrained_name_or_path=checkpoint,
+                camera_infos=camera_infos, actions_per_chunk=args_cli.policy_action_horizon,
+                device=args_cli.device, debug_policy_shapes=args_cli.debug_policy_shapes,
+            )
+            for stage, checkpoint in zip(
+                phase_names, args_cli.phase_checkpoints, strict=True
+            )
+            if args_cli.phase_test is None or stage == args_cli.phase_test
+        }
+        policy = GreenBlockPhases(
+            env, stage_policies, phase_success, test_phase=args_cli.phase_test,
+            stop_after_grasp=args_cli.phase_stop_after_grasp, scripted_grasp=args_cli.phase_scripted_grasp,
+            scripted_release=args_cli.phase_scripted_release,
+            block_name=args_cli.phase_block,
+        )
+    elif not args_cli.intervention_from_reset:
+        policy = LeRobotSyncPolicy(
+            policy_type=get_policy_type(args_cli.policy_type),
+            pretrained_name_or_path=args_cli.policy_checkpoint_path,
+            camera_infos=camera_infos,
+            actions_per_chunk=args_cli.policy_action_horizon,
+            device=args_cli.device,
+            debug_policy_shapes=args_cli.debug_policy_shapes,
+        )
 
     rate_limiter = RateLimiter(args_cli.step_hz)
-    controller = Controller()
-    controller.reset()
+    if args_cli.intervention_repo_id:
+        from rollout_intervention import run_interventions
+
+        setup_dual_viewports()
+        run_interventions(
+            env, obs_dict, policy, instructions, rate_limiter,
+            simulation_app, args_cli, intervention_success,
+        )
+        return
+
+    controller = Controller(allow_manual_failure=env.num_envs == 1)
+    if controller.allow_manual_failure:
+        print("[Evaluation] F8: mark the current episode as failed and advance", flush=True)
 
     setup_dual_viewports()
 
@@ -639,6 +1031,11 @@ def main():
     # we latch each env's FIRST outcome (success vs. time out) via `done_mask`
     # and ignore any further activity until the round ends.
     num_envs = env.num_envs
+    diagnostic_dir = rollout_log.path.with_suffix("")
+    if args_cli.diagnostic_every:
+        diagnostic_dir.mkdir(parents=True, exist_ok=True)
+        print(f"[rollout] diagnostic frames: {diagnostic_dir}", flush=True)
+
     success_count, episodes_done = 0, 0
     # The first round starts from the reset above, which already produced obs_dict.
     needs_reset = False
@@ -664,13 +1061,26 @@ def main():
         with torch.inference_mode():
             round_factors = start_factors(env.scene, env_cfg, range(batch))
         language_instruction = instructions()
-        policy.reset()
+        if policy is not None:
+            policy.reset()
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        step = 0
+        next_diagnostic_step = 0
+        failure_reason = None
 
         while simulation_app.is_running():
             with torch.inference_mode():
+                if controller.fail_state:
+                    failure_reason = "manual_f8"
+                    block_start = round_factors[0]["object_position"].get(args_cli.phase_block)
+                    if block_start is not None:
+                        print(f"[Evaluation] {args_cli.phase_block} start XYZ (env-local metres): {block_start}", flush=True)
+                    success_mask.fill_(False)
+                    done_mask.fill_(True)
+                    print(f"[Evaluation] episode {episodes_done + 1} manually marked failed (F8)", flush=True)
+                    break
                 if controller.reset_state:
                     controller.reset()
                     break
@@ -678,8 +1088,49 @@ def main():
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
-                actions = policy.get_action(policy_obs_dict).to(env.device)
+                if args_cli.phase_test and step == args_cli.phase_start_step:
+                    previous_gripper = (
+                        phase_prefix[step - 1, 7].item() if step else 1.0
+                    )
+                    policy.begin_test(previous_gripper)
+                if phase_prefix is not None and step < args_cli.phase_start_step:
+                    actions = phase_prefix[step:step + 1]
+                    capture = False
+                elif expert_actions is not None:
+                    if step == len(expert_actions):
+                        print("[rollout] expert action sequence finished", flush=True)
+                        break
+                    horizon = args_cli.policy_action_horizon or 8
+                    actions = expert_actions[step:step + 1]
+                    sequence = expert_actions[step:step + horizon]
+                    capture = args_cli.diagnostic_every and step >= next_diagnostic_step
+                    source = "Expert replay"
+                else:
+                    capture = (
+                        args_cli.diagnostic_every
+                        and step >= next_diagnostic_step
+                        and not policy.policy._queues[ACTION]
+                    )
+                    actions = policy.get_action(policy_obs_dict).to(env.device)
+                    if capture:
+                        remaining = [
+                            policy.postprocessor(target).to(env.device)
+                            for target in policy.policy._queues[ACTION]
+                        ]
+                        sequence = torch.cat([actions, *remaining], dim=0)
+                    source = "Diffusion"
+                if args_cli.phase_checkpoints and (policy.succeeded or policy.failed):
+                    success_mask.fill_(policy.succeeded)
+                    done_mask.fill_(True)
+                    break
+                if capture:
+                    save_diagnostic_frame(
+                        diagnostic_dir, episodes_done + 1, step, step * env.step_dt,
+                        policy_obs_dict, sequence, env, source,
+                    )
+                    next_diagnostic_step = step + args_cli.diagnostic_every
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
+                step += 1
 
                 newly_done = (reset_terminated | reset_time_outs) & ~done_mask
                 # A success DoneTerm reports via `terminated`; time out via `truncated`.
@@ -693,7 +1144,9 @@ def main():
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
-            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
+            rollout_log.write_episode(
+                episodes_done + e, status, round_factors[e], instruction, failure_reason=failure_reason
+            )
         rollout_log.flush()
 
         round_success = int(success_mask[:batch].sum().item())

@@ -106,6 +106,17 @@ class ToyBlocksCollectionSceneCfg(SingleArmFrankaTaskSceneCfg):
     )
 
 
+def block_in_box(env, block_cfg, storage_box_cfg, x_range, y_range, z_range):
+    """Check whether a block root lies within the box-frame bounds."""
+    box = env.scene[storage_box_cfg.name]
+    block = env.scene[block_cfg.name]
+    offset = quat_apply_inverse(box.data.root_quat_w, block.data.root_pos_w - box.data.root_pos_w)
+    inside = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+    for axis, (low, high) in enumerate((x_range, y_range, z_range)):
+        inside &= (offset[:, axis] > low) & (offset[:, axis] < high)
+    return inside
+
+
 def toys_in_box(
     env,
     green_block_cfg: SceneEntityCfg,
@@ -116,24 +127,10 @@ def toys_in_box(
     y_range: tuple[float, float],
     z_range: tuple[float, float],
 ) -> torch.Tensor:
-    """Success: every block root within (x, y, z)_range of the storage box root, in the box's own frame.
-
-    The block offset from the box root is rotated into the box frame, so the ranges follow the box
-    when it is rotated (for example yawed by 90 degrees).
-    """
-    storage_box: RigidObject = env.scene[storage_box_cfg.name]
-    box_pos = storage_box.data.root_pos_w
-    box_quat = storage_box.data.root_quat_w
-
+    """Check that all three blocks are inside the box."""
     done = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
-
     for block_cfg in (green_block_cfg, blue_block_cfg, red_block_cfg):
-        block: RigidObject = env.scene[block_cfg.name]
-        offset = quat_apply_inverse(box_quat, block.data.root_pos_w - box_pos)
-        for axis, (low, high) in enumerate((x_range, y_range, z_range)):
-            done = torch.logical_and(done, offset[:, axis] > low)
-            done = torch.logical_and(done, offset[:, axis] < high)
-
+        done &= block_in_box(env, block_cfg, storage_box_cfg, x_range, y_range, z_range)
     return done
 
 
