@@ -1478,3 +1478,23 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 檢查：手寫辨色器讀換色後的影像 (frame 15)：sorting_val 六色全對 116/120、箱子 120/120 (原圖 39/40)；sorting_paired_test 34/36、36/36。4 個單元測試 (heldout 不出現、20% 保留、參考色換對、木頭 / 灰色不變、明暗保留)；dataloader worker 裡確實換色且每次不同；CPU 冒煙訓練 4 步正常
   - 速度：換色只算候選像素，0.043 s/樣本 (單執行緒)；`--num_workers=8` (只影響讀取速度)
   - 訓練 `act_csp_cperm_v1`：和 act_csp_v1 只差增強 (sorting_paired_v1、300k、batch 8、seed 1000)。鏈 `raw/advanced/chain_cperm.sh` (log `/c/pai/adv/chain_cperm.log`)：等 chain_vdiag 結束 → 訓練 → rollout seed 42 seen / heldout / cf
+
+### 12.21 cf_aux2、公平 probe；tower_probe 修正 (12-16 04:00 起)
+
+- **cf_aux2 (02:15-04:28，`outputs/rollout/fix/cf_aux2_300k_s42.jsonl`)：23/60**，三集全成功的場景 **2/20** (csp 22/60、2/20；vcst 57/60、17/20)
+  - 積木 × 場景三集全對：bridge 3/20、cylinder 3/20、triangle 4/20 (csp 3 / 4 / 3)；同一箱 ×3：5 / 4 / 3 (csp 3 / 5 / 6)
+  - 和 csp 配對：逐集都成功 13、只有 aux2 10、只有 csp 9 (McNemar p 1.0)；以場景比 (每場景成功集數)：aux2 多 5、csp 多 5、平手 10 (sign test p 1.0)
+  - 小結：反事實上 aux2 和 csp 沒有差別，和 seen / heldout 一致 (§12.18)
+- **公平 probe (02:50-04:25，CPU，`outputs/latent/fairprobe_{act_csp_v1,act_csp_aux_v2}.log`)**：同一套凍結特徵 + 線性 probe，訓練 sorting_paired_v1 每 3 集，offset -150/-50/0/40/80/120 (分岔前)，按集 bootstrap 95% CI。主看 bridge (基準 33%)
+
+| 特徵 (wd 0.01) | 訓練 | sorting_val bridge | sorting_val cylinder | sorting_v1 bridge | sorting_v1 cylinder |
+|---|---|---|---|---|---|
+| csp enc_state | 86% | 42% [32-52] | 61% [51-71] | 44% [41-48] | 52% [49-56] |
+| aux2 enc_state | 100% | 31% [18-43] | 61% [48-74] | 44% [39-50] | 56% [50-61] |
+| csp enc_mean | 83% | 41% [32-50] | 61% [50-72] | 44% [41-48] | 53% [49-57] |
+| aux2 enc_mean | 100% | 27% [15-40] | 66% [52-79] | 43% [38-48] | 56% [50-60] |
+
+  - wd 0.1 / 1 結論相同 (csp sorting_val bridge 45-49%，aux2 27-31%)；dec_mean 兩者都較差
+  - 結論：aux loss 讓訓練資料線性可分 (100%)，但沒有讓新佈局的 bridge 變好，sorting_val 上甚至較低 (CI 重疊)。兩個 encoder 在 sorting_v1 的 bridge 都只有約 44% (略高於 33%)，cylinder 約 50-56% (基準 50%)。回應 codex (§12.19)：用同一套分類器、同一組 offset 比，結論仍是 **aux2 的 encoder 沒有比 csp 多出可泛化的配對資訊**；不說「沒有任何顏色資訊」(bridge 略高於基準)
+- tower_probe 修正 (commit e10b149)：(1) early stopping 的 `evaluate()` 回傳 tuple，resnet18 fit 03:47 當掉；(2) codex 建議的 early stopping 依場景切分 (paired 依積木起始位置分組，300 集 = 100 場景 × 3)。resnet18 fit 04:10 起重跑 (log `outputs/latent/tower_fit_resnet18.log`)；dinov2_s / siglip_b 由原本的 tower_run 用新程式 fit
+- 新工具 `raw/advanced/vdiag_breakdown.py`：逐步辨色紀錄 (progress `visual_steps`) 的每步正確率、箱色重複次數、每個讀錯集的逐段讀值。現有票數看到大量「2 票錯」(10 步裡 8:2) 和 6:4 分票，懷疑 reset 後前幾步讀到舊畫面，等 vdiag 確認
