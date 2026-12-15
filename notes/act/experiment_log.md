@@ -1351,6 +1351,16 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - permutation test：整集成功 9 vs 期望 7.5，p = 0.33；三種積木放對 p 都 > 0.3。**新三色組合下，cs 的選擇和答案看不出關係**
   - bridge 仍偏 bin_2 (28/50，和 cs seen 一樣)；顏色混淆表裡只有 red 放對較多 (18/31)
   - 逐集 McNemar：cs seen vs heldout 都成功 8、只有 seen 4、只有 heldout 1，p = 0.38；cs vs csp heldout 都成功 4、只有 cs 5、只有 csp 9，p = 0.42
+- **cst 300k heldout (07:23-08:03，`outputs/rollout/fix/fix_cst_300k_heldout_s42.jsonl`)：50/50 (CI 93-100%)**，150 個積木全部放對；初始條件和 csp / cs heldout 50/50 相同。08:03 chain_eval_fixed `all done`
+- 修正後總表 (seed 42、50 集、te k 0.01)：
+
+| 模型 | seen | heldout | heldout permutation p (整集) |
+|---|---|---|---|
+| cs_v1 300k | 12/50 | 9/50 | 0.33 |
+| csp 300k | 17/50 | 13/50 | 0.087 |
+| cst 300k (state 給目標箱子) | 50/50 | 50/50 | - |
+
+  結論：動作執行在新三色組合下也沒問題 (cst)，失敗全在「從影像選箱子」；影像模型有固定位置偏好，和答案的關係在 heldout 變弱 (csp) 或消失 (cs)
 
 ### 12.15 改善 ACT 的方向：文獻、特徵探測、輔助任務訓練 (12-14 19:00 起，使用者同意)
 
