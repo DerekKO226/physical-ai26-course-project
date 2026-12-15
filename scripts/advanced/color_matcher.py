@@ -84,13 +84,18 @@ class ColorMatcher(nn.Module):
         self.log_tau = nn.Parameter(torch.tensor(np.log(0.1), dtype=torch.float32))
 
     def forward(self, img: torch.Tensor) -> torch.Tensor:
-        """``img`` (B, 3, 480, 640) in [0, 1] -> (B, 3 blocks, 3 bins) logits."""
-        x = F.interpolate(img, scale_factor=1 / SCALE, mode="bilinear", antialias=True, align_corners=False)
+        """``img`` (B, 3, 480, 640) in [0, 1], or already at half resolution (240 x 320, see ``downsample``)
+        -> (B, 3 blocks, 3 bins) logits."""
+        x = img if img.shape[-2] == H // SCALE else self.downsample(img)
         fm = self.cnn(x)
         feats = torch.einsum("bchw,ohw->boc", fm, self.regions)
         rgb = torch.einsum("bchw,ohw->boc", F.avg_pool2d(x, STRIDE), self.regions)  # mean color, a learned-from skip
         z = F.normalize(self.g(torch.cat([feats, rgb], -1)), dim=-1)
         return torch.einsum("bik,bjk->bij", z[:, :3], z[:, 3:]) / self.log_tau.exp()
+
+    @staticmethod
+    def downsample(img: torch.Tensor) -> torch.Tensor:
+        return F.interpolate(img, scale_factor=1 / SCALE, mode="bilinear", antialias=True, align_corners=False)
 
     @staticmethod
     def perm_scores(logits: torch.Tensor) -> torch.Tensor:  # (B, 3, 3) -> (B, 6)
