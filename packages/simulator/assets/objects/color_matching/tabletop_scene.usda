@@ -139,8 +139,10 @@ def Xform "scene"
         float inputs:height = 2.5
         float inputs:intensity = 5000
         float inputs:width = 3
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:scale = (1, 1, 1)
         double3 xformOp:translate = (3.3, 1.2, 2.8)
-        uniform token[] xformOpOrder = ["xformOp:translate"]
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
     }
 }
 

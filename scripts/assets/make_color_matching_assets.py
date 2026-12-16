@@ -87,7 +87,10 @@ def make_scene() -> None:
     light.CreateColorAttr(Gf.Vec3f(0.75, 0.75, 0.75))
     light.CreateEnableColorTemperatureAttr(True)
     light.CreateColorTemperatureAttr(5600.0)
-    UsdGeom.Xformable(light).AddTranslateOp().Set(Gf.Vec3d(3.3, 1.2, 2.8))  # a rect light shines along its -z
+    xform = UsdGeom.Xformable(light)  # translate, orient, scale: the ops Isaac Lab requires of a scene entity
+    xform.AddTranslateOp().Set(Gf.Vec3d(3.3, 1.2, 2.8))  # a rect light shines along its -z
+    xform.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Quatd(1.0))
+    xform.AddScaleOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(1.0))
     stage.GetRootLayer().Save()
 
 
