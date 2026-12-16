@@ -194,6 +194,7 @@ import simulator.tasks  # noqa: F401
 from simulator.tasks.external import resolve_task
 from simulator import FRANKA_JOINT_NAMES
 from simulator.utils.rollout_log import RolloutLogWriter, asset_pose, file_sha256, start_factors
+from simulator.utils.rollout_diag import RolloutDiagnostics
 
 
 def setup_dual_viewports():
@@ -627,6 +628,12 @@ def main():
     )
 
     rate_limiter = RateLimiter(args_cli.step_hz)
+    # Opt-in per-episode diagnostics (block lift / in-box / gripper / stillness, plus camera video).
+    diag = (
+        RolloutDiagnostics(env, env_cfg, list(camera_infos), rollout_log.path)
+        if os.environ.get("ROLLOUT_DIAG") == "1"
+        else None
+    )
     controller = Controller()
     controller.reset()
 
@@ -669,6 +676,8 @@ def main():
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        if diag:
+            diag.start_round(episodes_done, batch)
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -680,6 +689,8 @@ def main():
                     obs_dict["policy"], language_instruction
                 )
                 actions = policy.get_action(policy_obs_dict).to(env.device)
+                if diag:
+                    diag.observe(policy_obs_dict, actions, done_mask)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
                 newly_done = (reset_terminated | reset_time_outs) & ~done_mask
@@ -691,10 +702,11 @@ def main():
                 if rate_limiter:
                     rate_limiter.sleep(env)
 
+        diagnostics = diag.end_round(success_mask) if diag else [None] * batch
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
-            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
+            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction, diagnostics[e])
         rollout_log.flush()
 
         round_success = int(success_mask[:batch].sum().item())
