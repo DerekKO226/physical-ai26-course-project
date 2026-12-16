@@ -110,10 +110,10 @@ We train from scratch on the merged v6 dataset with `lerobot-train`:
 | Seed | 1000 | |
 | Hardware / time | RTX 5070 Ti 16 GB, ≈ 7.2 h | |
 
-The final act_v6 loss is 0.027. Figure 4 shows the full curves for two earlier versions trained with the same recipe. Both converge smoothly to almost the same value, 0.026 for v0 and 0.029 for v1, but their success rates are 0% and 10% (Section 4.1). **The training loss therefore cannot tell a good dataset from a useless one; the coverage check can.**
+Figure 4 shows the full training curves of act_v6 (200k steps) and of two earlier versions trained with the same recipe for 100k steps. All three converge smoothly to almost the same value: 0.026 for v0, 0.029 for v1 and 0.027 for v6. Yet their success rates differ widely: with open-loop execution v0 succeeds in 0/50 episodes and v1 in 5/50 (Section 4.1), and with temporal ensembling v1 reaches 17/50 while act_v6 reaches 50/50 (same seed, Figure 7). **The training loss therefore cannot tell a good dataset from a useless one; the coverage check can.**
 
-![Figure 4](figures/fig_loss_v0_v1.png)
-*Figure 4. Training loss of act_v0 and act_v1 (100k steps, logged every 200 steps). The act_v6 curve (200k steps) is to be added: **[placeholder: `figures/placeholder_loss_v6.png`]**.*
+![Figure 4](figures/fig_loss_v0_v1_v6.png)
+*Figure 4. Training loss of act_v0, act_v1 (100k steps each) and act_v6 (200k steps), logged every 200 steps.*
 
 **(Optional) A complementary training path: checkpoint averaging.** Jackson re-recorded 200 episodes with the v6 recipe and retrained ACT from scratch (seed 42, 200k steps, same hyper-parameters). He then exported **avg003**, a weighted average of the 180k, 190k and 200k checkpoints (weights 0.2 / 0.3 / 0.5), with temporal-ensembling coefficient k = 0.003. The candidates were selected on a separate 20-episode development seed (73517). They were ranked by success first, then by the median completion time of successful episodes: 34.50 s for avg003 against 34.68 s for the single 200k checkpoint with k = 0.01. Weight averaging alone did not shorten the time; the speed-up appeared only with the lower k. In our paired evaluation on the corrected simulator (Section 4.2), avg003 and act_v6 cannot be separated, either by success or by completion time (median 36.98 s vs. 37.00 s).
 
@@ -266,7 +266,7 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 
 | Member | Responsibilities | Contribution |
 |---|---|---|
-| **TODO** (GitHub `remww`, Eric) | ACT main line: state-machine diagnosis and fixes, v0–v6 datasets, act_v6 training, inference ablations, coverage verification | **TODO**% |
+| Eric (GitHub `remww`) | ACT main line: state-machine diagnosis and fixes, v0–v6 datasets, act_v6 training, inference ablations, coverage verification | **TODO**% |
 | **TODO** (GitHub `mumi5487`, Jackson) | ACT reproduction from scratch, checkpoint averaging (avg003), corner re-recording, stress tests | **TODO**% |
 | 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection; first-frame stale-observation diagnosis; green-bridge grasp/COM diagnosis; published v2b dataset and checkpoint | **TODO**% |
 | **TODO** (GitHub `daniel1688tw`) | SmolVLA pipeline (cuRobo data, v5, v7 on v6 data) | **TODO**% |
