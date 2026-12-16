@@ -4,29 +4,23 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 18:25，第 21 次對話結束；使用者在，開新對話繼續等結果)
+## 最新 (2026-12-16 19:10，第 22 次對話進行中)
 
-**這次做了什麼** (細節 experiment_log §12.23)：
-- matcher_v1 定版 (epoch 39，沒看過的資料 100%)
-- vdiag 50 集 46/50：第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據
-- tower 比較：DINOv2 / SigLIP 逐物件或整張影像都遠低於逐物件結構 (90-100%)，換 tower 不是解法
-- act_match_ft_v1 (matcher_v1 起始，動作 + 配對 loss) 與 act_match_a0_v1 (隨機 matcher，只用動作 loss) 40k 都訓練完，l1 0.0221 / 0.0222，match_acc 都 1.000；a0 第 8k 步起 match_acc ≥ 0.999 = 結構讓端到端 ACT 只靠動作訊號就學會配對 (報告重點)。都已在 Windows `outputs/train/act_match_{ft,a0}_v1_40k_te` (te 0.01)
-- 修 bug：train_act_match 在 fork 前解碼影片留下 LeRobot decoder 快取 → worker 共用檔案位置，commit 9bedad3
-- 14:00-18:13 使用者要用電腦全部暫停；cperm 訓練停在 176.7k，`checkpoints/last` = 160k
+**這次做了什麼** (細節 experiment_log §12.24)：
+- **match_ft s42 seen 50/50** (act_cs_v1 12/50、csp 17/50，McNemar p < 0.001；Visual-CST v1 46/50 p 0.125；cst 50/50)。已報告使用者
+- 使用者決定：seed 123 主要結果先跑、cperm 後補；加做 proposal 的新顏色和「2 個積木同色」測試 (3 個同色不做，環境和資料不重做)
+- 新程式 (commit d4eb8d4)：`eval/toy_blocks_color_sorting_{novel,same_color}_eval.py`、rollout `--matcher_per_block`、`sorting.NOVEL_PALETTE`；pytest 202 過，**還沒在 sim 實跑過**
+- 離線預檢：matcher 對三角形用排除法，同色時三角形多半去空箱子 (逐積木三個全對只有 35%)。預測 sim 同色測試失敗集中在三角形
 
-**正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
-1. `chain_s42` (log `/c/pai/adv/chain_s42.log`，18:14 起)：**match_ft_40k_seen_s42 (18:16 開始，log `/c/pai/adv/match_ft_40k_seen_s42.log`，第一輪 4/4，估 19:20 完)** → 從 160k 接續 cperm 訓練到 300k (約 4.5 小時，log `outputs/train_act_csp_cperm_v1.log`) → cperm 到 Windows → cperm seen / heldout / cf → match_ft heldout / cf → matcherv1_cst seen / heldout → vcstfix seen / heldout / cf → match_a0 seen / heldout，印 `chain_s42 finished` (估 12-17 13:00)
-2. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_s42 → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-18 02:30，超過 12-17)
+**正在跑** (setsid，不要停；舊的 chain_s42 / chain_s123 已停用)：
+1. `chain_s123_main` (pid 3546403，log `/c/pai/adv/chain_s123_main.log`)：seed 123，match_ft / csp / vcstfix 各 seen + heldout (估 12-17 01:30)
+2. `chain_next` (pid 3570240，log `/c/pai/adv/chain_next.log`)：等上一條 → Windows pull → 新顏色 / 同色 / 同色真值對照 (估 04:45) → cperm 160k 接續到 300k (估 09:30) → cperm、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (估 12-17 晚上)
 
 **接下來**：
-1. match_ft s42 seen 結果出來**馬上報告使用者** (他最想知道新的 E2E ACT 有沒有改善)：比 act_cs_v1 12/50 (同資料 sorting_v1，主要對照)、csp 17/50、Visual-CST v1 46/50、cst 50/50；Wilson CI；McNemar (`raw/advanced/paired_stats.py`，jsonl 複製到 `outputs/rollout/fix/`)；`sorting_breakdown.py` 看每個積木。寫 §12.23、更新「每一組在測什麼」表
-2. 同時給使用者排程建議並讓他決定 (見下)
-3. s42 其餘結果、seed 123 主要結果 (Wilson CI + McNemar)；12-18 起寫報告
-
-**要使用者決定的事** (match_ft seen 結果出來後問；18:20 已跟他討論過)：
-- 問題：剩下的訓練只有 cperm (純端到端 csp + 顏色排列增強，無配對結構的對照組，回答「改善是結構還是增強」；act_match 的開頭影像也有顏色排列版本，所以有對照價值)。cperm 訓練 4.5 小時 + 3 rollout 約 3 小時，是 s123 拖到 12-18 的原因
-- 我的建議：match_ft 明顯改善 → 先跑 s123 主要結果 (match_ft、csp、vcstfix 的 seen / heldout)，cperm 有時間再補；沒改善 → cperm 更重要，照現在順序。不推薦用 cperm 160k 直接評估 (步數和其他 300k 不同，csp probe 200k→300k 還在進步)
-- 換順序的做法：在 cperm 訓練開始前或訓練中停掉 chain_s42 (訓練中就停 bash + 訓練程序，從最近的 20k 存檔接續)，另寫順序；chain_s123 等的是 `chain_(match2?|s42)\.sh`，換新名字要一起改
+1. 每組結果：jsonl 從 Windows `outputs/rollout/` 複製到 `outputs/rollout/fix/<名稱>.jsonl`，跑 sorting_breakdown / paired_stats，寫 §12.24，更新「每一組在測什麼」表
+2. 12-17 約 01:35 確認 chain_next 的 pull 和新顏色測試有正常啟動 (新設定第一次在 sim 跑；失敗會很快退出並繼續下一個，要補跑)；看錄影確認 4 種新顏色在畫面上分得開
+3. 同色測試若如預測失敗在三角形：問使用者要不要只重訓 matcher (加同色增強或縮小三角形區域)，不重錄
+4. 12-17 結束停止加實驗，12-18 起寫報告
 
 **陷阱**：
 - seed 42 是辨色器 / 讀取窗口的開發資料，主要結果用 seed 123
@@ -46,7 +40,7 @@
 
 ### Advanced 題目
 - bridge / cylinder / triangle 依序夾，6 色每集抽 3 色；3 箱位置固定、顏色另排；放進同色箱。heldout = 4 組保留的三色組合 (熟悉顏色的新組合，不叫 unseen color)
-- 我們是 proposal 的基本難度 (使用者 12-14)；proposal §6 的分布外顏色、同色測試先不做 (使用者 12-16)，報告寫成限制 / future work
+- 我們是 proposal 的基本難度 (使用者 12-14)；proposal §6 的新顏色、2 個積木同色測試已加做 (使用者 12-16 19:00)；3 個同色不做，寫成限制
 
 ### 每一組在測什麼 (修正後評估，seed 42，te k 0.01；jsonl 在 `outputs/rollout/fix/`)
 | 模型 | 方法 | seen | heldout | cf (60 集 / 20 場景) |
@@ -54,12 +48,12 @@
 | act_cs_v1 | 端到端，sorting_v1 300 場景 | 12/50 | 9/50 | - |
 | act_csp_v1 | 端到端，sorting_paired_v1 (100 場景 × 3 拉丁方陣) | 17/50 | 13/50 | 22/60，2/20 |
 | act_csp_aux_v2 | csp + aux loss | 17/50 | 12/50 | 23/60，2/20 |
-| act_csp_cperm_v1 | csp + 顏色排列增強 (端到端) | chain_s42 | | |
-| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | chain_s42 (第一個) | | |
-| act_match_a0_v1 | 同上但隨機 matcher、只用動作 loss (訓練 match_acc 1.000) | chain_s42 | | - |
-| matcher_v1 + act_cst | 學習式模組化 (hard 目標) | chain_s42 | | - |
+| act_csp_cperm_v1 | csp + 顏色排列增強 (端到端) | s123 (訓練待接續) | s123 | s123 |
+| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | **50/50** | s123 | s123 |
+| act_match_a0_v1 | 同上但隨機 matcher、只用動作 loss (訓練 match_acc 1.000) | s123 | s123 | - |
+| matcher_v1 + act_cst | 學習式模組化 (hard 目標) | 不跑了 (s42 取消) | - | - |
 | act_cst_v1 | state 加 9 維真值目標 (上限) | 50/50 | 50/50 | - |
-| Visual-CST v1 / v2 | 手寫辨色 + cst (模組化) | 46/50 / chain_s42 | 43/50 / chain_s42 | 57/60，17/20 / chain_s42 |
+| Visual-CST v1 / v2 | 手寫辨色 + cst (模組化) | 46/50 / s123 | 43/50 / s123 | 57/60，17/20 / - |
 
 ### 主要發現
 - 動作沒問題：cst 100%；Visual-CST v1 辨色全對的 146/146 集成功，失敗 = 渲染殘影造成的讀錯 (§12.22)
@@ -70,9 +64,9 @@
 ### 流程 (← 現在位置)
 1-12. 任務、資料、cs / csp / cst / aux2、Visual-CST v1、cf、公平 probe ✔
 13. 逐物件 probe、配對模組、殘影診斷、Visual-CST v2、dinov2、tower P3 ✔
-14. act_match ft / a0 訓練 ✔；cperm 訓練 160k (chain_s42 會接續)
-15. s42 評估 ← 進行中 (chain_s42，match_ft seen 第一個)
-16. seed 123 主要評估 ← 已排 (chain_s123)；12-17 結束停止加實驗
+14. act_match ft / a0 訓練 ✔；cperm 訓練 160k (chain_next 會接續)
+15. match_ft s42 seen 50/50 ✔ (其餘 s42 取消，改 s123)
+16. seed 123 主要評估 ← 進行中 (chain_s123_main)，再 proposal 測試 + cperm + 其餘 (chain_next)；12-17 結束停止加實驗
 17. 12-18 起寫報告
 
 ### 評估設計

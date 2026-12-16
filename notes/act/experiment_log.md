@@ -1575,3 +1575,13 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - a0 (只用動作 loss) 沒改色時逐積木只有 65% (訓練只要求排列正確)，改色後 67.5%，跑到空箱子的比例較低 (2.5-27.5%)
   - 預測：sim 同色測試的失敗會集中在三角形，去沒用到的箱子
 - 後續鏈 `raw/advanced/chain_next.sh`：等 chain_s123_main → Windows pull → 新顏色、同色、同色真值對照 → cperm 160k 接續到 300k → cperm seen / heldout、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (不再用開發用的 seed 42)
+- **match_ft_40k_seen_s42 完成 (18:16-19:05)：50/50 [92.9-100%]**，150 個積木全部放對，matcher 50/50 集全讀對 (`outputs/rollout/fix/match_ft_40k_seen_s42.jsonl`，Windows `outputs/rollout/20261216-181753.jsonl`)。和其他模型初始條件逐集相同 (50/50)，McNemar：
+
+| 對照 (seed 42 seen) | 對照成功 | 只有 match_ft 成功 / 只有對照成功 | exact p |
+|---|---|---|---|
+| act_cs_v1 (端到端，同資料) | 12/50 | 38 / 0 | < 0.001 |
+| act_csp_v1 (端到端，配對資料) | 17/50 | 33 / 0 | < 0.001 |
+| Visual-CST v1 | 46/50 | 4 / 0 | 0.125 |
+| act_cst_v1 (真值目標，上限) | 50/50 | 0 / 0 | 1.0 |
+
+  - 結論：配對結構放進網路後，端到端 ACT 從 24% 到 100%，和真值上限一樣；和 Visual-CST v1 的差距沒有統計顯著。限制：seed 42 是開發 seed、只有 seen；從真值目標策略微調、固定區域先驗。正式數字看 seed 123
