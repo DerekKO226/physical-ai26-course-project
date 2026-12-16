@@ -8,9 +8,9 @@
 
 site_name: Toy Blocks Collection with ACT
 site_description: TAICA 2026 Physical AI course project, Group 4. Simulation-based robot learning with Isaac Lab and LeRobot.
-site_url: https://derekko226.github.io/physical-ai26-course-project/
-repo_url: https://github.com/DerekKO226/physical-ai26-course-project
-repo_name: DerekKO226/physical-ai26-course-project
+site_url: https://derekko226.github.io/physical-ai26-course-project-group4/
+repo_url: https://github.com/DerekKO226/physical-ai26-course-project-group4
+repo_name: DerekKO226/physical-ai26-course-project-group4
 edit_uri: ""
 copyright: TAICA 2026 Physical AI, Group 4. Code under the MIT License.
 

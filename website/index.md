@@ -16,7 +16,7 @@ checkpoints each succeed in **250/250** paired episodes.
 
 [Read the report](report/entry_level_report.md){ .md-button .md-button--primary }
 [Evaluation results](report/data/eval/report.md){ .md-button }
-[Source code](https://github.com/DerekKO226/physical-ai26-course-project){ .md-button }
+[Source code](https://github.com/DerekKO226/physical-ai26-course-project-group4){ .md-button }
 
 ## Rollouts
 

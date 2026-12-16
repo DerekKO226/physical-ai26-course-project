@@ -90,7 +90,7 @@ test:
 # Runs MkDocs in a throwaway uv environment; nothing is added to .venv.
 MKDOCS = uv run --no-project --with-requirements requirements-docs.txt mkdocs
 
-# Live preview at http://127.0.0.1:8000/physical-ai26-course-project/
+# Live preview at http://127.0.0.1:8000/physical-ai26-course-project-group4/
 site-serve: check-uv
 	$(MKDOCS) serve
 
