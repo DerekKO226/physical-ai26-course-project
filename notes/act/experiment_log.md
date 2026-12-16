@@ -1608,3 +1608,19 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 開發用開局影像 (seed 7，不是評估的 42)：`outputs/cm_dev/{seen,novel,same2,same1}.npz` 各 60 張，離線測 matcher 用
 - 資料驗證：Color Assignment 軸加選填條件 `cp:minEpisodesPerAssignment` (60 種各 >= 2)，spec 在 `my_specs/color_matching/`
 - 01:56 第 23 次對話結束：錄製第 1 輪 4/4，`chain_cm_record` 和 `chain_cm_train` 在背景繼續
+
+### 12.26 第 24 次對話：錄製速度、配對模組提早試訓練 (12-17 01:56 起)
+
+- 錄製實測：每輪 2.8-3.2 分鐘，02:15 時 8 輪 32/32 成功；每集固定 2155 幀 (60 fps，約 36 秒)。估 04:10-04:20 錄完
+- **BlockMatcher 單獨試訓練** (只用前 20 集的影片、20 種配色；標籤由畫面色相讀出，因為錄製中的 parquet 還沒有檔尾；CPU，batch 8，`random_recolor` 0.8，只有配對 loss)，開發影像 (seed 7，各 60 張) 整場景全對的數量：
+
+| 步數 | seen | novel | same2 | same1 |
+|---|---|---|---|---|
+| 150 | 60 | 46 | 60 | 60 |
+| 1000 | 60 | 55 | 60 | 60 |
+| 4000 | 60 | 56 | 60 | 60 |
+
+  - 舊 matcher 的同色問題 (排除法) 已解決。novel 剩下的 4 個錯全是棕色積木選到橘箱 (信心 0.54-0.67)：棕和橘色相相同、只差亮度，而增強是整張影像同一個亮度
+  - **決定不為此改增強**：測試用的新顏色也是這 5 色，針對棕 / 橘調整等於拿測試顏色調模型。列為已知限制和失敗案例
+  - 範圍：這是單獨訓練的預覽，不是主模型；主模型裡的 matcher 要用 20k 存檔再測一次
+- 工具：`scripts/advanced/matcher_dev.py` (`eval` 測 ACT checkpoint 裡的 matcher，`fit` 單獨訓練)；試訓練腳本 `raw/advanced/partial_matcher_fit.py`
