@@ -35,7 +35,14 @@ parser.add_argument("root")
 parser.add_argument("--max_joint_jump", type=float, default=0.05)
 parser.add_argument("--max_hold", type=int, default=30, help="frames; longer static arm stretches are flagged")
 parser.add_argument("--paired", action="store_true", help="paired layouts (layout_repeats = 3), see the docstring")
+parser.add_argument("--matching", action="store_true", help="Toy Blocks Color Matching (group proposal setting)")
 args = parser.parse_args()
+BIN_HALF_XY = (BIN_HALF, BIN_HALF)
+if args.matching:
+    del PALETTE["cyan"]
+    HELDOUT = []
+    BINS = {"bin_1": (3.47, 0.70), "bin_2": (3.30, 0.70), "bin_3": (3.13, 0.70)}
+    BIN_HALF_XY = (0.055, 0.085)
 
 
 def read(sub):
@@ -60,7 +67,7 @@ def longest_hold(s, thr=0.003):
 
 data = read("data").sort_values("index")
 eps = read("meta/episodes").sort_values("episode_index")
-problems, starts, sets, holds, lengths, lights, targets = [], [], [], [], [], [], []
+problems, starts, sets, holds, lengths, lights, targets, cases = [], [], [], [], [], [], [], []
 for _, ep in eps.iterrows():
     e = int(ep.episode_index)
     d = data[data.episode_index == e]
@@ -90,16 +97,20 @@ for _, ep in eps.iterrows():
     sets.append(frozenset(block_set))
     task = ep.tasks[0]
     for b in BLOCKS:
-        if f"the {colors[b]} {b} into the {colors[b]} bin" not in task:
+        if args.matching:
+            if task != "pick up each block and place it into the box of the same color.":
+                problems.append(f"ep {e}: task text {task!r}")
+        elif f"the {colors[b]} {b} into the {colors[b]} bin" not in task:
             problems.append(f"ep {e}: task text does not match {colors[b]} {b}: {task!r}")
         end = np.asarray(d[f"object_position.{b}"].iloc[-1])
-        inside = [k for k, (x, y) in BINS.items() if abs(end[0] - x) < BIN_HALF and abs(end[1] - y) < BIN_HALF]
+        inside = [k for k, (x, y) in BINS.items() if abs(end[0] - x) < BIN_HALF_XY[0] and abs(end[1] - y) < BIN_HALF_XY[1]]
         if len(inside) != 1 or colors[inside[0]] != colors[b]:
             problems.append(f"ep {e}: {colors[b]} {b} ended at {np.round(end, 3)} (bins {inside})")
     starts.append(np.concatenate([np.asarray(d[f"object_position.{b}"].iloc[0])[:2] for b in BLOCKS]))
     lights.append(np.asarray(d["lighting.rect_light"].iloc[0], dtype=float))
     bin_of = {colors[k]: i for i, k in enumerate(BINS)}
     targets.append(tuple(bin_of.get(colors[b], -1) for b in BLOCKS))
+    cases.append(tuple(colors[b] for b in BLOCKS))
 
 starts = np.array(starts)
 groups = []  # lists of episode positions with the same start positions
@@ -134,7 +145,16 @@ else:
 
 print(f"{len(eps)} episodes, {len(data)} frames; length min/median/max {min(lengths)}/{int(np.median(lengths))}/{max(lengths)}")
 print(f"longest static arm stretch (frames): median {int(np.median(holds))}, max {max(holds)}")
-for n in (75, 150, len(sets)):
+if args.matching:
+    per_case = pd.Series([" ".join(c) for c in cases]).value_counts()
+    print(f"color-to-shape cases: {len(per_case)} / 60, per case min {per_case.min()} max {per_case.max()}")
+    per_bin = {b: np.bincount([t[i] for t in targets], minlength=3).tolist() for i, b in enumerate(BLOCKS)}
+    print("episodes per (block, target box):", per_bin)
+    xy = np.array(starts).reshape(-1, 3, 2)
+    print("start ranges (m):", {b: np.round([xy[:, i].min(0), xy[:, i].max(0)], 3).tolist() for i, b in enumerate(BLOCKS)})
+    if len(per_case) < 60 or per_case.min() < 2:
+        problems.append("not every color-to-shape case has 2 episodes")
+for n in () if args.matching else (75, 150, len(sets)):
     sub = sets[:n]
     counts = pd.Series([" ".join(sorted(s)) for s in sub]).value_counts()
     print(f"first {len(sub)} eps: {len(counts)} / 16 training color sets, per set min {counts.min()} max {counts.max()}")
