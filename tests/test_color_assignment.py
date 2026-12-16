@@ -116,6 +116,14 @@ def test_balanced_dataset_passes_and_counts(tmp_path: Path) -> None:
     assert [s.label for s in cov.req.color_sets if s.held_out] == ["blue + green"]
 
 
+def test_minimum_per_assignment(tmp_path: Path) -> None:
+    spec = SPEC.replace("cp:minEpisodesPerColorSet 1 .", "cp:minEpisodesPerColorSet 1 ;\n    cp:minEpisodesPerAssignment 1 .")
+    _, report = check(tmp_path, GOOD, spec)  # red+green and red+blue, each in both orders
+    assert report.passed, format_check(report)
+    _, report = check(tmp_path / "short", GOOD[:3], spec)  # red bridge + blue cylinder is missing
+    assert any("Assignment red bridge, blue cylinder has 0 episode(s)" in m for m in messages(report))
+
+
 def test_unseen_set_and_short_object_color_fail(tmp_path: Path) -> None:
     _, report = check(tmp_path, GOOD[:2])
     found = messages(report)

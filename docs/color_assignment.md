@@ -60,6 +60,8 @@ Over the dataset (Violation):
   `minEpisodesPerObjectColor` episodes;
 - each color set that is not held out has at least `minEpisodesPerColorSet`
   episodes (it is *seen*);
+- optionally (`minEpisodesPerAssignment`), every way to give the colors of such a set to the
+  objects has that many episodes (5 colors and 3 objects: 10 sets x 6 = 60 assignments)
 - a held-out color set has no episode.
 
 When the spec is loaded, every combination of palette colors with one color

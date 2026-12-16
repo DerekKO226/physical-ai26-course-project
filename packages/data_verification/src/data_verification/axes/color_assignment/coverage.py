@@ -74,6 +74,8 @@ class Requirement:
     """Every combination of palette colors, one per object, held-out ones marked (derived at spec load)."""
     min_object_color: int
     min_color_set: int
+    min_assignment: int | None = None
+    """Episodes each color-to-object assignment of every color set needs; None: not checked."""
 
     @property
     def items(self) -> list[Item]:
@@ -157,6 +159,7 @@ def requirements(graph: Graph, dataset: URIRef) -> list[Requirement]:
                 Requirement(
                     req, objects, containers, sorted(palette, key=lambda c: c.name), sorted(sets, key=lambda s: s.label),
                     int(graph.value(req, CP.minEpisodesPerObjectColor)), int(graph.value(req, CP.minEpisodesPerColorSet)),
+                    None if graph.value(req, CP.minEpisodesPerAssignment) is None else int(graph.value(req, CP.minEpisodesPerAssignment)),
                 )
             )
     return result
@@ -235,6 +238,19 @@ class RequirementCoverage:
     set_counts: Counter
     """color set label -> episodes."""
     episodes: int
+    assignment_counts: Counter = field(default_factory=Counter)
+    """colors of the objects, in the order of ``req.objects`` -> episodes."""
+
+    def short_assignments(self) -> dict[tuple[str, ...], int]:
+        """The assignments (of color sets that are not held out) with too few episodes."""
+        if self.req.min_assignment is None:
+            return {}
+        return {a: self.assignment_counts[a] for a in expected_assignments(self.req) if self.assignment_counts[a] < self.req.min_assignment}
+
+
+def expected_assignments(req: Requirement) -> list[tuple[str, ...]]:
+    """Every way to give a color set that is not held out to the objects."""
+    return [p for s in req.color_sets if not s.held_out for p in itertools.permutations(sorted(s.colors))]
 
 
 @dataclass
@@ -272,6 +288,18 @@ class ColorAssignmentCheck(AxisCheck):
                     [f"{seen}/{allowed} color sets seen; {len(r.color_sets) - allowed} held out; {cov.episodes} episodes"],
                 )
             )
+            if r.min_assignment is not None:
+                expected = expected_assignments(r)
+                counts = [cov.assignment_counts[a] for a in expected]
+                met = len(expected) - len(cov.short_assignments())
+                tables.append(
+                    ReportTable(
+                        "Color Assignment: episodes per color-to-object assignment",
+                        ["Assignments", "Needed each", "Fewest", "Most", "Met"],
+                        [[str(len(expected)), str(r.min_assignment), str(min(counts)), str(max(counts)), f"{met}/{len(expected)}"]],
+                        [f"an assignment gives the colors of a set to {', '.join(o.name for o in r.objects)}"],
+                    )
+                )
         return tables
 
     def lines(self) -> list[str]:
@@ -303,6 +331,7 @@ def check_color_assignment(graph: Graph, dataset: URIRef, axis: str) -> ColorAss
         names = [i.name for i in req.items]
         object_counts = {name: Counter() for name in names}
         set_counts: Counter = Counter()
+        assignment_counts: Counter = Counter()
         problems: dict[str, list[int]] = {}
         for index in sorted(episodes):
             a = assignment(req, owner_colors(graph, episodes[index]), texts.get(index), check_text=True)
@@ -314,7 +343,14 @@ def check_color_assignment(graph: Graph, dataset: URIRef, axis: str) -> ColorAss
             colors = a.object_set(req)
             if colors is not None:
                 set_counts[" + ".join(sorted(colors))] += 1
-        result.coverage.append(RequirementCoverage(req, object_counts, set_counts, len(episodes)))
+                assignment_counts[tuple(a.colors[o.name] for o in req.objects)] += 1
+        coverage = RequirementCoverage(req, object_counts, set_counts, len(episodes), assignment_counts)
+        result.coverage.append(coverage)
+        for colors, n in sorted(coverage.short_assignments().items()):
+            text = ", ".join(f"{color} {o.name}" for color, o in zip(colors, req.objects))
+            result.findings.append(
+                Finding("Violation", f"Assignment {text} has {n} episode(s); needs at least {req.min_assignment}", [str(req.iri)], axis)
+            )
 
         for problem, indices in sorted(problems.items()):
             result.findings.append(

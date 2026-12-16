@@ -64,7 +64,8 @@ cp:ColorAssignmentRequirement a owl:Class ;
         [ a owl:Restriction ; owl:onProperty cp:hasPaletteColor ; owl:someValuesFrom cp:PaletteColor ] ,
         [ a owl:Restriction ; owl:onProperty cp:excludesColorSet ; owl:allValuesFrom cp:ColorSet ] ,
         [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerObjectColor ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ,
-        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerColorSet ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerColorSet ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerAssignment ; owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
     rdfs:label "Color Assignment Requirement"@en ;
     cp:starGenFactor "manipulated object color, container color" ;
     rdfs:comment "The objects whose colors change, the containers that take the same colors, the palette, the held-out color sets, and the minimum episodes per object color and per color set."@en .
@@ -143,3 +144,7 @@ cp:minEpisodesPerColorSet a owl:DatatypeProperty ;
     rdfs:range xsd:positiveInteger ;
     rdfs:label "minimum episodes per color set"@en ;
     rdfs:comment "Dataset episodes every color set that is not held out needs to be seen."@en .
+cp:minEpisodesPerAssignment a owl:DatatypeProperty ;
+    rdfs:range xsd:positiveInteger ;
+    rdfs:label "minimum episodes per assignment"@en ;
+    rdfs:comment "Optional. Dataset episodes needed by every way to give the colors of a color set (not held out) to the task objects, e.g. 10 sets x 6 = 60 assignments for 5 colors and 3 objects."@en .

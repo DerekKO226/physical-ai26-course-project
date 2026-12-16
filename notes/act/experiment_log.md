@@ -1590,3 +1590,20 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 23:45 使用者說可以繼續，兩條鏈重啟 (match_ft s123 seen 已完成，跳過)；match_ft s123 heldout 23:48 從頭跑
 - **match_ft_40k_heldout_s123 完成 (12-16 23:48 - 12-17 00:30)：50/50 [92.9-100%]**，150 個積木全部放對，matcher 50/50 集全讀對 (Windows `outputs/rollout/20261216-234903.jsonl`)。沒看過的三色組合沒有掉分；對照 (csp / vcstfix，同 seed) 還在跑
 - 01:10 csp_300k_seen_s123 進行中 (前 28 集 10/28)。失敗的集會跑滿 60 秒，csp 每組約 65 分鐘 (match_ft 約 42 分鐘)，整體時程延到 12-17 約 20:30。監測和收結果的腳本存成 `raw/advanced/watch_chain.sh`、`collect_result.sh`。第 22 次對話 01:15 結束
+- 12-17 01:33 **csp_300k_seen_s123 完成：17/50 [22.4-47.8%]** (Windows `outputs/rollout/20261217-003404.jsonl`)，同場景 match_ft 50/50，只有 match_ft 成功 33 集、只有 csp 成功 0 集，McNemar p < 0.001。這是舊設定 (基本難度) 最後一個 rollout，其餘 (csp heldout、vcstfix、新顏色 / 同色、cperm 續訓、a0、cf、cst) 依使用者決定取消
+
+### 12.25 第 23 次對話：改成和 proposal 一樣的設定 (12-17 01:17 起；使用者同意)
+
+- **使用者決定**：12-19 中午要大致做完，改用 proposal (`docs/Group4_advanced_proposal.pdf`) 的設定，能做多少算多少；非必要的不做。簡化：全部用 state machine 錄 (沒有 10% 遙控)、180 集一次錄完 (沒有看結果再補的第二輪)、SmolVLA 不在我們範圍
+- 新任務 `HCIS-ToyBlocksColorMatching-SingleArm-v0` (`tasks/toy_blocks_color_matching/`)：自製桌面場景 (桌、地面、一盞 RectLight)、箱 14 x 20 x 8 cm 三個並排 (間距 3 cm，基座前 35 cm)、bridge 6.4 x 4.8 x 4.8、cylinder 直徑 3.6 長 7.2、triangle 邊 5 厚 3.5 cm；訓練 5 色 (紅藍綠黃紫)、新顏色 5 色 (橘青粉紅棕白)；固定任務文字；光照 4500-5500 / 5300-5900 K；成功範圍 = 箱內各邊縮 1 cm、高度低於箱口
+  - 顏色不是隨機抽，而是排程 (`matching.color_case`)：60 種「組合 x 分配」輪完才重複，重複時箱子循環移一格，180 集 = 每種 3 集、每個積木去每個箱子各一次；評估 50 集時各顏色組合次數平均
+  - 4 個評估檔 `eval/toy_blocks_color_matching_{seen,novel,same2,same1}_eval.py`，位置範圍和訓練相同 (±5 cm)，seed 42、各 50 集
+- State machine：手指沿 y 夾，三種形狀在箱內沿 20 cm 邊各有固定位置 (bridge 遠端、cylinder 中間、triangle 近端)，所以 3 個同色也放得進一箱 (same1 診斷 4/4)。hover、搬運各縮短到 150 步
+  - 積木起點 y 0.93 時 13/16：3 次失敗都是起點 y < 0.89，手掌下降時碰到 8 cm 高的箱緣 (閉合前手高 12.7-13.1 cm，正常 10.5)。移到 y 0.96 (基座前 56-66 cm，proposal 預期 50-65) 後 **16/16**
+- 錄製加速：cherry-pick 組員 DerekKO226 的 `3df6011` (PNG 背景寫入、影片平行編碼)，180 集從約 6 小時降到約 2 小時。01:51 開始錄 `matching_v1` (seed 11、4 env)
+- **模型** (`train_act_match.py`)：
+  - 主模型 `act_cm_match_v1`：`--matcher block` (`color_matcher.BlockMatcher`)，逐積木各自對三個箱子 softmax，loss 和讀法都沒有一對一限制 (§12.24 發現舊 matcher 對三角形用排除法，同色必錯)；物件視窗由場景幾何算出，視窗內用學出來的 saliency 找物件像素。ACT 和 matcher 一起**從頭訓練** (舊 match_ft 是從真值目標策略微調)，動作 loss + 配對 loss，200k 步
+  - 對照 `act_cm_plain_v1`：一般 ACT，同資料、同增強、同步數
+  - 兩者都用 `random_recolor` (80% 樣本，整張影像同一個隨機色相旋轉 + 飽和度 + 亮度)：同色關係不變，但顏色身分沒有用。報告要寫清楚：訓練示範只有 5 色，但增強會產生其他色相，所以「新顏色」是沒有示範過，不是像素上完全沒出現過
+- 開發用開局影像 (seed 7，不是評估的 42)：`outputs/cm_dev/{seen,novel,same2,same1}.npz` 各 60 張，離線測 matcher 用
+- 資料驗證：Color Assignment 軸加選填條件 `cp:minEpisodesPerAssignment` (60 種各 >= 2)，spec 在 `my_specs/color_matching/`

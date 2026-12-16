@@ -1,0 +1,27 @@
+# Toy Blocks Color Matching (group proposal, section 4): 5 training colors, 10 color sets x 6 assignments = 60 cases,
+# each in at least 2 episodes. The task text names no color, so the blocks have no cp:phrase.
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:color_assignment_axis a cp:ColorAssignmentAxis ; cp:hasRequirement spec:matching_colors .
+
+spec:matching_colors a cp:ColorAssignmentRequirement ;
+    cp:hasTaskObject spec:bridge , spec:cylinder , spec:triangle ;
+    cp:hasContainer spec:bin_1 , spec:bin_2 , spec:bin_3 ;
+    cp:hasPaletteColor spec:red , spec:yellow , spec:green , spec:blue , spec:purple ;
+    cp:minEpisodesPerObjectColor 24 ;  # 60 cases x 2 episodes / 5 colors
+    cp:minEpisodesPerColorSet 12 ;     # 6 assignments x 2
+    cp:minEpisodesPerAssignment 2 .
+
+spec:bridge a cp:TaskObject ; cp:name "bridge" .
+spec:cylinder a cp:TaskObject ; cp:name "cylinder" .
+spec:triangle a cp:TaskObject ; cp:name "triangle" .
+spec:bin_1 a cp:TaskObject ; cp:name "bin_1" .
+spec:bin_2 a cp:TaskObject ; cp:name "bin_2" .
+spec:bin_3 a cp:TaskObject ; cp:name "bin_3" .
+
+spec:red a cp:PaletteColor ; cp:colorName "red" ; cp:colorR 0.75 ; cp:colorG 0.04 ; cp:colorB 0.04 .
+spec:yellow a cp:PaletteColor ; cp:colorName "yellow" ; cp:colorR 0.85 ; cp:colorG 0.65 ; cp:colorB 0.02 .
+spec:green a cp:PaletteColor ; cp:colorName "green" ; cp:colorR 0.05 ; cp:colorG 0.50 ; cp:colorB 0.06 .
+spec:blue a cp:PaletteColor ; cp:colorName "blue" ; cp:colorR 0.04 ; cp:colorG 0.12 ; cp:colorB 0.80 .
+spec:purple a cp:PaletteColor ; cp:colorName "purple" ; cp:colorR 0.42 ; cp:colorG 0.06 ; cp:colorB 0.62 .

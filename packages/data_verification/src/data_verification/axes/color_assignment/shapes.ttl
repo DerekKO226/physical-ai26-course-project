@@ -70,6 +70,7 @@ cp:ColorAssignmentRequirementShape a sh:NodeShape ;
     sh:property [ sh:path cp:excludesColorSet ; sh:class cp:ColorSet ] ;
     sh:property [ sh:path cp:minEpisodesPerObjectColor ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
     sh:property [ sh:path cp:minEpisodesPerColorSet ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path cp:minEpisodesPerAssignment ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
     sh:property [
         sh:path [ sh:inversePath cp:hasRequirement ] ; sh:maxCount 1 ;
         sh:message "Requirement is linked from more than one axis (cp:hasRequirement); give each axis its own requirement" ;

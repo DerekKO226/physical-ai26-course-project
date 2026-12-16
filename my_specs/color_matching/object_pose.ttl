@@ -1,0 +1,26 @@
+# Toy Blocks Color Matching: every block's start range (+-5 cm), 3 x 3 cells, at least 5 episodes each (group proposal).
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:object_pose_axis a cp:ObjectPoseAxis ; cp:hasRequirement spec:bridge_requirement , spec:cylinder_requirement , spec:triangle_requirement .
+
+spec:bridge_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:bridge ; cp:hasAreaConfiguration spec:bridge_area ; cp:minEpisodesPerCell 5 .
+spec:bridge a cp:TaskObject ; cp:name "bridge" .
+spec:bridge_area a cp:AreaConfiguration ; cp:hasCoverageGrid spec:bridge_grid ;
+    cp:areaXMin 3.38 ; cp:areaXMax 3.48 ; cp:areaYMin 0.91 ; cp:areaYMax 1.01 .
+spec:bridge_grid a cp:CoverageGrid ; cp:numCellW 3 ; cp:numCellH 3 .
+
+spec:cylinder_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:cylinder ; cp:hasAreaConfiguration spec:cylinder_area ; cp:minEpisodesPerCell 5 .
+spec:cylinder a cp:TaskObject ; cp:name "cylinder" .
+spec:cylinder_area a cp:AreaConfiguration ; cp:hasCoverageGrid spec:cylinder_grid ;
+    cp:areaXMin 3.25 ; cp:areaXMax 3.35 ; cp:areaYMin 0.91 ; cp:areaYMax 1.01 .
+spec:cylinder_grid a cp:CoverageGrid ; cp:numCellW 3 ; cp:numCellH 3 .
+
+spec:triangle_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:triangle ; cp:hasAreaConfiguration spec:triangle_area ; cp:minEpisodesPerCell 5 .
+spec:triangle a cp:TaskObject ; cp:name "triangle" .
+spec:triangle_area a cp:AreaConfiguration ; cp:hasCoverageGrid spec:triangle_grid ;
+    cp:areaXMin 3.12 ; cp:areaXMax 3.22 ; cp:areaYMin 0.91 ; cp:areaYMax 1.01 .
+spec:triangle_grid a cp:CoverageGrid ; cp:numCellW 3 ; cp:numCellH 3 .

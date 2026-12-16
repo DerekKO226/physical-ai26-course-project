@@ -4,52 +4,25 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-17 01:15，第 22 次對話結束；使用者開新對話繼續監測)
+## 最新 (2026-12-17 02:00，第 23 次對話進行中)
 
-**這次的結果** (細節 experiment_log §12.24)：
+**方向改變 (使用者 12-17 01:17 決定)**：12-19 中午要大致做完；改用 proposal 的設定重做，能做多少算多少，非必要不做。舊設定 (color sorting) 停在這裡，當作報告的基本難度。細節 experiment_log §12.25。
 
-| match_ft (結構化端到端 ACT) | 成功率 | 對照 |
-|---|---|---|
-| s42 seen | **50/50** | act_cs_v1 12/50、csp 17/50 (McNemar p < 0.001)；Visual-CST v1 46/50 (p 0.125)；cst 50/50 |
-| s123 seen | **50/50** | csp 進行中 (01:10 時 10/28)、vcstfix 排隊中 |
-| s123 heldout | **50/50** | csp、vcstfix 排隊中 |
+**舊設定最後結果 (seed 123)**：match_ft seen 50/50、heldout 50/50；csp (一般端到端 ACT) seen 17/50 (McNemar p < 0.001)
 
-- 使用者決定 (12-16 19:00)：seed 123 主要結果先跑、cperm 後補；加做 proposal 的「新顏色」和「2 個積木同色」測試 (3 個同色不做，環境和資料不重做)
-- 新程式 (commit d4eb8d4)：`eval/toy_blocks_color_sorting_{novel,same_color}_eval.py`、rollout `--matcher_per_block`、`sorting.NOVEL_PALETTE`；pytest 202 過，**還沒在 sim 實跑過**
-- 離線預檢：matcher 判斷三角形多半靠排除法 (去沒人用的箱子)，同色時三個積木全對只有 35%，錯的全是三角形。預測 sim 同色測試失敗集中在三角形
-- 已教使用者怎麼向組員說明 (先比對顏色再動作；要提醒的限制：三角形排除法、從真值目標策略微調 + 固定區域、結構和換色增強的貢獻要等 cperm)
-
-**正在跑** (setsid，不要停；第 22 次對話的監測已關掉，**新對話要重新接**)：
-1. `chain_s123_main` (pid 3668354，log `/c/pai/adv/chain_s123_main.log`)：csp seen (00:33 開始) → csp heldout → vcstfix seen / heldout (估 04:20)
-2. `chain_next` (pid 3668403，log `/c/pai/adv/chain_next.log`)：等上一條 → Windows pull → match_ft 新顏色 → match_ft 同色 (per-block) → cst 同色真值對照 (估 07:15) → cperm 160k 接續到 300k (估 11:45，log `outputs/train_act_csp_cperm_v1.log`) → cperm seen / heldout → a0 seen / heldout → cf match_ft / csp / cperm → cst seen / heldout，全部 seed 123 (估 20:30)
-- 時間依據：成功率高的組約 45 分鐘，csp 這種常失敗的組約 65 分鐘
-
-**監測與收結果的工具** (`notes/act/raw/advanced/`)：
-- `watch_chain.sh <鏈 log> <鏈 pid> <要等的組名>`：該組跑完、出錯、鏈消失、25 分鐘沒動靜時結束並印出原因。用背景執行，例：`bash notes/act/raw/advanced/watch_chain.sh /c/pai/adv/chain_s123_main.log 3668354 csp_300k_seen_s123`。cperm 訓練期間鏈 log 不會動，會誤報停滯，那段改看訓練 log
-- `collect_result.sh <組名...>`：jsonl 複製到 `outputs/rollout/fix/<組名>.jsonl`，印每個積木的結果和失敗集；配對比較再用 `paired_stats.py`
+**正在跑** (setsid，不要停)：
+1. `chain_cm_record.sh` (log `/c/pai/adv/chain_cm_record.log`、錄製 log `gen_cm_v1.log`)：錄 `matching_v1` 180 集，01:51 開始，估 03:45
+2. `chain_cm_train.sh` (log `/c/pai/adv/chain_cm_train.log`)：等錄完 → 檢查資料 (要 OK 才繼續) → 訓練主模型 `act_cm_match_v1` 200k (log `outputs/train_act_cm_match_v1.log`) → 4 種測試 (`cm_match_{seen,novel,same2,same1}_s42`) → 對照 `act_cm_plain_v1` 200k → 4 種測試
+- 訓練約 7-8 steps/s → 每個模型約 7 小時；每組測試約 45 (多半成功) - 65 分鐘 (多半失敗)
 
 **接下來**：
-1. csp / vcstfix s123 跑完：和 match_ft 逐集比較 (McNemar)，給使用者 seed 123 完整比較表；寫 §12.24，更新下面「每一組在測什麼」表
-2. chain_next 開始時 (估 04:20) 確認 pull 成功、新顏色測試正常啟動；新設定失敗會很快退出並繼續下一組，要修好補跑。看錄影 (Windows `outputs/video/match_ft_{novel,same2}_s123`) 確認 4 種新顏色在畫面上分得開
-3. 同色測試若如預測失敗在三角形：問使用者要不要只重訓 matcher (加同色增強或縮小三角形區域)，不重錄資料。若 cst 真值對照也失敗，就是動作 / 箱子大小的問題
-4. 12-17 結束停止加實驗 (來不及就先砍 cst、cf csp)；12-18 起寫報告
+1. 錄完：跑 ontology 驗證 (`my_specs/color_matching/*.ttl`)；離線測 matcher (`outputs/cm_dev/*.npz`，seed 7)
+2. 主模型 4 種測試結果 → 失敗分析 (分選錯箱子 / 抓取 / 掉落 / 逾時)
+3. 訓練期間寫報告初稿 (英文，spec §6.3)
 
-**暫停 / 重啟**：先停兩條鏈的 bash，再到 Windows 端 `taskkill /PID <sim 的 cmd.exe> /T /F`。重啟時先把舊鏈 log 和沒跑完那組的 log 改名，再跑下面兩行 (跑完的組自動跳過)：
-```
-setsid nohup /c/pai/adv/chain_s123_main.sh 1 > /c/pai/adv/chain_s123_main.log 2>&1 < /dev/null &
-setsid nohup /c/pai/adv/chain_next.sh <上一條的 pid> > /c/pai/adv/chain_next.log 2>&1 < /dev/null &
-```
+**陷阱**：4 env rollout / 錄製不能和訓練同時跑；評估 seed 42 不拿來調整模型，開發用 seed 7；本機有未 push 的 commit (9bedad3 起)，push 要先問
 
-**陷阱**：
-- seed 42 是辨色器 / 讀取窗口的開發資料，主要結果用 seed 123
-- 等待迴圈不要用 `pgrep -f` 比對會出現在自己命令列裡的字串 (會比對到自己)；用 `kill -0 <pid>` 或 log 關鍵字
-- 自訂訓練腳本若在 fork DataLoader 前用 LeRobotDataset 解碼影片，要清 `lerobot.datasets.video_utils._default_decoder_cache`
-- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env sim 啟動時可能讓訓練 `CUDA error: unknown error` (12-16 11:49)；不同 `--num_envs` 初始條件不同，不能配對
-- matcher .pt 在 outputs/ (不進 git)；改 rollout.py 後要 Windows pull
-- act_match 從 act_cst_v1 (真值目標訓練) 微調，固定區域是人給的空間先驗，報告要寫清楚
-- 本機有未 push 的 commit (9bedad3 起)，push 要先問
-
-## 計畫全貌
+## 計畫全貌 (以下是舊設定 color sorting 的紀錄；新設定見上面「最新」和 §12.25)
 
 ### 目標與時程
 - NYCU Physical AI 期末專題 (spec `docs/Course Project Spec.pdf`，評分 §6：Advanced 沒有成功率門檻，看設計、分析、失敗案例、限制、可重現性；Entry 報告 + 海報 100%，Advanced 最多 +20%)；報告 12-22 截止，英文 ≤ 15 頁，結構照 spec §6.3。我們負責 ACT，組員的事不用管
