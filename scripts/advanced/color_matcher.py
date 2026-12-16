@@ -128,7 +128,7 @@ class ColorMatcher(nn.Module):
 # Front camera of toy_blocks_color_matching_env_cfg.py: eye, target, focal length in pixels.
 CM_EYE, CM_TARGET, CM_FOCAL = (3.3, 2.30, 1.25), (3.3, 0.80, 0.47), 80 / 38.11 * W
 CM_TABLE_Z = 0.364
-CM_BLOCK_XY = {"bridge": (3.43, 0.93), "cylinder": (3.30, 0.93), "triangle": (3.17, 0.93)}
+CM_BLOCK_XY = {"bridge": (3.43, 0.96), "cylinder": (3.30, 0.96), "triangle": (3.17, 0.96)}
 CM_BIN_XY = {"bin_1": (3.47, 0.70), "bin_2": (3.30, 0.70), "bin_3": (3.13, 0.70)}
 
 

@@ -32,11 +32,12 @@ ROBOT_POS = (3.3, 0.35, 0.28)  # the robot faces +y
 TABLE_TOP_Z = 0.364
 
 # Block centers, a few mm above the table. The blocks' long sides lie along world x and their narrow sides along y
-# (the fingers close along y). 13 cm apart, so that the +-5 cm ranges do not overlap. 58 cm in front of the robot base.
+# (the fingers close along y). 13 cm apart, so that the +-5 cm ranges do not overlap. 61 cm in front of the robot
+# base: nearer than y = 0.90 the hand comes down on the rim of the boxes (diagnose cm2, 3 of 16 episodes).
 BLOCK_START_POS: dict[str, tuple[float, float, float]] = {
-    "bridge": (3.43, 0.93, TABLE_TOP_Z + 0.024 + 0.003),
-    "cylinder": (3.30, 0.93, TABLE_TOP_Z + 0.018 + 0.003),
-    "triangle": (3.17, 0.93, TABLE_TOP_Z + 0.0217 + 0.003),
+    "bridge": (3.43, 0.96, TABLE_TOP_Z + 0.024 + 0.003),
+    "cylinder": (3.30, 0.96, TABLE_TOP_Z + 0.018 + 0.003),
+    "triangle": (3.17, 0.96, TABLE_TOP_Z + 0.0217 + 0.003),
 }
 # Box floor centers: a row along x, 14 cm wide boxes with 3 cm gaps, 35 cm in front of the robot base.
 BIN_POS: dict[str, tuple[float, float, float]] = {
