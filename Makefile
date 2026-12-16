@@ -3,7 +3,8 @@
 	install-sim launch-sim \
 	build-isaaclab launch-isaaclab \
 	launch-isaaclab-glowsai-4090 launch-isaaclab-glowsai-l40s \
-	check-isaaclab-gpu fix-perms
+	check-isaaclab-gpu fix-perms \
+	site-serve site-build
 
 # ---- Config ------------------------------------------------------------------
 IMAGE          ?= leisaac-isaaclab:latest
@@ -84,6 +85,18 @@ test:
 		tests/test_rollout_comparison.py \
 		tests/test_image_augmentation_and_object_property.py \
 		tests/test_episode_buffers.py
+
+# ---- Project website (mkdocs.yml, published by .github/workflows/pages.yml) --
+# Runs MkDocs in a throwaway uv environment; nothing is added to .venv.
+MKDOCS = uv run --no-project --with-requirements requirements-docs.txt mkdocs
+
+# Live preview at http://127.0.0.1:8000/physical-ai26-course-project/
+site-serve: check-uv
+	$(MKDOCS) serve
+
+# Static site in site/, the same build as CI.
+site-build: check-uv
+	$(MKDOCS) build --strict
 
 # Interactive shell with .venv active (exit to leave).
 launch-gen:

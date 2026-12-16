@@ -1,0 +1,4 @@
+# Project website (mkdocs.yml). Not part of the uv workspace:
+# `make site-serve` / `make site-build` run it in a throwaway uv environment.
+mkdocs>=1.6,<2
+mkdocs-material>=9.6,<10

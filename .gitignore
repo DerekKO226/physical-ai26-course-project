@@ -42,3 +42,6 @@ stores/*
 # Private external task files
 private_tasks/*
 !private_tasks/.gitkeep
+
+# Project website build output (make site-build)
+site/

@@ -1,0 +1,24 @@
+/* Rollout videos on the home page: one large episode, then two side by side
+   (one per row on phones). */
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.md-typeset .video-main,
+.md-typeset .video-grid figure {
+  margin: 0 0 1rem;
+  width: 100%;
+}
+.video-main video,
+.video-grid video {
+  width: 100%;
+  border-radius: 0.2rem;
+  background: #000;
+}
+
+/* Report figures are wide; keep them inside the content column. */
+.md-typeset img {
+  max-width: 100%;
+  height: auto;
+}

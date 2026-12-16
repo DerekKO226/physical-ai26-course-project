@@ -1,0 +1,110 @@
+# Project website, published to GitHub Pages by .github/workflows/pages.yml.
+# Build locally with `make site-serve` (live preview) or `make site-build`.
+#
+# website/ is the site source. website/report and website/guide are symlinks
+# to report/ and docs/, so the Markdown is written once and shown both on
+# GitHub and on the site. scripts/mkdocs_hooks.py rewrites links that point
+# outside the site to GitHub.
+
+site_name: Toy Blocks Collection with ACT
+site_description: TAICA 2026 Physical AI course project, Group 4. Simulation-based robot learning with Isaac Lab and LeRobot.
+site_url: https://derekko226.github.io/physical-ai26-course-project/
+repo_url: https://github.com/DerekKO226/physical-ai26-course-project
+repo_name: DerekKO226/physical-ai26-course-project
+edit_uri: ""
+copyright: TAICA 2026 Physical AI, Group 4. Code under the MIT License.
+
+docs_dir: website
+site_dir: site
+
+hooks:
+  - scripts/mkdocs_hooks.py
+
+# Files under the symlinked folders that are not pages of the site.
+exclude_docs: |
+  **/__pycache__/
+  report/.gitignore
+  report/REMOTE_TESTS.md
+  report/incoming/
+  report/scripts/
+  report/specs/
+  report/figures/placeholder_*
+  report/data/**
+  !report/data/eval/report.md
+
+nav:
+  - Home: index.md
+  - Report:
+      - Entry Level Report: report/entry_level_report.md
+      - Paired Evaluation Results: report/data/eval/report.md
+  - Course Docs:
+      - Getting Started: guide/getting_started.md
+      - Data Collection: guide/data_collection.md
+      - Dataset Visualizer: guide/lerobot_dataset_visualizer.md
+      - Data Verification:
+          - Overview: guide/data_verification.md
+          - "Object Poses: Object Position": guide/object_pose.md
+          - "Image Augmentations: Lighting": guide/image_augmentation.md
+          - "Object Properties: Referencing by Color": guide/object_property.md
+      - LeRobot Training: guide/lerobot_training.md
+      - Rollout: guide/rollout.md
+      - Adding a New Task: guide/adding_new_task.md
+
+theme:
+  name: material
+  language: en
+  icon:
+    logo: material/robot-industrial
+    repo: fontawesome/brands/github
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+extra_css:
+  - assets/stylesheets/extra.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
