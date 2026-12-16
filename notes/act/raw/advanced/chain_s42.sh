@@ -6,7 +6,8 @@
 #  2. cperm 300k -> Windows (te 0.01)
 #  3. s42 rollouts, 4 env: match_ft seen FIRST, then cperm seen / heldout / cf, then the rest of chain_match2:
 #     match_ft heldout / cf, matcherv1_cst seen / heldout, vcstfix seen / heldout / cf, match_a0 seen / heldout
-# Ends with "chain_s42 finished".
+# 14:20 (after the 14:00 pause): match_ft seen now runs BEFORE resuming the cperm training (GPU is free; pass a dead
+# pid, e.g. 1). Ends with "chain_s42 finished".
 TRAIN_PID=$1
 W=/c/pai/physical-ai26-course-project
 cd /home/eric/VSCode/Physical-AI/Final_Project/physical-ai26-course-project || exit 1
@@ -47,6 +48,20 @@ json.dump(c, open(p, "w"), indent=4); print(p, "te", c["temporal_ensemble_coeff"
 PY
 }
 
+B4="scripts\rollout.py --policy_type=lerobot-act --device=cuda --enable_cameras --step_hz 0 --seed 42 --num_envs 4"
+SEEN=--task=eval/toy_blocks_color_sorting_eval.py
+HELD=--task=eval/toy_blocks_color_sorting_heldout_eval.py
+CF=--task=eval/toy_blocks_color_sorting_counterfactual_eval.py
+CST=--policy_checkpoint_path=outputs/train/act_cst_v1_300k_te/pretrained_model
+MFT="--policy_checkpoint_path=outputs/train/act_match_ft_v1_40k_te/pretrained_model --matcher_target=outputs/train/act_match_ft_v1_40k_te/pretrained_model --matcher_soft"
+MA0="--policy_checkpoint_path=outputs/train/act_match_a0_v1_40k_te/pretrained_model --matcher_target=outputs/train/act_match_a0_v1_40k_te/pretrained_model --matcher_soft"
+CPM=--policy_checkpoint_path=outputs/train/act_csp_cperm_v1_300k_te/pretrained_model
+V="$CST --visual_sorting_target=scripts/advanced/visual_sorting_target_model.npz"
+
+# 14:20 restart after the user paused everything at 14:00: GPU is free, so match_ft s42 seen runs before the
+# cperm training resumes (user wants the E2E ACT answer first)
+sim match_ft_40k_seen_s42 "$B4 --eval_rounds=50 $SEEN $MFT"
+
 ok_cperm=0
 if [ -d outputs/train/act_csp_cperm_v1/checkpoints/300000 ]; then ok_cperm=1
 else
@@ -58,17 +73,6 @@ fi
 [ $ok_cperm = 1 ] && { to_windows outputs/train/act_csp_cperm_v1/checkpoints/300000 act_csp_cperm_v1_300k_te || ok_cperm=0; }
 [ $ok_cperm = 1 ] || echo "$(date '+%F %T') act_csp_cperm_v1 300k not available, cperm rollouts skipped"
 
-B4="scripts\rollout.py --policy_type=lerobot-act --device=cuda --enable_cameras --step_hz 0 --seed 42 --num_envs 4"
-SEEN=--task=eval/toy_blocks_color_sorting_eval.py
-HELD=--task=eval/toy_blocks_color_sorting_heldout_eval.py
-CF=--task=eval/toy_blocks_color_sorting_counterfactual_eval.py
-CST=--policy_checkpoint_path=outputs/train/act_cst_v1_300k_te/pretrained_model
-MFT="--policy_checkpoint_path=outputs/train/act_match_ft_v1_40k_te/pretrained_model --matcher_target=outputs/train/act_match_ft_v1_40k_te/pretrained_model --matcher_soft"
-MA0="--policy_checkpoint_path=outputs/train/act_match_a0_v1_40k_te/pretrained_model --matcher_target=outputs/train/act_match_a0_v1_40k_te/pretrained_model --matcher_soft"
-CPM=--policy_checkpoint_path=outputs/train/act_csp_cperm_v1_300k_te/pretrained_model
-V="$CST --visual_sorting_target=scripts/advanced/visual_sorting_target_model.npz"
-
-sim match_ft_40k_seen_s42 "$B4 --eval_rounds=50 $SEEN $MFT"
 if [ $ok_cperm = 1 ]; then
   sim cperm_300k_seen_s42 "$B4 --eval_rounds=50 $SEEN $CPM"
   sim cperm_300k_heldout_s42 "$B4 --eval_rounds=50 $HELD $CPM"
