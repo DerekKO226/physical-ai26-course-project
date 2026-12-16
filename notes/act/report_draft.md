@@ -44,7 +44,7 @@ Training colors: red, blue, green, yellow, purple. New colors (test only): orang
 | toyblocks_v4_merged | Entry | 197 | 100% | 0% | iteration 4 |
 | **toyblocks_v6_merged** | Entry | 198 (450,450 frames) | 100% | 0% | final Entry policy |
 | sorting_v1 | Advanced, basic level | 300 (727,500 frames) | 100% | 0% | color sorting |
-| **matching_v1** | Advanced | 180 [TBD: confirm] | 100% | 0% | color matching |
+| **matching_v1** | Advanced | 180 (387,900 frames) | 100% | 0% | color matching |
 <!-- EL 6.3, 6.11, 10.17, 10.20, 12.6 -->
 
 Only successful episodes are stored. We used no teleoperation: after the repairs below the final scripts succeeded in every diagnostic episode (Entry 32/32, color matching 16/16), and one consistent strategy avoids several different actions for the same image. (Our proposal planned about 10% teleoperation; we dropped it for this reason and for time.)
@@ -127,7 +127,16 @@ Figure [TBD]: architecture diagram. Figure [TBD]: loss curves of both models and
 
 Verification predicted the failure of v0 before any training, while the training loss did not distinguish the two datasets. It also shows the limit of coverage: at 100% coverage, 90% of the rollouts still failed. From there on, the changes had to address how the demonstrations move, not where they start.
 
-**Advanced Level.** [TBD after recording: verification of matching_v1. Requirements fixed before recording: 60 color assignments with at least 2 episodes each; 3 x 3 position cells per block with at least 5 episodes; light 3 x 2 cells with at least 2 episodes. Coverage figures.]
+**Advanced Level.** The requirements were fixed before recording. All three axes are met by the 180 episodes of matching_v1, so the second recording round planned in our proposal was not needed for coverage.
+
+| Axis | Requirement | Rationale | Result |
+|---|---|---|---|
+| Color Assignment (new) | each of the 60 color-to-shape cases in at least 2 episodes; each color set in at least 12; each object with each color in at least 24 | no combination of shape, color and destination may be predictable | 60/60 (3 each), 10/10 (18 each), all 36 |
+| Object Poses | per block +-5 cm, 3 x 3 cells, at least 5 episodes | the same range as the evaluation | 9/9 cells for each block |
+| Image Augmentations | 4500-5500 in 3 cells, 5300-5900 K in 2 cells, at least 2 episodes | the same range as the evaluation | 6/6 cells |
+<!-- EL 12.26, outputs/verify_matching_v1.log -->
+
+Figure [TBD]: the coverage figures in `stores/matching_v1/figures/`.
 
 ### 4.2 Entry Level: improvements from evaluation feedback
 
@@ -197,7 +206,7 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 **Failure analysis.** [TBD: grasp, drop, wrong box, misplacement, timeout; per test.]
 
-**Use of the verification tools on the custom task.** We added a Color Assignment axis to the ontology, SHACL shapes and queries: palette membership, box colors that contain every block color, minimum episodes per object color, per color set and per assignment, and zero episodes for held-out sets. `compare` groups rollouts by whether their colors are covered by the dataset. [TBD: result for matching_v1 and comparison with the rollouts.] What the axis can and cannot tell: on the basic level, all coverage requirements were met and ACT still chose boxes near chance. Coverage was necessary, but the failure was in the model, and only rollouts with separate matching and placement metrics showed it.
+**Use of the verification tools on the custom task.** We added a Color Assignment axis to the ontology, SHACL shapes and queries: palette membership, box colors that contain every block color, minimum episodes per object color, per color set and per assignment, and zero episodes for held-out sets. `compare` groups rollouts by whether their colors are covered by the dataset. [TBD: comparison with the rollouts.] What the axis can and cannot tell: on the basic level, all coverage requirements were met and ACT still chose boxes near chance. Coverage was necessary, but the failure was in the model, and only rollouts with separate matching and placement metrics showed it.
 
 ## 5. Discussion
 
@@ -231,7 +240,7 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 - [ ] Software: Isaac Sim 5.1.0, Isaac Lab, LeRobot 0.4.4; Windows 11 for simulation, WSL2 for training; RTX 5070 Ti 16 GB
 - [ ] Commit hash for every dataset and checkpoint [TBD]
-- [ ] Recording: seed 11, 4 environments, 180 episodes; command [TBD]
+- [ ] Recording: commit 30bc5a8, seed 11, 4 environments, 180 episodes; command in `notes/act/raw/advanced/chain_cm_record.sh`
 - [ ] Verification: `store.py ingest` and `verify` with `my_specs/color_matching/*.ttl`
 - [ ] Training: `scripts/advanced/train_act_match.py` with the options in `notes/act/raw/advanced/chain_cm_train.sh`
 - [ ] Evaluation: `eval/toy_blocks_color_matching_{seen,novel,same2,same1}_eval.py`, seed 42, 50 episodes, 4 environments, temporal ensembling 0.01

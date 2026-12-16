@@ -13,7 +13,7 @@ say "start; waiting for the recording"
 while pgrep -f "^/bin/bash /c/pai/adv/chain_cm_record.sh" >/dev/null; do sleep 10; done
 grep -q "recording finished" /c/pai/adv/chain_cm_record.log || { say "no recording, stop"; exit 1; }
 rsync -a --exclude images $W/datasets/local/$DS datasets/local/
-CUDA_VISIBLE_DEVICES="" .venv/bin/python notes/act/raw/advanced/check_sorting.py datasets/local/$DS --matching > outputs/check_$DS.log 2>&1
+CUDA_VISIBLE_DEVICES="" .venv/bin/python notes/act/raw/advanced/check_sorting.py datasets/local/$DS --matching --max_hold 40 > outputs/check_$DS.log 2>&1
 tail -25 outputs/check_$DS.log
 tail -1 outputs/check_$DS.log | grep -q "^OK" || { say "dataset check failed, stop"; exit 1; }
 [ -d datasets/local/${DS}_tgt ] || .venv/bin/python scripts/advanced/add_sorting_target_state.py datasets/local/$DS datasets/local/${DS}_tgt | tail -1

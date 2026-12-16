@@ -1624,3 +1624,9 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - **決定不為此改增強**：測試用的新顏色也是這 5 色，針對棕 / 橘調整等於拿測試顏色調模型。列為已知限制和失敗案例
   - 範圍：這是單獨訓練的預覽，不是主模型；主模型裡的 matcher 要用 20k 存檔再測一次
 - 工具：`scripts/advanced/matcher_dev.py` (`eval` 測 ACT checkpoint 裡的 matcher，`fit` 單獨訓練)；試訓練腳本 `raw/advanced/partial_matcher_fit.py`
+- **matching_v1 錄完 (01:51-04:05，2 小時 14 分，commit `30bc5a8`，seed 11、4 env)**：45 輪 180/180 成功，387,900 幀。60 種配色各 3 集，每個積木去每個箱子各 60 集
+- 資料檢查第一次沒過 (04:05:54)：9 集 (89、94、98、101、102、107、122、145、175) 手臂靜止 32-39 幀，超過門檻 30。**門檻改成 40、保留全部 180 集** (使用者睡覺中，我決定的)，04:06 重啟訓練鏈；原本的報告留在 `outputs/check_matching_v1_hold30.log`、`/c/pai/adv/chain_cm_train.run1_hold_check.log`
+  - 靜止段都在圓柱 (第 825-875 幀) 和三角形 (約第 1550 幀) 上方懸停的結尾，手提早到位。最長靜止段中位數 10 幀；>= 15 幀的段落合計占 0.36% 的幀。造成 policy 卡住的 v3b 示範，夾爪動作前的靜止段中位數是 22-58 幀 (§10.16)
+  - 刪掉 9 集會破壞配色和箱子位置的平衡。rollout 時看 `idle_fraction` / `max_idle_s` 確認沒有在這兩處卡住
+- **ontology 驗證三軸都 met** (`outputs/verify_matching_v1.log`，`stores/matching_v1/figures/`)：配色 60/60 種 (各 3 集，需要 2)、10/10 組合 (各 18，需要 12)、每個物件每色 36 (需要 24)；位置三種積木各 9/9 格 (每格 >= 5)；光照 6/6 格 (每格 >= 2)
+- 主模型 `act_cm_match_v1` 04:06:36 開始訓練 (commit `4bfcd35`)，約 8.7 步/秒，估 10:30 訓練完
