@@ -22,9 +22,9 @@ from .toy_blocks_color_sorting import ToyBlocksColorSortingStateMachine
 # instead of 0 keeps panda_joint7 near -0.8 rad, 0 would take it close to its limit.
 _GRASP_YAW_OFFSET = math.pi
 _RELEASE_Z_OFFSET = 0.16
-_DROP_Y_PER_OBJECT: dict[str, float] = {"bridge": 0.050, "cylinder": 0.003, "triangle": -0.048}
+_DROP_Y_PER_OBJECT: dict[str, float] = {"bridge": 0.056, "cylinder": 0.010, "triangle": -0.040}
 # hover, approach, grasp, lift, move_above_bin, lower, release
-_PHASE_DURATIONS = (190, 60, 30, 100, 200, 100, 30)
+_PHASE_DURATIONS = (150, 60, 30, 100, 150, 100, 30)
 
 
 class ToyBlocksColorMatchingStateMachine(ToyBlocksColorSortingStateMachine):
