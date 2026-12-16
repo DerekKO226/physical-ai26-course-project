@@ -917,7 +917,6 @@ class MatcherTarget:
     def __init__(self, path: str, env, soft: bool, per_block: bool = False, camera_key: str = "front"):
         cm = _load_advanced("color_matcher")
         self.cm = cm
-        self.model = cm.ColorMatcher()
         p = _Path(path)
         if p.suffix == ".pt":
             state = torch.load(p, map_location="cpu")["state_dict"]
@@ -928,8 +927,9 @@ class MatcherTarget:
             state = {k[len("model.matcher."):]: v for k, v in full.items() if k.startswith("model.matcher.")}
             if not state:
                 raise ValueError(f"{path}: no model.matcher.* weights")
-        self.model.load_state_dict(state)
+        self.model = cm.matcher_from_state(state)
         self.model.to(env.device).eval()
+        per_block = per_block or isinstance(self.model, cm.BlockMatcher)  # it has no one-block-per-bin reading
         print(f"[rollout] matcher target from {path} ({'soft' if soft else 'hard'}{', per block' if per_block else ''})", flush=True)
         self.soft = soft
         self.per_block = per_block

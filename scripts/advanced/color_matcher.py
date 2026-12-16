@@ -123,6 +123,124 @@ class ColorMatcher(nn.Module):
         return p.flatten(1)
 
 
+# --- Toy Blocks Color Matching (group proposal setting): every block on its own ---
+
+# Front camera of toy_blocks_color_matching_env_cfg.py: eye, target, focal length in pixels.
+CM_EYE, CM_TARGET, CM_FOCAL = (3.3, 2.30, 1.25), (3.3, 0.80, 0.47), 80 / 38.11 * W
+CM_TABLE_Z = 0.364
+CM_BLOCK_XY = {"bridge": (3.43, 0.93), "cylinder": (3.30, 0.93), "triangle": (3.17, 0.93)}
+CM_BIN_XY = {"bin_1": (3.47, 0.70), "bin_2": (3.30, 0.70), "bin_3": (3.13, 0.70)}
+
+
+def project(points: np.ndarray) -> np.ndarray:
+    """World points (N, 3) -> (N, 2) pixels (x, y) of the Color Matching front camera (it looks along -y)."""
+    eye, target = np.array(CM_EYE), np.array(CM_TARGET)
+    fwd = (target - eye) / np.linalg.norm(target - eye)
+    right = np.array([-1.0, 0.0, 0.0])
+    up = np.cross(right, fwd)
+    d = np.asarray(points, float) - eye
+    z = d @ fwd
+    return np.stack([W / 2 + CM_FOCAL * (d @ right) / z, H / 2 - CM_FOCAL * (d @ up) / z], -1)
+
+
+def matching_windows() -> np.ndarray:
+    """(6, H, W) 0/1 windows of the three blocks and the three boxes in the front image, from the scene geometry.
+
+    Block window: every pixel a block's center can have over its start range (+-5.5 cm, up to 5 cm high), without the
+    box pixels. Box window: the opening (rim rectangle), which the blocks in front of the boxes never cover."""
+    from PIL import Image, ImageDraw
+
+    def fill(points):
+        im = Image.new("L", (W, H))
+        px = project(np.array(points))
+        c = px.mean(0)
+        hull = sorted(px.tolist(), key=lambda p: np.arctan2(p[1] - c[1], p[0] - c[0]))
+        ImageDraw.Draw(im).polygon([tuple(p) for p in hull], fill=1)
+        return np.asarray(im, dtype=np.float32)
+
+    rim, front = [], []
+    for x, y in CM_BIN_XY.values():
+        z = CM_TABLE_Z + 0.001
+        rim.append(fill([(x + i * 0.07, y + j * 0.10, z + 0.08) for i in (-1, 1) for j in (-1, 1)]))
+        front.append(fill([(x + i * 0.07, y + 0.10, z + k) for i in (-1, 1) for k in (0.0, 0.08)]))
+    boxes = np.clip(np.sum(rim + front, 0), 0, 1)
+    blocks = []
+    for x, y in CM_BLOCK_XY.values():
+        low = fill([(x + i * 0.055, y + j * 0.055, CM_TABLE_Z + 0.02) for i in (-1, 1) for j in (-1, 1)])
+        high = fill([(x + i * 0.055, y + j * 0.055, CM_TABLE_Z + 0.05) for i in (-1, 1) for j in (-1, 1)])
+        blocks.append(np.clip(low + high, 0, 1) * (1 - boxes))
+    return np.stack(blocks + rim)
+
+
+class BlockMatcher(nn.Module):
+    """``ColorMatcher`` for the Color Matching task: every block picks its box on its own.
+
+    Same structure (small CNN -> one feature per object -> shared embedding -> similarity logits), two changes:
+    - the object regions are fixed windows from the scene geometry, and inside a window a learned saliency map (softmax
+      over the window's pixels) picks the object's pixels;
+    - no one-block-per-box constraint anywhere (reading ``block_target``, loss ``block_loss``), so a block cannot be
+      assigned by elimination and several blocks can go to one box."""
+
+    def __init__(self, ch: int = 64, emb: int = 64):
+        super().__init__()
+
+        def block(i, o, s):
+            return [nn.Conv2d(i, o, 3, s, 1), nn.GroupNorm(8, o), nn.GELU()]
+
+        self.cnn = nn.Sequential(*block(3, 32, 2), *block(32, ch, 2), *block(ch, ch, 1), *block(ch, ch, 1))
+        self.saliency = nn.Conv2d(ch, 2, 1)  # one map for blocks, one for boxes
+        w = F.avg_pool2d(torch.tensor(matching_windows())[None], SCALE * STRIDE)[0]
+        self.register_buffer("log_window", torch.log(w.clamp_min(1e-12)))  # (6, H / 8, W / 8)
+        self.g = nn.Sequential(nn.LayerNorm(ch + 3), nn.Linear(ch + 3, 128), nn.GELU(), nn.Linear(128, emb))
+        self.log_tau = nn.Parameter(torch.tensor(np.log(0.1), dtype=torch.float32))
+
+    downsample = staticmethod(ColorMatcher.downsample)
+    block_target = ColorMatcher.block_target
+    soft_target = ColorMatcher.block_target
+
+    def attention(self, fm: torch.Tensor) -> torch.Tensor:
+        sal = self.saliency(fm)[:, [0, 0, 0, 1, 1, 1]] + self.log_window  # (B, 6, h, w)
+        return sal.flatten(2).softmax(-1).view_as(sal)
+
+    def forward(self, img: torch.Tensor) -> torch.Tensor:
+        x = img if img.shape[-2] == H // SCALE else self.downsample(img)
+        fm = self.cnn(x)
+        a = self.attention(fm)
+        feats = torch.einsum("bchw,bohw->boc", fm, a)
+        rgb = torch.einsum("bchw,bohw->boc", F.avg_pool2d(x, STRIDE), a)
+        z = F.normalize(self.g(torch.cat([feats, rgb], -1)), dim=-1)
+        return torch.einsum("bik,bjk->bij", z[:, :3], z[:, 3:]) / self.log_tau.exp()
+
+
+def matcher_from_state(state: dict) -> nn.Module:
+    """The matcher class that the weights belong to, loaded."""
+    model = BlockMatcher() if "saliency.weight" in state else ColorMatcher()
+    model.load_state_dict(state)
+    return model
+
+
+def block_loss(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    """Cross-entropy over the boxes for every block; ``target`` (B, 3) box of each block."""
+    return F.cross_entropy(logits.reshape(-1, 3), target.reshape(-1))
+
+
+def random_recolor(images: list[torch.Tensor], prob: float = 0.8) -> list[torch.Tensor]:
+    """Hue rotation by a random angle, random saturation (0.4-1.2) and brightness (0.7-1.15), one draw per sample,
+    the same for all its images (each (B, 3, H, W) in [0, 1]). Equal colors stay equal, so the matching task is
+    unchanged, but no color keeps its identity."""
+    b, dev = images[0].shape[0], images[0].device
+    th = torch.rand(b, device=dev) * 2 * np.pi
+    sat = 0.4 + 0.8 * torch.rand(b, device=dev)
+    val = 0.7 + 0.45 * torch.rand(b, device=dev)
+    eye = torch.eye(3, device=dev)
+    gray = torch.full((3, 3), 1 / 3, device=dev)
+    k = torch.tensor([[0.0, -1, 1], [1, 0, -1], [-1, 1, 0]], device=dev) / np.sqrt(3)
+    chroma = torch.cos(th)[:, None, None] * (eye - gray) + torch.sin(th)[:, None, None] * k
+    m = val[:, None, None] * (gray + sat[:, None, None] * chroma)
+    m = torch.where((torch.rand(b, device=dev) < prob)[:, None, None], m, eye)
+    return [torch.einsum("bij,bjhw->bihw", m, x).clamp(0, 1) for x in images]
+
+
 def matching_loss(logits: torch.Tensor, perm_index: torch.Tensor) -> torch.Tensor:
     t = torch.tensor(PERMS, device=logits.device)[perm_index]  # (B, 3) bin of each block
     inv = torch.argsort(t, -1)  # block of each bin

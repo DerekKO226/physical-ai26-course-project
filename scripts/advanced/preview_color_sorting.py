@@ -27,6 +27,8 @@ parser.add_argument("--settle_steps", type=int, default=30, help="Steps after re
 parser.add_argument("--lights", type=str, default="3000:2500,3000:8000,6500:2500,6500:8000",
                     help="Comma-separated <temperature K>:<intensity> light settings to render.")
 parser.add_argument("--out_dir", type=str, default="outputs/preview_color_sorting")
+parser.add_argument("--npz", type=str, default=None, help="Instead of PNGs: save the front images (N, H, W, 3), each"
+                    " episode's true bins (N, 3) and colors under the episode's own light, to test a matcher offline.")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -101,10 +103,17 @@ def main() -> None:
     env = gym.make(args_cli.task, cfg=env_cfg).unwrapped
     lights = [tuple(float(v) for v in item.split(":")) for item in args_cli.lights.split(",")]
 
+    store = {"front": [], "target": [], "blocks": [], "bins": []}
     for r in range(args_cli.rounds):
         env.reset()
         for _ in range(args_cli.settle_steps):
-            env.step(hold_action(env))
+            obs, *_ = env.step(hold_action(env))
+        if args_cli.npz:
+            store["front"].append(obs["policy"]["front"].cpu().numpy().astype(np.uint8))
+            store["target"].append(env.sorting_target_bin.cpu().numpy())
+            store["blocks"] += [list(c.values()) for c in env.sorting_block_colors]
+            store["bins"] += [list(c.values()) for c in env.sorting_bin_colors]
+            continue
         texts = []
         for e in range(env.num_envs):
             blocks = env.sorting_block_colors[e]
@@ -122,6 +131,11 @@ def main() -> None:
             path = os.path.join(args_cli.out_dir, f"round{r}_{int(temperature)}K_{int(intensity)}.png")
             sheet(policy_obs, texts).save(path)
             print("wrote", path)
+    if args_cli.npz:
+        os.makedirs(os.path.dirname(args_cli.npz) or ".", exist_ok=True)
+        np.savez_compressed(args_cli.npz, front=np.concatenate(store["front"]), target=np.concatenate(store["target"]),
+                            blocks=np.array(store["blocks"]), bins=np.array(store["bins"]))
+        print("wrote", args_cli.npz)
     env.close()
 
 
