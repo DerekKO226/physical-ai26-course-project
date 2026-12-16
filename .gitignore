@@ -42,3 +42,6 @@ stores/*
 # Private external task files
 private_tasks/*
 !private_tasks/.gitkeep
+
+# Colab VM state kept locally (shader cache), scripts/colab/sync_state.sh
+.colab_state/
