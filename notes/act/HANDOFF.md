@@ -20,7 +20,7 @@
 
 **接下來**：
 1. 量錄製實際速度，更新時程；抽看前幾集畫面
-2. 從 Windows 重新複製開發影像：`cp /c/pai/physical-ai26-course-project/outputs/cm_dev/*.npz outputs/cm_dev/`。**WSL 現有的 01:44 版是舊積木位置，不能用**；same1 還在錄 (`cap_same1.log` 出現 `wrote` 才算好)，沒錄完就重跑 (指令見全貌)
+2. 開發影像已備好：`outputs/cm_dev/{seen,novel,same2,same1}.npz` (新積木位置，seed 7，各 60 張；欄位 front / target / blocks / bins)
 3. 錄完：確認檢查是 OK、主模型開始訓練、log 裡 `match_acc` 上升；跑 ontology 驗證 (`store.py ingest` / `verify`，指令見 runbook)
 4. 訓練早期 (20k 存檔) 用 CPU 拿開發影像測 matcher 在 4 種情況的準確率；新顏色或同色不準就早點改、重訓
 5. 訓練期間寫報告初稿 (英文，spec §6.3)
