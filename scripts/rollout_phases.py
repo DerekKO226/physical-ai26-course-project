@@ -65,10 +65,13 @@ class GreenBlockPhases:
     def __init__(
         self, env, policies, box_terms, thresholds=PhaseThresholds(), test_phase=None,
         stop_after_grasp=False, scripted_grasp=False, scripted_release=False,
-        block_name="green_block",
+        block_name="green_block", xy_predictor=None, ready_predictor=None, ready_threshold=0.8,
     ):
         self.env = env
         self.block_name = block_name
+        self.xy_predictor = xy_predictor
+        self.ready_predictor = ready_predictor
+        self.ready_threshold = ready_threshold
         self.block = env.scene[block_name]
         self.block_label = block_name.replace("_", " ")
         self.policies = policies
@@ -97,6 +100,13 @@ class GreenBlockPhases:
         self.retreat_position = self.retreat_rotation = None
         for policy in self.policies.values():
             policy.reset()
+
+    def start_scripted_descent(self, hand, block_height, reason):
+        self.grasp_height = block_height
+        self.descent_heights = deque(maxlen=self.cfg.descent_stall_steps + 1)
+        self.scripted_descend_position = hand[:, :3].clone()
+        self.scripted_rotation = hand[:, 3:].clone()
+        self._change("scripted-descend", reason)
 
     def begin_test(self, gripper):
         self.phase = self.test_phase
@@ -144,7 +154,7 @@ class GreenBlockPhases:
 
     def _recover(self, reason, hand, possible_payload, *, return_home=False):
         self.retries += 1
-        if self.test_phase or self.retries > 3 or possible_payload:
+        if not self.policies or self.test_phase or self.retries > 3 or possible_payload:
             self.failed = True
             print(f"[phases] stopped while holding posture: {reason}", flush=True)
             return
@@ -272,18 +282,36 @@ class GreenBlockPhases:
             aligned, xy_error, vertical, tilt, _, _ = approach_alignment(
                 relative, direction, gap, self.cfg
             )
-            if self.scripted_grasp and xy_error < self.cfg.xy:
-                self.grasp_height = height
-                self.descent_heights = deque(maxlen=self.cfg.descent_stall_steps + 1)
-                self.scripted_descend_position = hand[:, :3].clone()
-                self.scripted_rotation = hand[:, 3:].clone()
-                self._change("scripted-descend", f"XY={xy_error * 100:.2f} cm; descend with open fingers")
+            xy_source = "measured XY"
+            gate_detail = None
+            if self.ready_predictor is not None:
+                score = self.ready_predictor(obs)
+                self.stable = self.stable + 1 if math.isfinite(score) and score >= self.ready_threshold else 0
+                ready_to_descend = self.stable >= 3
+                gate_detail = f"ready-to-descend score={score:.3f} (need >={self.ready_threshold:g}; stable {self.stable}/3)"
+                if self.phase_steps == 1 or self.phase_steps % 60 == 0:
+                    print(f"[phases] {self.block_label}: {gate_detail}", flush=True)
+            elif self.xy_predictor is not None:
+                xy_error = self.xy_predictor(obs)
+                xy_source = "predicted XY"
+                self.stable = self.stable + 1 if math.isfinite(xy_error) and xy_error < self.cfg.xy else 0
+                ready_to_descend = self.stable >= 3
+                if self.phase_steps == 1 or self.phase_steps % 60 == 0:
+                    print(f"[phases] {self.block_label}: {xy_source}={xy_error * 100:.2f} cm", flush=True)
+            else:
+                ready_to_descend = xy_error < self.cfg.xy
+            if gate_detail is None:
+                gate_detail = f"{xy_source}={xy_error * 100:.2f} cm (need <{self.cfg.xy * 100:g})"
+            if self.scripted_grasp and ready_to_descend:
+                self.start_scripted_descent(
+                    hand, height, f"{gate_detail}; descend with open fingers"
+                )
             elif near_limit or self.phase_steps > self.cfg.phase_timeout:
                 joint = int(margin[0].argmin()) + 1
                 reason = f"J{joint} near joint limit" if near_limit else "approach alignment timeout"
                 detail = (
                     f"{reason}; step={self.phase_steps}; "
-                    f"XY={xy_error * 100:.1f} cm (need <{self.cfg.xy * 100:g}); "
+                    f"{gate_detail}; "
                     f"height={vertical * 100:.1f} cm (need "
                     f"{self.cfg.approach_height[0] * 100:g}-{self.cfg.approach_height[1] * 100:g}); "
                     f"finger gap={gap * 100:.1f} cm (need >=6); "
@@ -293,7 +321,7 @@ class GreenBlockPhases:
                     f"stable={self.stable}/{self.cfg.stable_steps}"
                 )
                 self._recover(detail, hand, possible_payload, return_home=near_limit)
-            elif self._stable(aligned):
+            elif self.ready_predictor is None and self.xy_predictor is None and self._stable(aligned):
                 self.grasp_height = height
                 self._change("grasp", f"open fingers aligned above {self.block_label}")
 
@@ -415,4 +443,35 @@ class GreenBlockPhases:
             # These demonstrations end before release, so keep the fingers closed during transport.
             action = self._hold(action[:, :7], -1.0)
         self.last_gripper = action[0, 7].item()
+        return action
+
+
+class MixedBlockPhases:
+    """Run the three block controllers in one episode and verify all placements."""
+
+    def __init__(self, controllers):
+        self.controllers = controllers
+
+    @property
+    def block_name(self):
+        return self.controllers[self.index].block_name
+
+    def reset(self):
+        self.index = 0
+        self.succeeded = self.failed = False
+        self.controllers[0].reset()
+
+    def get_action(self, obs):
+        controller = self.controllers[self.index]
+        action = controller.get_action(obs)
+        self.failed = controller.failed
+        if controller.succeeded:
+            if self.index + 1 == len(self.controllers):
+                self.succeeded = all(stage._inside_box() for stage in self.controllers)
+                self.failed = not self.succeeded
+                print(f"[phases] All three blocks in basket: {self.succeeded}", flush=True)
+            else:
+                self.index += 1
+                self.controllers[self.index].reset()
+                print(f"[phases] Next target: {self.block_name}", flush=True)
         return action

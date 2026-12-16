@@ -162,6 +162,11 @@ parser.add_argument(
     default=None,
     help="Zero-based demonstration index for --replay_dataset.",
 )
+parser.add_argument("--blue_ready_head", help="Classifier weights for the blue Approach stopping gate.")
+parser.add_argument("--blue_ready_threshold", type=float, default=0.8,
+                    help="Blue ready-to-descend score threshold.")
+parser.add_argument("--mixed_place_checkpoints", nargs=4, metavar=("BLUE", "RED", "GREEN", "PLACE"),
+                    help="Place all three blocks using learned XY gates and a shared Place policy.")
 parser.add_argument("--phase_block", choices=("green_block", "red_block"), default="green_block",
                     help="Target block for scripted grasp and scripted release evaluation.")
 parser.add_argument(
@@ -202,15 +207,24 @@ parser.add_argument(
     help="Invert the six keyboard translation directions during intervention.",
 )
 parser.add_argument("--intervention_resume", action="store_true", help="Append to the intervention dataset.")
+parser.add_argument("--blue_flat_only", action="store_true", help="Record only resting, sideways blue cylinders.")
+parser.add_argument("--place_replay_datasets", nargs=3, metavar=("BLUE", "RED", "GREEN"),
+                    help="Record a balanced manual Place batch from three Approach datasets.")
+parser.add_argument("--manual_grasp", action="store_true",
+                    help="Let the operator grasp before recording Place from the final Approach frame.")
+parser.add_argument("--place_from_approach", action="store_true",
+                    help="Replay the final Approach frame, grasp automatically, then record Place.")
+parser.add_argument("--held_place", action="store_true",
+                    help="Sample a mixed-color Place start with a physically held block.")
 parser.add_argument("--approach_varied", action="store_true",
                     help="Vary the target pose, basket contents, and starting arm posture.")
 parser.add_argument("--red_approach_varied", action="store_true",
                     help="Vary the red block pose, basket contents, and starting arm posture.")
-parser.add_argument("--approach_block", choices=("red_block", "blue_block"), help="Target for manual XY recording.")
+parser.add_argument("--approach_block", choices=("red_block", "blue_block", "green_block"), help="Target for manual recording.")
 parser.add_argument("--approach_pose_deg", type=float, nargs=3, metavar=("ROLL", "PITCH", "YAW"),
                     help="Fixed rotation offsets from the default block pose, in degrees.")
 parser.add_argument("--approach_spawn_z", type=float, default=0.0, help="Spawn height offset in metres.")
-parser.add_argument("--intervention_goal", choices=("green-xy", "green-align", "green-lift", "green-above-box", "green-in-box", "green-over-box-release", "all-in-box"), default="green-lift")
+parser.add_argument("--intervention_goal", choices=("green-xy", "green-align", "green-lift", "green-above-box", "green-in-box", "green-over-box-release", "manual-place", "all-in-box"), default="green-lift")
 parser.add_argument(
     "--diagnostic_every",
     type=int,
@@ -230,6 +244,14 @@ parser.add_argument(
 
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
+if args_cli.place_replay_datasets:
+    if args_cli.replay_dataset is not None or args_cli.approach_block or args_cli.held_place:
+        parser.error("--place_replay_datasets selects the replay dataset and target automatically")
+    if not args_cli.manual_grasp or not args_cli.place_from_approach or args_cli.intervention_demos % 3:
+        parser.error("Mixed Approach replay requires --place_from_approach --manual_grasp and a demo count divisible by three")
+    args_cli.replay_dataset = args_cli.place_replay_datasets[0]
+    args_cli.replay_episode = 0 if args_cli.replay_episode is None else args_cli.replay_episode
+    args_cli.approach_block = "blue_block"
 if args_cli.diagnostic_every < 0:
     parser.error("--diagnostic_every must be non-negative")
 if args_cli.diagnostic_every and (args_cli.num_envs != 1 or args_cli.policy_type != "lerobot-diffusion"):
@@ -256,9 +278,31 @@ if args_cli.approach_varied and (
     or args_cli.approach_spawn_z or args_cli.failure_rollout_log
 ):
     parser.error("--approach_varied requires a target block and a random reset without fixed pose offsets")
+if args_cli.manual_grasp and not args_cli.place_from_approach:
+    parser.error("--manual_grasp requires --place_from_approach")
+if args_cli.place_from_approach and (
+    args_cli.intervention_goal != "manual-place" or not args_cli.approach_block
+    or not args_cli.replay_dataset or args_cli.replay_frame
+    or (args_cli.intervention_demos != 1 and not args_cli.place_replay_datasets)
+    or args_cli.intervention_resume
+    or args_cli.approach_varied or args_cli.replay_expert_actions
+):
+    parser.error("--place_from_approach requires manual-place, an Approach dataset and one new demo")
+if args_cli.held_place and (
+    args_cli.intervention_goal != "manual-place" or args_cli.approach_block
+    or args_cli.replay_dataset or args_cli.failure_rollout_log
+):
+    parser.error("--held_place requires manual-place with a random target and no replay")
+if args_cli.intervention_goal == "manual-place" and not (
+    (args_cli.approach_block or args_cli.held_place)
+    and args_cli.intervention_from_reset and args_cli.intervention_repo_id
+):
+    parser.error("manual-place requires a target block and manual recording from reset")
+if args_cli.blue_flat_only and (args_cli.approach_block != "blue_block" or not args_cli.approach_varied):
+    parser.error("--blue_flat_only requires varied blue-block recording")
 if args_cli.approach_block and (
-    args_cli.intervention_goal != "green-xy" or not args_cli.intervention_from_reset
-    or args_cli.replay_dataset
+    args_cli.intervention_goal not in ("green-xy", "manual-place") or not args_cli.intervention_from_reset
+    or (args_cli.replay_dataset and not args_cli.place_from_approach)
 ):
     parser.error("--approach_block requires manual XY recording from reset")
 if (not args_cli.approach_block or args_cli.failure_rollout_log) and (
@@ -266,7 +310,7 @@ if (not args_cli.approach_block or args_cli.failure_rollout_log) and (
 ):
     parser.error("Approach pose options require --approach_block with a random reset")
 if args_cli.intervention_from_reset and not (
-    args_cli.intervention_repo_id and (args_cli.replay_dataset or args_cli.failure_rollout_log or args_cli.approach_block)
+    args_cli.intervention_repo_id and (args_cli.replay_dataset or args_cli.failure_rollout_log or args_cli.approach_block or args_cli.held_place)
 ):
     parser.error("--intervention_from_reset requires a replay scene and an intervention repo ID")
 if args_cli.phase_start_step < 0 or (
@@ -303,6 +347,16 @@ if args_cli.intervention_after_grasp and (
     or args_cli.intervention_goal not in ("green-in-box", "green-over-box-release")
 ):
     parser.error("--intervention_after_grasp requires scripted grasp and a Place recording goal")
+if not 0.0 < args_cli.blue_ready_threshold < 1.0:
+    parser.error("--blue_ready_threshold must be between 0 and 1")
+if args_cli.blue_ready_head and not args_cli.mixed_place_checkpoints:
+    parser.error("--blue_ready_head requires --mixed_place_checkpoints")
+if args_cli.mixed_place_checkpoints and (
+    args_cli.policy_type != "lerobot-diffusion" or args_cli.num_envs != 1 or args_cli.eval_rounds <= 0
+    or args_cli.phase_checkpoints or args_cli.phase_test or args_cli.policy_checkpoint_path
+    or args_cli.replay_dataset or args_cli.intervention_repo_id or args_cli.diagnostic_every
+):
+    parser.error("--mixed_place_checkpoints requires single-env Diffusion evaluation without replay or intervention")
 if args_cli.phase_checkpoints and (
     args_cli.policy_type != "lerobot-diffusion" or args_cli.num_envs != 1
     or (args_cli.intervention_repo_id and not args_cli.intervention_after_grasp)
@@ -311,7 +365,7 @@ if args_cli.phase_checkpoints and (
     or args_cli.policy_checkpoint_path
 ):
     parser.error("--phase_checkpoints requires single-env Diffusion evaluation without other control modes")
-if not (args_cli.replay_expert_actions or args_cli.intervention_from_reset or args_cli.phase_checkpoints) and args_cli.policy_checkpoint_path is None:
+if not (args_cli.replay_expert_actions or args_cli.intervention_from_reset or args_cli.phase_checkpoints or args_cli.mixed_place_checkpoints) and args_cli.policy_checkpoint_path is None:
     parser.error("--policy_checkpoint_path is required for policy inference")
 if args_cli.replay_expert_actions and args_cli.replay_dataset is None:
     parser.error("--replay_expert_actions requires --replay_dataset and --replay_episode")
@@ -722,6 +776,13 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
+    if args_cli.mixed_place_checkpoints:
+        header["phase_checkpoints"] = args_cli.mixed_place_checkpoints
+        header["evaluation_goal"] = "all-blocks-in-box"
+        header["approach_gate"] = "blue-ready-classifier" if args_cli.blue_ready_head else "predicted-xy"
+        if args_cli.blue_ready_head:
+            header["blue_ready_head"] = args_cli.blue_ready_head
+            header["blue_ready_threshold"] = args_cli.blue_ready_threshold
     if args_cli.phase_checkpoints:
         header["phase_checkpoints"] = args_cli.phase_checkpoints
         header["phase_block"] = args_cli.phase_block
@@ -743,6 +804,29 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
     return writer
 
 
+def read_replay_frame(dataset_path, episode_index, frame_index, names):
+    from pathlib import Path
+
+    import pyarrow.parquet as pq
+
+    root = Path(dataset_path)
+    filters = [("episode_index", "=", episode_index)]
+    if frame_index is not None:
+        filters.append(("frame_index", "=", frame_index))
+    frames = pq.read_table(
+        root / "data",
+        columns=["frame_index", "observation.state", "lighting.rect_light",
+                 *(f"object_position.{name}" for name in names)],
+        filters=filters,
+    )
+    if frame_index is None and frames.num_rows:
+        frames = frames.sort_by("frame_index").slice(frames.num_rows - 1, 1)
+        print(f"[rollout] Selected last Approach frame {frames['frame_index'][0].as_py()}", flush=True)
+    if frames.num_rows != 1:
+        raise ValueError(f"Expected one frame for episode {episode_index}, frame {frame_index} in {dataset_path}")
+    return frames.to_pylist()[0]
+
+
 def configure_replay(env_cfg, dataset_path, episode_index, frame_index=0):
     """Pin the Toy Blocks reset to the selected recorded frame."""
     from pathlib import Path
@@ -752,21 +836,14 @@ def configure_replay(env_cfg, dataset_path, episode_index, frame_index=0):
     names = ("green_block", "blue_block", "red_block")
     if tuple(env_cfg.tracked_object_names) != names:
         raise ValueError("Dataset replay requires the Toy Blocks collection scene")
-    root = Path(dataset_path)
-    frames = pq.read_table(
-        root / "data",
-        columns=["frame_index", "observation.state", "lighting.rect_light",
-                 *(f"object_position.{name}" for name in names)],
-        filters=[("episode_index", "=", episode_index), ("frame_index", "=", frame_index)],
-    )
+    frame = read_replay_frame(dataset_path, episode_index, frame_index, names)
     episodes = pq.read_table(
-        root / "meta" / "episodes",
+        Path(dataset_path) / "meta" / "episodes",
         columns=["tasks"],
         filters=[("episode_index", "=", episode_index)],
     )
-    if frames.num_rows != 1 or episodes.num_rows != 1:
-        raise ValueError(f"Expected one frame and index row for episode {episode_index}, frame {frame_index}")
-    frame = frames.to_pylist()[0]
+    if episodes.num_rows != 1:
+        raise ValueError(f"Expected one index row for episode {episode_index} in {dataset_path}")
     for name in names:
         getattr(env_cfg.scene, name).init_state.pos = tuple(frame[f"object_position.{name}"])
     env_cfg.scene.robot.init_state.joint_pos = dict(
@@ -858,11 +935,11 @@ def main():
     max_episode_count = args_cli.eval_rounds
     phase_success = None
     intervention_success = None
-    if args_cli.phase_checkpoints or args_cli.intervention_repo_id:
+    if args_cli.phase_checkpoints or args_cli.mixed_place_checkpoints or args_cli.intervention_repo_id:
         if "green_block" not in getattr(env_cfg, "tracked_object_names", ()):
             raise ValueError("Phase routing and interventions require the Toy Blocks scene")
         success_term = env_cfg.terminations.success
-        if args_cli.phase_checkpoints:
+        if args_cli.phase_checkpoints or args_cli.mixed_place_checkpoints:
             phase_success = success_term.params
             env_cfg.terminations.success = None
         if args_cli.intervention_repo_id:
@@ -887,13 +964,14 @@ def main():
         ranges["z"] = (args_cli.approach_spawn_z, args_cli.approach_spawn_z)
     if args_cli.replay_dataset:
         replay_instruction = configure_replay(
-            env_cfg, args_cli.replay_dataset, args_cli.replay_episode, args_cli.replay_frame
+            env_cfg, args_cli.replay_dataset, args_cli.replay_episode,
+            None if args_cli.place_from_approach else args_cli.replay_frame,
         )
         if args_cli.policy_language_instruction is None:
             args_cli.policy_language_instruction = replay_instruction
         print(
             f"[rollout] replay initial conditions: {args_cli.replay_dataset},"
-            f" episode {args_cli.replay_episode}, frame {args_cli.replay_frame}",
+            f" episode {args_cli.replay_episode}, frame {'last' if args_cli.place_from_approach else args_cli.replay_frame}",
             flush=True,
         )
     if args_cli.failure_rollout_log:
@@ -909,7 +987,7 @@ def main():
     if args_cli.diagnostic_every:
         env_cfg.scene.front.update_latest_camera_pose = True
 
-    if args_cli.phase_scripted_grasp:
+    if args_cli.phase_scripted_grasp or args_cli.place_from_approach or args_cli.mixed_place_checkpoints:
         from isaaclab.sensors import ContactSensorCfg
 
         env_cfg.scene.robot.spawn = env_cfg.scene.robot.spawn.replace(activate_contact_sensors=True)
@@ -976,6 +1054,48 @@ def main():
     if args_cli.replay_expert_actions:
         expert_actions = load_expert_actions(args_cli.replay_dataset, args_cli.replay_episode).to(env.device)
         print(f"[rollout] loaded {len(expert_actions)} recorded expert actions", flush=True)
+    elif args_cli.mixed_place_checkpoints:
+        from diffusion_xyz_supervision import GeometryPredictor
+        from train_approach_ready import ReadyToDescendPredictor
+        from rollout_phases import GreenBlockPhases, MixedBlockPhases
+
+        checkpoints = args_cli.mixed_place_checkpoints
+        models = [
+            LeRobotSyncPolicy(
+                policy_type="diffusion", pretrained_name_or_path=checkpoint,
+                camera_infos=camera_infos, actions_per_chunk=args_cli.policy_action_horizon,
+                device=args_cli.device, debug_policy_shapes=args_cli.debug_policy_shapes,
+            )
+            for checkpoint in checkpoints
+        ]
+        controllers = []
+        for block, model, checkpoint in zip(
+            ("blue_block", "red_block", "green_block"), models[:3], checkpoints[:3], strict=True
+        ):
+            def prepare(obs, model=model):
+                return model._prepare_observation(model._build_raw_observation(obs, 0))
+
+            if block == "blue_block" and args_cli.blue_ready_head:
+                ready = ReadyToDescendPredictor(model.policy, args_cli.blue_ready_head)
+
+                def predict_ready(obs, prepare=prepare, ready=ready):
+                    return ready(prepare(obs))[0].item()
+
+                predict_xy = None
+            else:
+                geometry = GeometryPredictor(model.policy, checkpoint)
+
+                def predict_xy(obs, prepare=prepare, geometry=geometry):
+                    return geometry(prepare(obs))["xy_error_m"][0].item()
+
+                predict_ready = None
+            controllers.append(GreenBlockPhases(
+                env, {"approach": model, "place": models[-1]}, phase_success,
+                scripted_grasp=True, scripted_release=True, block_name=block,
+                xy_predictor=predict_xy, ready_predictor=predict_ready,
+                ready_threshold=args_cli.blue_ready_threshold,
+            ))
+        policy = MixedBlockPhases(controllers)
     elif args_cli.phase_checkpoints:
         from rollout_phases import GreenBlockPhases
 
@@ -1010,10 +1130,19 @@ def main():
     if args_cli.intervention_repo_id:
         from rollout_intervention import run_interventions
 
+        replay_starts = None
+        if args_cli.place_replay_datasets:
+            names = ("blue_block", "red_block", "green_block")
+            per_color = args_cli.intervention_demos // len(names)
+            replay_starts = [
+                (name, episode, read_replay_frame(path, episode, None, names))
+                for name, path in zip(names, args_cli.place_replay_datasets, strict=True)
+                for episode in range(args_cli.replay_episode, args_cli.replay_episode + per_color)
+            ]
         setup_dual_viewports()
         run_interventions(
             env, obs_dict, policy, instructions, rate_limiter,
-            simulation_app, args_cli, intervention_success,
+            simulation_app, args_cli, intervention_success, replay_starts=replay_starts,
         )
         return
 
@@ -1119,7 +1248,7 @@ def main():
                         ]
                         sequence = torch.cat([actions, *remaining], dim=0)
                     source = "Diffusion"
-                if args_cli.phase_checkpoints and (policy.succeeded or policy.failed):
+                if (args_cli.phase_checkpoints or args_cli.mixed_place_checkpoints) and (policy.succeeded or policy.failed):
                     success_mask.fill_(policy.succeeded)
                     done_mask.fill_(True)
                     break

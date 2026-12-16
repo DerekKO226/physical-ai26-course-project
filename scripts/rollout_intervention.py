@@ -3,6 +3,7 @@
 import signal
 import traceback
 
+import carb
 import numpy as np
 
 import torch
@@ -19,8 +20,8 @@ class CorrectionRecorder(LeRobotRecorderManager):
 
     enabled = False
 
-    def __init__(self, cfg, dataset_cfg, env):
-        super().__init__(cfg, dataset_cfg, env)
+    def __init__(self, cfg, dataset_cfg, env, **kwargs):
+        super().__init__(cfg, dataset_cfg, env, **kwargs)
         # The camera stream is already running at takeover.
         self._skip_frames = 0
 
@@ -103,7 +104,14 @@ class InterventionKeyboard(FrankaKeyboard):
             for vector in (delta[:, :3], delta[:, 3:6])
         )
 
-    def place_at_sampled_start(self, obs, app, interrupted):
+    def _on_keyboard_event(self, event, *args, **kwargs):
+        super()._on_keyboard_event(event, *args, **kwargs)
+        if event.type == carb.input.KeyboardEventType.KEY_PRESS and event.input.name == "G":
+            callback = self._additional_callbacks.get("G")
+            if callback is not None:
+                callback()
+
+    def place_at_sampled_start(self, obs, app, interrupted, *, height_ranges=None):
         """Move the open gripper to a sampled tabletop start before recording."""
         robot = self.robot_asset
         base_quat = robot.data.root_quat_w
@@ -112,7 +120,8 @@ class InterventionKeyboard(FrankaKeyboard):
         world_rotation = robot.data.body_quat_w[:, self._body_idx]
         tip_offset = quat_apply(world_rotation, initial_hand.new_tensor([[0., 0., 0.1034]]))
         # Sample the task's working side of the tabletop, including near the box.
-        height_ranges = ((0.41, 0.50), (0.50, 0.67), (0.67, 0.88))
+        if height_ranges is None:
+            height_ranges = ((0.41, 0.50), (0.50, 0.67), (0.67, 0.88))
         band = int(torch.randint(len(height_ranges), (), device=self.env.device).item())
         z_min, z_max = height_ranges[band]
         low = initial_hand.new_tensor([[3.08, 0.78, z_min]])
@@ -196,8 +205,8 @@ class InterventionKeyboard(FrankaKeyboard):
         self._reset_state = False
 
 
-def green_lift_status(env, initial_height, gripper):
-    green = env.scene["green_block"].data.root_pos_w[0]
+def green_lift_status(env, initial_height, gripper, *, target="green_block"):
+    green = env.scene[target].data.root_pos_w[0]
     robot = env.scene["robot"]
     hand = robot.data.body_link_pose_w[0, robot.body_names.index("panda_hand")]
     tip = hand[:3] + quat_apply(hand[3:], hand.new_tensor([0.0, 0.0, 0.10]))
@@ -211,12 +220,12 @@ def green_lift_status(env, initial_height, gripper):
     return gripper < 0 and rise >= 0.04 and distance < 0.08, detail
 
 
-def green_in_box_status(env, success_term, gripper):
+def green_in_box_status(env, success_term, gripper, *, target="green_block"):
     from simulator.tasks.toy_blocks_collection.toy_blocks_collection_env_cfg import block_in_box
 
     params = success_term.params
     inside = bool(block_in_box(
-        env, params["green_block_cfg"], params["storage_box_cfg"],
+        env, params[f"{target}_cfg"], params["storage_box_cfg"],
         params["x_range"], params["y_range"], params["z_range"],
     )[0])
     released = gripper >= 0
@@ -225,11 +234,11 @@ def green_in_box_status(env, success_term, gripper):
     )
 
 
-def green_over_box_status(env, success_term, gripper):
+def green_over_box_status(env, success_term, gripper, *, target="green_block"):
     from rollout_phases import green_box_release_alignment
 
     params = success_term.params
-    above_box, x, y, clearance = green_box_release_alignment(env, params)
+    above_box, x, y, clearance = green_box_release_alignment(env, params, block_name=target)
     x_min, x_max = params["x_range"]
     y_min, y_max = params["y_range"]
     ready = above_box and gripper < 0
@@ -241,17 +250,40 @@ def green_over_box_status(env, success_term, gripper):
     )
 
 
-def release_green_into_box(env, success_term, rate_limiter, keep_running):
+def place_release_label(env, success_term, target, gripper):
+    """Label the current camera frame using the same gate as the save key."""
+    from rollout_phases import PhaseThresholds, green_box_release_alignment
+
+    params = success_term.params
+    _, x, y, clearance = green_box_release_alignment(env, params, block_name=target)
+    x_min, x_max = params["x_range"]
+    y_min, y_max = params["y_range"]
+    margin = min(x - x_min, x_max - x, y - y_min, y_max - y)
+    inset = PhaseThresholds().release_inset
+    robot = env.scene["robot"]
+    hand = robot.data.body_link_pose_w[:, robot.body_names.index("panda_hand")]
+    tip = hand[:, :3] + quat_apply(hand[:, 3:], hand.new_tensor([[0., 0., 0.1034]]))
+    near = (env.scene[target].data.root_pos_w - tip).norm().item() < 0.08
+    gap = robot.data.joint_pos[0, 7:9].sum().item()
+    held = gripper < 0 and near and gap > 0.002
+    above_floor = clearance + params["z_range"][1] > params["z_range"][0]
+    return held and margin >= inset and above_floor, (
+        f"held={held}; edge margin={margin * 100:.1f} cm (need >={inset * 100:g}); "
+        f"rim clearance={clearance * 100:.1f} cm"
+    )
+
+
+def release_green_into_box(env, success_term, rate_limiter, keep_running, *, target="green_block"):
     """Hold measured arm joints, open the fingers, and verify the drop."""
     joints = env.scene["robot"].data.joint_pos[:, :7]
     action = torch.cat((joints, joints.new_ones((1, 1))), dim=1)
-    green = env.scene[success_term.params["green_block_cfg"].name].data
+    green = env.scene[success_term.params[f"{target}_cfg"].name].data
     settled_steps = 0
     for _ in range(120):
         if not keep_running():
             break
         env.step(action)
-        inside, _ = green_in_box_status(env, success_term, gripper=1.0)
+        inside, _ = green_in_box_status(env, success_term, gripper=1.0, target=target)
         settled = green.root_lin_vel_w[0].norm().item() < 0.025
         settled_steps = settled_steps + 1 if inside and settled else 0
         if settled_steps >= 12:
@@ -418,7 +450,7 @@ class GraspHeightHUD:
         )
 
 
-def vary_approach_start(env, hold, box_terms, target_name):
+def vary_approach_start(env, hold, box_terms, target_name, *, flat_only=False):
     """Prepare a candidate scene before the unrecorded settling steps."""
     from isaaclab.utils.math import quat_from_euler_xyz, quat_mul
 
@@ -437,7 +469,8 @@ def vary_approach_start(env, hold, box_terms, target_name):
 
     target = env.scene[target_name]
     angles = hold.new_tensor([[0., 0.], [90., 0.], [180., 0.], [270., 0.], [0., 90.], [0., 270.]])
-    roll, pitch = angles[torch.randint(len(angles), (), device=env.device)].deg2rad().unbind()
+    tilt_index = 0 if flat_only else torch.randint(len(angles), (), device=env.device)
+    roll, pitch = angles[tilt_index].deg2rad().unbind()
     yaw = (torch.rand((), device=env.device) * 2 - 1) * torch.pi
     zero = torch.zeros_like(yaw)
     tilt = quat_from_euler_xyz(roll[None], pitch[None], zero[None])
@@ -451,7 +484,78 @@ def vary_approach_start(env, hold, box_terms, target_name):
     return inside
 
 
-def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, success_term):
+def basket_contents(env, box_terms):
+    from simulator.tasks.toy_blocks_collection.toy_blocks_collection_env_cfg import block_in_box
+
+    return tuple(
+        name for name in env.cfg.tracked_object_names
+        if bool(block_in_box(
+            env, box_terms[f"{name}_cfg"], box_terms["storage_box_cfg"],
+            box_terms["x_range"], box_terms["y_range"], box_terms["z_range"],
+        )[0])
+    )
+
+
+def prepare_held_block(env, target, box_terms, keep_running):
+    """Seed a grasp, then let physics alone verify the closed grip."""
+    from isaaclab.utils.math import quat_from_euler_xyz, quat_mul
+    from rollout_phases import green_box_release_alignment
+
+    robot = env.scene["robot"]
+    block = env.scene[target]
+    hand_id = robot.body_names.index("panda_hand")
+    joints = robot.data.joint_pos[:, :7].clone()
+    action = torch.cat((joints, joints.new_full((1, 1), -1.0)), dim=1)
+    yaw = joints.new_empty((1,)).uniform_(-0.25, 0.25)
+    zero = torch.zeros_like(yaw)
+    nominal = block.data.default_root_state[:, 3:7]
+    rotation = quat_mul(quat_from_euler_xyz(zero, zero, yaw), nominal)
+    stable = 0
+    for step in range(60):
+        if not keep_running():
+            return None
+        hand = robot.data.body_link_pose_w[:, hand_id]
+        tip = hand[:, :3] + quat_apply(hand[:, 3:], joints.new_tensor([[0., 0., 0.1034]]))
+        if step < 18:
+            # During setup only, hold the block between the fingers as they close.
+            center = hand[:, :3] + quat_apply(hand[:, 3:], joints.new_tensor([[0., 0., 0.09]]))
+            block.write_root_pose_to_sim(torch.cat((center, rotation), dim=1))
+            block.write_root_velocity_to_sim(joints.new_zeros((1, 6)))
+        obs, _, _, _, _ = env.step(action)
+        if step < 18:
+            continue
+
+        _, _, _, clearance = green_box_release_alignment(env, box_terms, block_name=target)
+        gap = robot.data.joint_pos[0, 7:9].sum().item()
+        held = (
+            clearance >= 0.08 and gap > 0.003
+            and (block.data.root_pos_w - tip).norm().item() < 0.04
+            and block.data.root_lin_vel_w.norm().item() < 0.04
+        )
+        stable = stable + 1 if held else 0
+        if stable >= 24:
+            return obs
+    return None
+
+
+def grasp_from_approach(env, obs, target, box_terms, keep_running):
+    from rollout_phases import GreenBlockPhases
+
+    grasp = GreenBlockPhases(env, {}, box_terms, scripted_grasp=True, block_name=target)
+    grasp.reset()
+    hand = grasp.robot.data.body_link_pose_w[:, grasp.hand_id]
+    grasp.start_scripted_descent(hand, grasp.initial_height, "replaying the final Approach pose")
+    while keep_running():
+        action = grasp.get_action(obs)
+        if grasp.failed:
+            break
+        obs, _, _, _, _ = env.step(action)
+        if grasp.succeeded:
+            return obs
+    return None
+
+
+def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, success_term, *, replay_starts=None):
     """Run the policy until B, then accept only corrections that meet the goal."""
     keyboard = InterventionKeyboard(
         env, frame=args.intervention_frame, invert_motion=args.intervention_invert_motion
@@ -459,6 +563,13 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
     inversion = " (translation reversed)" if args.intervention_invert_motion else ""
     print(f"[intervention] Keyboard motion frame: {args.intervention_frame}{inversion}", flush=True)
     xy_only = args.intervention_goal == "green-xy"
+    manual_place = args.intervention_goal == "manual-place"
+    labeled_place = args.held_place or args.place_from_approach
+    prepared_place = labeled_place and not args.manual_grasp
+    target = args.approach_block or "green_block"
+    place_targets = ("green_block", "red_block", "blue_block")
+    if args.held_place:
+        place_targets = tuple(place_targets[i] for i in torch.randperm(3).tolist())
     hud = (
         ApproachRecordingHUD(
             env, xy_only=xy_only, block=args.approach_block or "green_block",
@@ -469,6 +580,15 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
     if args.intervention_goal == "green-above-box":
         hud = GraspHeightHUD(env, success_term)
     minimum_steps = 1 if xy_only and not args.approach_block else 16
+    place_window = None
+    if labeled_place:
+        import omni.ui as ui
+
+        place_window = ui.Window("Place recording", width=405, height=125)
+        with place_window.frame:
+            with ui.VStack(spacing=6):
+                place_status = ui.Label("", style={"font_size": 20})
+                place_detail = ui.Label("", word_wrap=True)
     requested = None
 
     def request_save():
@@ -479,6 +599,14 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
         nonlocal requested
         requested = "discard"
 
+    def request_place_start():
+        nonlocal requested
+        requested = "start-place"
+
+    if manual_place:
+        from rollout_phases import green_box_release_alignment
+
+        keyboard.add_callback("G", request_place_start)
     keyboard.add_callback("N", request_save)
     keyboard.add_callback("R", request_discard)
     interrupted = False
@@ -492,13 +620,27 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
         if args.intervention_resume
         else DatasetExportMode.EXPORT_SUCCEEDED_ONLY
     )
+    release_label_field = "label.ready_to_release"
+    release_ready = False
+    recorder_options = {}
+    if labeled_place:
+        recorder_options = {
+            "extra_features": {
+                release_label_field: {"dtype": "int64", "shape": (1,), "names": None},
+            },
+            "extra_frame": lambda _env_id: {
+                release_label_field: np.asarray([release_ready], dtype=np.int64),
+            },
+        }
     recorder = CorrectionRecorder(
         env.cfg.recorders,
         LeRobotDatasetCfg(repo_id=args.intervention_repo_id, fps=60),
         env,
+        **recorder_options,
     )
     env.recorder_manager = recorder
     previous_handler = signal.signal(signal.SIGINT, stop_on_sigint)
+    replay_template = env.scene.get_state() if replay_starts is not None else None
     invalid_starts = 0
 
     try:
@@ -508,33 +650,55 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                 if policy is not None:
                     policy.reset()
                 keyboard.stop()
+                if replay_starts is not None:
+                    from copy import deepcopy
+
+                    target, episode, frame = replay_starts[recorder.saved_count]
+                    state = deepcopy(replay_template)
+                    robot = state["articulation"]["robot"]
+                    robot["joint_position"][0] = robot["joint_position"].new_tensor(frame["observation.state"])
+                    robot["joint_velocity"].zero_()
+                    for name in env.cfg.tracked_object_names:
+                        block = state["rigid_object"][name]
+                        position = block["root_pose"]
+                        position[0, :3] = env.scene.env_origins[0] + position.new_tensor(frame[f"object_position.{name}"])
+                        block["root_velocity"].zero_()
+                    obs, _ = env.reset_to(state, env_ids=None)
+                    print(f"[intervention] {target} Approach episode {episode}, final frame {frame['frame_index']}", flush=True)
                 if args.approach_block:
                     # Let the rotated block settle before the first recorded observation.
                     hold = env.scene["robot"].data.joint_pos[:, :8].clone()
                     hold[:, 7] = 1.0
                     recorder.enabled = False
                     if args.approach_varied:
-                        inside = vary_approach_start(env, hold, success_term.params, args.approach_block)
+                        inside = vary_approach_start(
+                            env, hold, success_term.params, target, flat_only=args.blue_flat_only
+                        )
                     for _ in range(90 if args.approach_varied else 60):
                         if interrupted or not app.is_running():
                             break
                         obs, _, _, _, _ = env.step(hold)
                     requested = None
                     if args.approach_varied and not interrupted and app.is_running():
-                        from simulator.tasks.toy_blocks_collection.toy_blocks_collection_env_cfg import block_in_box
-
                         obs = keyboard.place_at_sampled_start(obs, app, lambda: interrupted)
                         if interrupted or not app.is_running():
                             break
                         requested = None
                         box = success_term.params
-                        actual = tuple(
-                            name for name in env.cfg.tracked_object_names
-                            if bool(block_in_box(
-                                env, box[f"{name}_cfg"], box["storage_box_cfg"],
-                                box["x_range"], box["y_range"], box["z_range"],
-                            )[0])
-                        )
+                        actual = basket_contents(env, box)
+                        target_data = env.scene[target].data
+                        cylinder_upright = False
+                        if args.blue_flat_only:
+                            default_quat = target_data.default_root_state[:, 3:7]
+                            axis = quat_apply_inverse(default_quat, default_quat.new_tensor([[1., 0., 0.]]))
+                            cylinder_upright = abs(quat_apply(target_data.root_quat_w, axis)[0, 2].item()) > 0.3
+                        if cylinder_upright:
+                            invalid_starts += 1
+                            if invalid_starts >= 12:
+                                raise RuntimeError("Could not prepare a flat cylinder after 12 resets")
+                            print("[intervention] Cylinder did not settle flat; resetting", flush=True)
+                            obs, _ = env.reset()
+                            continue
                         if actual != inside:
                             invalid_starts += 1
                             if invalid_starts >= 12:
@@ -544,14 +708,71 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                             continue
                         invalid_starts = 0
                         print(f"[intervention] Basket contents: {', '.join(actual) or 'empty'}", flush=True)
-                initial_height = env.scene["green_block"].data.root_pos_w[0, 2].item()
+                if args.held_place:
+                    target = place_targets[recorder.saved_count % len(place_targets)]
+                    recorder.enabled = False
+                    joints = env.scene["robot"].data.joint_pos[:, :7]
+                    hold = torch.cat((joints, joints.new_ones((1, 1))), dim=1)
+                    inside = vary_approach_start(
+                        env, hold, success_term.params, target, flat_only=target == "blue_block"
+                    )
+                    for _ in range(90):
+                        if interrupted or not app.is_running():
+                            break
+                        obs, _, _, _, _ = env.step(hold)
+                    obs = keyboard.place_at_sampled_start(
+                        obs, app, lambda: interrupted, height_ranges=((0.62, 0.72), (0.72, 0.82))
+                    )
+                    prepared_obs = prepare_held_block(
+                        env, target, success_term.params,
+                        lambda: app.is_running() and not interrupted,
+                    )
+                    if interrupted or not app.is_running():
+                        break
+                    actual = basket_contents(env, success_term.params)
+                    if prepared_obs is None or actual != inside:
+                        invalid_starts += 1
+                        if invalid_starts >= 12:
+                            raise RuntimeError(f"Could not prepare a stable {target} grasp and basket configuration after 12 resets")
+                        reason = (
+                            f"{target} not held" if prepared_obs is None
+                            else f"basket contents {actual} did not match {inside}"
+                        )
+                        print(f"[intervention] {reason}; sampling another start", flush=True)
+                        obs, _ = env.reset()
+                        continue
+                    obs = prepared_obs
+                    print(f"[intervention] Basket contents: {', '.join(actual) or 'empty'}", flush=True)
+                    invalid_starts = 0
+                    requested = None
+                if args.place_from_approach and not args.manual_grasp:
+                    grasped_obs = grasp_from_approach(
+                        env, obs, target, success_term.params,
+                        lambda: app.is_running() and not interrupted,
+                    )
+                    if grasped_obs is None:
+                        print("[intervention] Automatic grasp failed; no Place demo saved.", flush=True)
+                        break
+                    obs = grasped_obs
+                    requested = None
+                initial_height = env.scene[target].data.root_pos_w[0, 2].item()
                 last_gripper = 1.0 if obs["policy"]["joint_pos"][0, 7:9].sum() >= 0.04 else -1.0
+                if prepared_place:
+                    last_gripper = -1.0
                 manual_steps = 0
                 grasp_hold_action = None
+                manual_control_started = False
                 recorder.enabled = False
                 if hud is not None:
                     hud.update(recording=False)
-                if policy is None:
+                if place_window is not None:
+                    place_status.text = "Press B to record" if prepared_place else "Press B, grasp and lift, then press G"
+                    place_detail.text = f"Target: {target} | Keep the gripper closed during transport."
+                if prepared_place:
+                    print(f"[intervention] Place recording ready: {target}. Press B to record transport.", flush=True)
+                elif manual_place:
+                    print("[intervention] B: manual control; lift the target, then G: start recording transport", flush=True)
+                elif policy is None:
                     print("[intervention] Reconstructed pose ready. Press B to start manual recording.", flush=True)
                 elif args.intervention_after_grasp:
                     print("[intervention] Running Approach and Grasp. Wait until the lift is ready, then press B.", flush=True)
@@ -564,16 +785,35 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                         if operation == "discard":
                             print("[intervention] Discarding unsaved correction.", flush=True)
                             break
+                        if operation == "start-place":
+                            if not recorder.enabled and keyboard.started:
+                                lifted, detail = green_lift_status(env, initial_height, last_gripper, target=target)
+                                _, _, _, clearance = green_box_release_alignment(
+                                    env, success_term.params, block_name=target
+                                )
+                                if lifted and clearance >= 0.08:
+                                    recorder.enabled = True
+                                    print("[intervention] Recording transport", flush=True)
+                                else:
+                                    print(f"[intervention] Lift higher before G: {detail}; rim clearance={clearance * 100:.1f} cm (need >=8)", flush=True)
+                            continue
                         if not recorder.enabled:
-                            print("[intervention] Press B to take over before saving.", flush=True)
-                            keyboard.stop()
+                            if manual_place and manual_control_started:
+                                print("[intervention] Manual control active. Lift the block and press G before saving with N.", flush=True)
+                                keyboard.begin(last_gripper)
+                            else:
+                                print("[intervention] Press B to take over before saving.", flush=True)
+                            if not manual_place:
+                                keyboard.stop()
                             continue
                         if hud is not None:
                             succeeded, detail = hud.ready, hud.detail
                         elif args.intervention_goal == "green-lift":
                             succeeded, detail = green_lift_status(env, initial_height, last_gripper)
-                        elif args.intervention_goal == "green-over-box-release":
-                            succeeded, detail = green_over_box_status(env, success_term, last_gripper)
+                        elif labeled_place:
+                            succeeded, detail = place_release_label(env, success_term, target, last_gripper)
+                        elif manual_place or args.intervention_goal == "green-over-box-release":
+                            succeeded, detail = green_over_box_status(env, success_term, last_gripper, target=target)
                         elif args.intervention_goal == "green-in-box":
                             succeeded, detail = green_in_box_status(env, success_term, last_gripper)
                         else:
@@ -587,12 +827,13 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                             )
                             keyboard.begin(last_gripper)
                             continue
-                        if args.intervention_goal == "green-over-box-release":
+                        if manual_place or args.intervention_goal == "green-over-box-release":
                             recorder.enabled = False
-                            print("[intervention] Above box. Releasing green block automatically.", flush=True)
+                            print("[intervention] Above box. Releasing target block automatically.", flush=True)
                             if not release_green_into_box(
                                 env, success_term, rate_limiter,
                                 lambda: app.is_running() and not interrupted and requested is None,
+                                target=target,
                             ):
                                 print("[intervention] Drop did not settle inside the box; demonstration not saved.", flush=True)
                                 requested = None
@@ -601,7 +842,17 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                             print(f"[intervention] Saved {recorder.saved_count}/{args.intervention_demos} corrections.", flush=True)
                         break
 
-                    if keyboard.started and not recorder.enabled:
+                    if manual_place and keyboard.started and not manual_control_started:
+                        keyboard.begin(last_gripper)
+                        manual_control_started = True
+                        if prepared_place:
+                            recorder.enabled = True
+                            print("[intervention] Recording transport", flush=True)
+                        else:
+                            print("[intervention] Manual control active; lift the block, then press G.", flush=True)
+                            if place_window is not None:
+                                place_status.text = "Manual control active: grasp and lift, then press G"
+                    if keyboard.started and not recorder.enabled and not manual_place:
                         if args.intervention_after_grasp and grasp_hold_action is None:
                             keyboard.stop()
                             print("[intervention] Too early: wait for Place recording ready, then press B again.", flush=True)
@@ -618,6 +869,8 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                             print("[intervention] Computing first keyboard action.", flush=True)
                         actions = keyboard.advance()
                         manual_steps += 1
+                    elif manual_place and keyboard.started:
+                        actions = keyboard.advance()
                     elif policy is None:
                         env.render()
                         rate_limiter.sleep(env)
@@ -642,6 +895,9 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                         before = env.scene["robot"].data.joint_pos[0, :7].clone()
                         target_change = (actions[0, :7] - before).abs().max().item()
                         print(f"[intervention] First arm target change: {target_change:.4f} rad.", flush=True)
+                    if labeled_place and recorder.enabled:
+                        # The recorder pairs the pre-step camera images with this action.
+                        release_ready, _ = place_release_label(env, success_term, target, last_gripper)
                     obs, _, _, _, _ = env.step(actions)
                     if first_manual_step:
                         after = env.scene["robot"].data.joint_pos[0, :7]
@@ -651,12 +907,21 @@ def run_interventions(env, obs, policy, instruction, rate_limiter, app, args, su
                             flush=True,
                         )
                     last_gripper = actions[0, 7].item()
+                    if place_window is not None and recorder.enabled:
+                        ready, detail = place_release_label(env, success_term, target, last_gripper)
+                        if ready and manual_steps >= minimum_steps:
+                            place_status.text = "Ready: press N to release and save"
+                        else:
+                            place_status.text = "Keep holding; move over the basket"
+                        place_detail.text = f"{detail} | Steps: {manual_steps}/{minimum_steps}"
                     if hud is not None:
                         hud.update(recording=recorder.enabled)
                     rate_limiter.sleep(env)
 
                 recorder.enabled = False
-                if app.is_running() and not interrupted and recorder.saved_count < args.intervention_demos:
+                if args.place_from_approach and not args.manual_grasp:
+                    break
+                if replay_starts is None and app.is_running() and not interrupted and recorder.saved_count < args.intervention_demos:
                     obs, _ = env.reset()
     except Exception:
         # Kit shutdown can exit before the outer rollout handler prints the traceback.

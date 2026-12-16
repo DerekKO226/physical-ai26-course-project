@@ -45,12 +45,25 @@ class GeometryPreprocessor:
         return self.preprocessor.save_pretrained(*args, **kwargs)
 
 
-def make_xyz_head(policy):
+def make_xyz_head(policy, output_dim=3):
     encoder = policy.diffusion.rgb_encoder
     if policy.config.use_separate_rgb_encoder_per_camera:
         encoder = encoder[0]
     feature_dim = encoder.feature_dim * len(policy.config.image_features)
-    return nn.Sequential(nn.Linear(feature_dim, 128), nn.ReLU(), nn.Linear(128, 3))
+    return nn.Sequential(nn.Linear(feature_dim, 128), nn.ReLU(), nn.Linear(128, output_dim))
+
+
+def geometry_visual_features(policy, batch):
+    images = torch.stack([batch[key] for key in policy.config.image_features], dim=1)
+    encoder = policy.diffusion.rgb_encoder
+    if policy.config.use_separate_rgb_encoder_per_camera:
+        visual = torch.cat(
+            [camera_encoder(image) for camera_encoder, image in zip(encoder, images.unbind(1), strict=True)],
+            dim=-1,
+        )
+    else:
+        visual = encoder(images.flatten(0, 1)).reshape(images.shape[0], -1)
+    return visual
 
 
 class GeometryPredictor:
@@ -65,15 +78,7 @@ class GeometryPredictor:
 
     @torch.inference_mode()
     def __call__(self, batch):
-        images = torch.stack([batch[key] for key in self.policy.config.image_features], dim=1)
-        encoder = self.policy.diffusion.rgb_encoder
-        if self.policy.config.use_separate_rgb_encoder_per_camera:
-            visual = torch.cat(
-                [camera_encoder(image) for camera_encoder, image in zip(encoder, images.unbind(1), strict=True)],
-                dim=-1,
-            )
-        else:
-            visual = encoder(images.flatten(0, 1)).reshape(images.shape[0], -1)
+        visual = geometry_visual_features(self.policy, batch)
         xyz = self.head(visual) * XYZ_SCALE_M
         return {"offset_xyz_m": xyz, "xy_error_m": xyz[:, :2].norm(dim=-1)}
 

@@ -117,7 +117,7 @@ def _make_recorder_manager_class():
         otherwise, so N envs record N episodes per round.
         """
 
-        def __init__(self, cfg, dataset_cfg, env):
+        def __init__(self, cfg, dataset_cfg, env, *, extra_features=None, extra_frame=None):
             object_names = list(getattr(env.cfg, "tracked_object_names", []))
             if not object_names:
                 raise ValueError(
@@ -126,6 +126,7 @@ def _make_recorder_manager_class():
                 )
             self._light_names = list(getattr(env.cfg, "recorded_light_names", []))
             self._color_names = list(getattr(env.cfg, "object_references", {}))
+            self._extra_frame = extra_frame
             base_build = leisaac_recorder.build_feature_from_env
             light_names, color_names = self._light_names, self._color_names
 
@@ -134,7 +135,7 @@ def _make_recorder_manager_class():
                 features.update(object_position_features(object_names))
                 features.update(lighting_features(light_names))
                 features.update(object_color_features(color_names))
-                # Append the feature specs of further verification factors here.
+                features.update(extra_features or {})
                 return features
 
             leisaac_recorder.build_feature_from_env = build_with_factors
@@ -161,6 +162,8 @@ def _make_recorder_manager_class():
                 frame.update(scene_frame(env, self._light_names, self._color_names, env_id))
                 if hasattr(env.cfg, "task_text"):
                     frame["task"] = env.cfg.task_text(env, env_id)
+                if self._extra_frame is not None:
+                    frame.update(self._extra_frame(env_id))
                 self._buffers.add_frame(env_id, frame)
                 self._episodes[env_id]._data.clear()
 
