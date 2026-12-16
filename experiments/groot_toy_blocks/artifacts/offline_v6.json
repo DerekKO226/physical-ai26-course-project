@@ -1,0 +1,25 @@
+{
+  "checkpoint": "/content/physicalai/outputs/train/groot_toyblocks_t4_v6/checkpoints/last/pretrained_model",
+  "gpu": "Tesla T4",
+  "load_seconds": 47.3,
+  "weights_vram_gb": 5.88,
+  "peak_vram_gb": 8.58,
+  "inference_calls": 37,
+  "latency_ms_median": 199.7,
+  "latency_ms_p90": 203.1,
+  "eval_episodes": [
+    196,
+    197
+  ],
+  "open_loop_joint_l1_rad_mean": 0.016,
+  "open_loop_joint_l1_rad_per_joint": [
+    0.014,
+    0.0172,
+    0.0123,
+    0.0147,
+    0.0105,
+    0.0189,
+    0.0242
+  ],
+  "open_loop_gripper_agreement": 1.0
+}

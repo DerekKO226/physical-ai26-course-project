@@ -1,0 +1,13 @@
+{
+  "hf_dataset": "Eric-Hong/toyblocks-collection-act-v6",
+  "hf_revision": "288aa9f868a1099ad164ba37af6ddb2e6f397881",
+  "episodes": 198,
+  "frames": 450450,
+  "fps": 60,
+  "episodes_per_task_index": {
+    "0": 99,
+    "1": 99
+  },
+  "relabel": "odd episodes -> color form",
+  "verify_exit_code": 0
+}

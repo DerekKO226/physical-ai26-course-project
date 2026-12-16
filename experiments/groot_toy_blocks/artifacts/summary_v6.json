@@ -1,0 +1,19 @@
+{
+  "GPU": "Tesla T4",
+  "state-machine success (data collection)": "14/18",
+  "dataset episodes / frames": "14 / 33950",
+  "collection wall time (min)": 159.4,
+  "trainable / total params": "518M / 2B",
+  "train steps x batch": "2000 x 8",
+  "train s/step (median)": 1.727,
+  "train peak VRAM (MiB)": 14385,
+  "train wall time (min)": 83.7,
+  "loss first -> last": "0.519 -> 0.015",
+  "inference latency median / p90 (ms)": "199.7 / 203.1",
+  "inference peak VRAM (GB)": 8.58,
+  "open-loop joint L1 (rad), held-out": 0.016,
+  "open-loop gripper agreement, held-out": 1.0,
+  "rollout success (eval file, seed 42)": "None/None = None",
+  "rollout success by reference form": null,
+  "rollout wall s / episode": null
+}

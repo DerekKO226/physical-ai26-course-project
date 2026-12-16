@@ -1,0 +1,18 @@
+{
+  "tag": "v6",
+  "steps": 2000,
+  "batch_size": 8,
+  "train_episodes": 196,
+  "exit_code": 0,
+  "wall_seconds": 5020,
+  "peak_vram_mib": 14385,
+  "peak_host_ram_gib": 10.1,
+  "learnable_params": "518M",
+  "total_params": "2B",
+  "s_per_step_median": 1.727,
+  "samples_per_second": 4.63,
+  "loss_first": 0.519,
+  "loss_last": 0.015,
+  "loss_min": 0.008,
+  "checkpoint": "/content/physicalai/outputs/train/groot_toyblocks_t4_v6/checkpoints/last/pretrained_model"
+}

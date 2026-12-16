@@ -1,0 +1,45 @@
+{
+  "tag": "v6",
+  "seed": 42,
+  "eval_rounds": 5,
+  "action_horizon": 16,
+  "episodes_graded": 5,
+  "successes": 0,
+  "success_rate": 0.0,
+  "success_rate_by_reference_form": {
+    "name": "0/2",
+    "color": "0/3"
+  },
+  "wall_seconds": 4735,
+  "wall_seconds_per_episode": 947.1,
+  "exit_code": -11,
+  "peak_vram_mib": 12652,
+  "peak_host_ram_gib": 11.4,
+  "rollout_log": "rollout_v6_s42.jsonl",
+  "videos": 5,
+  "diagnostics": {
+    "blocks_in_box_at_end_histogram": {
+      "0": 4,
+      "1": 1,
+      "2": 0,
+      "3": 0
+    },
+    "blocks_lifted_5cm_histogram": {
+      "0": 4,
+      "1": 1,
+      "2": 0,
+      "3": 0
+    },
+    "per_block_ever_in_box": {
+      "green_block": 1,
+      "blue_block": 0,
+      "red_block": 0
+    },
+    "per_block_lifted_5cm": {
+      "green_block": 1,
+      "blue_block": 0,
+      "red_block": 0
+    },
+    "median_still_at_end_s": 0.05
+  }
+}
