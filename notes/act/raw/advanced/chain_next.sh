@@ -16,6 +16,8 @@ powershell.exe -NoProfile -Command 'Set-Location C:\pai\physical-ai26-course-pro
 echo "$(date '+%F %T') pull exit=$?; Windows clone at $(git -C $W log --oneline -1)"
 
 sim() {  # name command
+  # restart after a pause: a finished rollout is not repeated
+  grep -qa "Final success rate" /c/pai/adv/$1.log 2>/dev/null && { echo "$(date '+%F %T') skip $1 (finished)"; return; }
   /c/pai/adv/gpu_wait.sh 3500
   echo "$(date '+%F %T') start $1"
   (cd /c/pai && cmd.exe /c "C:\pai\sim.cmd $2" > /c/pai/adv/$1.log 2>&1 < /dev/null)

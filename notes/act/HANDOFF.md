@@ -12,13 +12,22 @@
 - 新程式 (commit d4eb8d4)：`eval/toy_blocks_color_sorting_{novel,same_color}_eval.py`、rollout `--matcher_per_block`、`sorting.NOVEL_PALETTE`；pytest 202 過，**還沒在 sim 實跑過**
 - 離線預檢：matcher 對三角形用排除法，同色時三角形多半去空箱子 (逐積木三個全對只有 35%)。預測 sim 同色測試失敗集中在三角形
 
-**正在跑** (setsid，不要停；舊的 chain_s42 / chain_s123 已停用)：
-1. `chain_s123_main` (pid 3546403，log `/c/pai/adv/chain_s123_main.log`)：seed 123，match_ft / csp / vcstfix 各 seen + heldout (估 12-17 01:30)
-2. `chain_next` (pid 3570240，log `/c/pai/adv/chain_next.log`)：等上一條 → Windows pull → 新顏色 / 同色 / 同色真值對照 (估 04:45) → cperm 160k 接續到 300k (估 09:30) → cperm、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (估 12-17 晚上)
+**全部暫停 (12-16 20:23，使用者有其他事)**：兩條鏈和模擬都停了，GPU 已讓出。進度：
+- match_ft s123 seen **50/50** (19:50 完，`outputs/rollout/fix/match_ft_40k_seen_s123.jsonl`)；match_ft s123 heldout 停在 32/32，不完整，要整組重跑
+- cperm 訓練仍在 160k
+
+**使用者說可以繼續後，照這個重啟** (跑完的組會自動跳過)：
+```
+setsid nohup /c/pai/adv/chain_s123_main.sh 1 > /c/pai/adv/chain_s123_main.log 2>&1 < /dev/null &
+setsid nohup /c/pai/adv/chain_next.sh <上一條的 pid> > /c/pai/adv/chain_next.log 2>&1 < /dev/null &
+```
+1. `chain_s123_main`：seed 123，match_ft heldout → csp → vcstfix 的 seen + heldout (約 5 小時，每組約 1 小時內)
+2. `chain_next`：Windows pull → 新顏色 / 同色 / 同色真值對照 (約 3 小時) → cperm 160k 到 300k (約 4.5 小時) → cperm、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (約 9 小時)
+- 監測「停滯」時只看鏈目前啟動的那個 log，不要用 `*_s123.log` (會比對到舊的 chain_s123.log)
 
 **接下來**：
 1. 每組結果：jsonl 從 Windows `outputs/rollout/` 複製到 `outputs/rollout/fix/<名稱>.jsonl`，跑 sorting_breakdown / paired_stats，寫 §12.24，更新「每一組在測什麼」表
-2. 12-17 約 01:35 確認 chain_next 的 pull 和新顏色測試有正常啟動 (新設定第一次在 sim 跑；失敗會很快退出並繼續下一個，要補跑)；看錄影確認 4 種新顏色在畫面上分得開
+2. chain_next 開始時確認它 的 pull 和新顏色測試有正常啟動 (新設定第一次在 sim 跑；失敗會很快退出並繼續下一個，要補跑)；看錄影確認 4 種新顏色在畫面上分得開
 3. 同色測試若如預測失敗在三角形：問使用者要不要只重訓 matcher (加同色增強或縮小三角形區域)，不重錄
 4. 12-17 結束停止加實驗，12-18 起寫報告
 
@@ -49,7 +58,7 @@
 | act_csp_v1 | 端到端，sorting_paired_v1 (100 場景 × 3 拉丁方陣) | 17/50 | 13/50 | 22/60，2/20 |
 | act_csp_aux_v2 | csp + aux loss | 17/50 | 12/50 | 23/60，2/20 |
 | act_csp_cperm_v1 | csp + 顏色排列增強 (端到端) | s123 (訓練待接續) | s123 | s123 |
-| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | **50/50** | s123 | s123 |
+| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | **50/50** (s123 也是 50/50) | s123 | s123 |
 | act_match_a0_v1 | 同上但隨機 matcher、只用動作 loss (訓練 match_acc 1.000) | s123 | s123 | - |
 | matcher_v1 + act_cst | 學習式模組化 (hard 目標) | 不跑了 (s42 取消) | - | - |
 | act_cst_v1 | state 加 9 維真值目標 (上限) | 50/50 | 50/50 | - |

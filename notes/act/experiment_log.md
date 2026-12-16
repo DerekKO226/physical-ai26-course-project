@@ -1585,3 +1585,5 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 | act_cst_v1 (真值目標，上限) | 50/50 | 0 / 0 | 1.0 |
 
   - 結論：配對結構放進網路後，端到端 ACT 從 24% 到 100%，和真值上限一樣；和 Visual-CST v1 的差距沒有統計顯著。限制：seed 42 是開發 seed、只有 seen；從真值目標策略微調、固定區域先驗。正式數字看 seed 123
+- **match_ft_40k_seen_s123 完成 (19:08-19:50)：50/50 [92.9-100%]**，150 個積木全部放對 (Windows `outputs/rollout/20261216-190939.jsonl`)。這是正式 seed 的第一個結果，和 seed 42 一致
+- 20:23 使用者有其他事，全部暫停：match_ft s123 heldout 停在 32/32 (不完整，不列入結果，之後整組重跑)；chain_next 還沒開始。重啟方法在 HANDOFF
