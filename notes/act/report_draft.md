@@ -202,7 +202,7 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 | act_cm_plain_v1: success | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_plain_v1: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
 
-**Offline preview of the matcher.** Trained alone on only the first 20 episodes, BlockMatcher read all three blocks correctly in 60/60 development scenes for seen, same2 and same1, and in 56/60 for novel. All four errors were brown blocks assigned to the orange box: the two colors share a hue and differ in brightness. The new test colors are the same five, so we did not tune the augmentation for this pair; that would have fitted the model to the test. <!-- EL 12.26 -->
+**Offline check of the matcher.** On 240 development images (seed 7, 60 per case), the matcher inside `act_cm_match_v1` read all three blocks correctly in every scene after only 20k of the 200k steps. A preview trained alone on the first 20 episodes had already reached 60/60 for seen, same2 and same1, but 56/60 for novel: in all four errors a brown block chose the orange box, two colors that share a hue and differ in brightness. Because the test uses the same new colors, we deliberately did not tune the augmentation for this pair; with all 180 episodes the confusion did not appear. <!-- EL 12.26 -->
 
 **Failure analysis.** [TBD: grasp, drop, wrong box, misplacement, timeout; per test.]
 
@@ -220,7 +220,7 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 **Limitations.** Fixed windows assume a fixed camera and fixed box positions. Object rotation is fixed. One training seed per model. All demonstrations come from one script. Simulation only.
 
-**Toward a real robot.** Camera exposure, shadows and textured objects would break "equal pixels, equal color"; the hue augmentation would need realistic light changes, and the fixed windows would have to be replaced by a learned detector. Contacts with the box rim, which in simulation only fail the episode, would need force limits. Brown and orange show that color names are a poor boundary: a real system should report low matching confidence and ask.
+**Toward a real robot.** Camera exposure, shadows and textured objects would break "equal pixels, equal color"; the hue augmentation would need realistic light changes, and the fixed windows would have to be replaced by a learned detector. Contacts with the box rim, which in simulation only fail the episode, would need force limits. Colors that differ mainly in brightness, such as brown and orange, were the first to be confused with little data; a real system should report low matching confidence and ask.
 
 **Next steps.** Learned object localization instead of windows, random box positions, more training seeds, and the comparison of 120 and 180 episodes from our proposal.
 

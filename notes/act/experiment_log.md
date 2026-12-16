@@ -1630,3 +1630,5 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 刪掉 9 集會破壞配色和箱子位置的平衡。rollout 時看 `idle_fraction` / `max_idle_s` 確認沒有在這兩處卡住
 - **ontology 驗證三軸都 met** (`outputs/verify_matching_v1.log`，`stores/matching_v1/figures/`)：配色 60/60 種 (各 3 集，需要 2)、10/10 組合 (各 18，需要 12)、每個物件每色 36 (需要 24)；位置三種積木各 9/9 格 (每格 >= 5)；光照 6/6 格 (每格 >= 2)
 - 主模型 `act_cm_match_v1` 04:06:36 開始訓練 (commit `4bfcd35`)，約 8.7 步/秒，估 10:30 訓練完
+- **主模型 20k 存檔的 matcher，開發影像 (seed 7) seen / novel / same2 / same1 都是 60/60，信心 1.00** (`matcher_dev.py eval`，04:46)。§12.26 開頭預覽的棕 / 橘混淆沒有出現；和預覽差在資料 (180 集對 20 集)、步數和一起訓練的動作 loss，沒有分開驗證是哪個原因。訓練中 match_acc 第 2000 步起 1.000；l1 0.370 (1k) → 0.082 (13k)
+  - 這只代表選箱正確，抓放和閉環表現要看 rollout
