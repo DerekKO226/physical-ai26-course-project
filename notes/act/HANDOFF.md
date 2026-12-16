@@ -4,18 +4,18 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 12:00，第 21 次對話；使用者 04:45 起睡覺，授權自動做下去)
+## 最新 (2026-12-16 13:55，第 21 次對話；使用者 13:50 回來，離開模式結束，要他決定的事照常問)
 
 **這次做了什麼** (細節 experiment_log §12.23)：matcher_v1 定版 (epoch 39，沒看過的資料 100%)；vdiag 50 集 46/50，第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據；DINOv2 逐物件 probe 不比 ResNet18 好；tower P3 (整張影像 + attn 頭) DINOv2 > ResNet18，但兩者都遠低於逐物件結構。matchcheck 3/3。act_match_ft 訓練連掛 3 次 = build_bank 在主程序留下 LeRobot decoder 快取，fork 的 worker 共用檔案位置；修正 commit 9bedad3 (只影響 WSL 訓練，Windows 不用 pull)，chain_match 停掉改跑 chain_match2。
 
 **正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
-1. `chain_cperm`：act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，11:49 當掉後自動從 120k 接續，13:45 在 170k，7.8 step/s，估 18:20 訓練完) → s42 seen / heldout / cf (估 21:00 完)
-2. `chain_match2` (log `/c/pai/adv/chain_match2.log`)：act_match_ft_v1、act_match_a0_v1 40k 都訓練完了 (09:09 / 11:47，l1 0.0221 / 0.0222，match_acc 都 1.000；Windows 有 `_40k_te`)，ft 的 sim sanity (seed 7，1 env) 3/3 → 等 chain_cperm 結束 → s42：match_ft seen/heldout/cf、matcherv1_cst seen/heldout、vcstfix seen/heldout/cf、match_a0 seen/heldout (估 12-17 07:30 完)，最後印 `chain_match finished`
-3. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_match2 + chain_cperm → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-17 21:00 完)
-4. CPU：無 (tower_probe 06:41 全部完成)
+1. cperm 訓練程序 (pid 3238125，原 chain_cperm 啟動的，chain_cperm 的 bash 已停)：act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，13:50 在 174k，7.9 step/s，估 18:20 完)
+2. `chain_s42` (log `/c/pai/adv/chain_s42.log`，13:52 起，取代 chain_cperm / chain_match2 的等待部分)：等訓練 pid 結束 (沒到 300k 就接續) → cperm 到 Windows → **match_ft s42 seen (估 19:25 出結果，使用者最想知道)** → cperm seen / heldout / cf → match_ft heldout / cf → matcherv1_cst seen / heldout → vcstfix seen / heldout / cf → match_a0 seen / heldout，印 `chain_s42 finished` (估 12-17 08:30)
+3. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_s42 → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-17 22:00 完)
+4. act_match_ft_v1、act_match_a0_v1 40k 已訓練完 (l1 0.0221 / 0.0222，match_acc 都 1.000)，ft 的 sim sanity (seed 7，1 env) 3/3
 
 **接下來**：
-1. cperm 訓練完 (約 18:20) 確認 chain_cperm 的 rollout 有開始；之後 chain_match2 的 s42 rollout 接著跑
+1. match_ft s42 seen 結果 (約 19:25) 馬上報告使用者：vs act_cs_v1 12/50 (同資料 sorting_v1)、csp 17/50、Visual-CST v1 46/50、cst 50/50；`paired_stats.py` McNemar
 2. (siglip 已補進 §12.23)
 3. s42 結果出來：act_match vs act_cs_v1 (同資料 sorting_v1)、vs csp / cperm (`paired_stats.py`，cf 以場景)；vcstfix vs Visual-CST v1 (46/50)；結果寫 §12.23 並更新「每一組在測什麼」表
 4. seed 123 結果出來後算主要結果 (Wilson CI + McNemar)；12-18 起寫報告

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 12-16 (user asleep, authorized to continue): main evaluation on seed 123 (seed 42 was development data for the
-# color readers and the reading window, exp log 12.22). Runs after chain_match / chain_match2 and chain_cperm.
+# color readers and the reading window, exp log 12.22). Runs after chain_s42 (12-16 13:55; also waits for chain_match / chain_match2 / chain_cperm).
 # 4 env, 50 episodes (cf 60); same --num_envs as seed 42, so episodes pair across models within seed 123.
 # Order = priority (stop adding experiments at the end of 12-17):
 #   match_ft seen / heldout, csp seen / heldout, cperm seen / heldout, vcstfix seen / heldout,
@@ -8,7 +8,7 @@
 # A model whose Windows checkpoint is missing is skipped. Ends with "chain_s123 finished".
 W=/c/pai/physical-ai26-course-project
 cd /home/eric/VSCode/Physical-AI/Final_Project/physical-ai26-course-project || exit 1
-while pgrep -f "^/bin/bash /c/pai/adv/chain_match2?\.sh" >/dev/null; do sleep 60; done
+while pgrep -f "^/bin/bash /c/pai/adv/chain_(match2?|s42)\.sh" >/dev/null; do sleep 60; done
 while pgrep -f "^/bin/bash /c/pai/adv/chain_cperm.sh" >/dev/null; do sleep 60; done
 echo "$(date '+%F %T') chain_match / chain_cperm gone; Windows clone at $(git -C $W log --oneline -1)"
 
