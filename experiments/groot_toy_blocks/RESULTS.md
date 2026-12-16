@@ -206,7 +206,7 @@ setting requires a substantially larger budget.
 8. The virtual machine was terminated 4 h 06 min after allocation, during the seed-0 evaluation. Evaluating one
    seed at a time and downloading results every 5 min preserved the two completed episodes.
 9. The Hugging Face model repository was created public by default during the upload and was made private about
-   20 min later.
+   20 min later. It was made public on 2026-12-16, together with this report.
 
 ## 6. Conclusion and recommendation
 
@@ -234,8 +234,8 @@ the remaining candidate; it requires at least an L4-class GPU.
    (`packages/simulator/src/simulator/utils/rollout_diag.py`, tested by `test_rollout_diag.py`); offline benchmark
    (`bench_offline.py`); checkpoint probe (`probe_policy.py`).
 6. **Outputs:** this report; metrics, diagnostics and contact sheets in `artifacts/` (episode videos are not
-   version-controlled); the trained weights with a model card (`hf_model_card_v6.md`) in the private Hugging Face
-   repository `freddyhh/groot-n1.5-toyblocks`.
+   version-controlled); the trained weights with a model card (`hf_model_card_v6.md`) in the public Hugging Face
+   repository [`freddyhh/groot-n1.5-toyblocks`](https://huggingface.co/freddyhh/groot-n1.5-toyblocks).
 
 ## Appendix: records
 

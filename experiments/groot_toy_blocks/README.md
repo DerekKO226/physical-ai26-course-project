@@ -6,7 +6,7 @@ with the course evaluator, on a single Tesla T4.
 **Result: 0 / 7 closed-loop successes; the report recommends the team's ACT policy instead.**
 
 - Final report: [RESULTS.md](RESULTS.md)
-- Weights: `freddyhh/groot-n1.5-toyblocks` on Hugging Face (private), model card [hf_model_card_v6.md](hf_model_card_v6.md)
+- Weights: [`freddyhh/groot-n1.5-toyblocks`](https://huggingface.co/freddyhh/groot-n1.5-toyblocks) on Hugging Face, model card [hf_model_card_v6.md](hf_model_card_v6.md)
 
 ## Layout
 
