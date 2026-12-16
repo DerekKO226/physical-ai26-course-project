@@ -4,7 +4,7 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 19:10，第 22 次對話進行中)
+## 最新 (2026-12-16 23:50，第 22 次對話進行中)
 
 **這次做了什麼** (細節 experiment_log §12.24)：
 - **match_ft s42 seen 50/50** (act_cs_v1 12/50、csp 17/50，McNemar p < 0.001；Visual-CST v1 46/50 p 0.125；cst 50/50)。已報告使用者
@@ -12,22 +12,16 @@
 - 新程式 (commit d4eb8d4)：`eval/toy_blocks_color_sorting_{novel,same_color}_eval.py`、rollout `--matcher_per_block`、`sorting.NOVEL_PALETTE`；pytest 202 過，**還沒在 sim 實跑過**
 - 離線預檢：matcher 對三角形用排除法，同色時三角形多半去空箱子 (逐積木三個全對只有 35%)。預測 sim 同色測試失敗集中在三角形
 
-**全部暫停 (12-16 20:23，使用者有其他事)**：兩條鏈和模擬都停了，GPU 已讓出。進度：
-- match_ft s123 seen **50/50** (19:50 完，`outputs/rollout/fix/match_ft_40k_seen_s123.jsonl`)；match_ft s123 heldout 停在 32/32，不完整，要整組重跑
-- cperm 訓練仍在 160k
+**正在跑** (12-16 23:45 重啟，使用者說可以繼續；setsid，不要停)。match_ft s123 seen 50/50 已完成；cperm 訓練仍在 160k。
+再次暫停後的重啟 (跑完的組自動跳過；先把舊 log 改名)：`setsid nohup /c/pai/adv/chain_s123_main.sh 1 > /c/pai/adv/chain_s123_main.log 2>&1 < /dev/null &`，再用它的 pid 啟動 `chain_next.sh <pid>` (log `chain_next.log`)。停模擬要在 Windows 端 `taskkill /PID <sim 的 cmd.exe> /T /F`
 
-**使用者說可以繼續後，照這個重啟** (跑完的組會自動跳過)：
-```
-setsid nohup /c/pai/adv/chain_s123_main.sh 1 > /c/pai/adv/chain_s123_main.log 2>&1 < /dev/null &
-setsid nohup /c/pai/adv/chain_next.sh <上一條的 pid> > /c/pai/adv/chain_next.log 2>&1 < /dev/null &
-```
-1. `chain_s123_main`：seed 123，match_ft heldout → csp → vcstfix 的 seen + heldout (約 5 小時，每組約 1 小時內)
-2. `chain_next`：Windows pull → 新顏色 / 同色 / 同色真值對照 (約 3 小時) → cperm 160k 到 300k (約 4.5 小時) → cperm、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (約 9 小時)
+1. `chain_s123_main`：seed 123，match_ft heldout → csp → vcstfix 的 seen + heldout (pid 3668354，估 12-17 03:30)
+2. `chain_next` (pid 3668403)：Windows pull → 新顏色 / 同色 / 同色真值對照 (估 05:45) → cperm 160k 到 300k (估 10:15) → cperm、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (估 12-17 17:30)
 - 監測「停滯」時只看鏈目前啟動的那個 log，不要用 `*_s123.log` (會比對到舊的 chain_s123.log)
 
 **接下來**：
 1. 每組結果：jsonl 從 Windows `outputs/rollout/` 複製到 `outputs/rollout/fix/<名稱>.jsonl`，跑 sorting_breakdown / paired_stats，寫 §12.24，更新「每一組在測什麼」表
-2. chain_next 開始時確認它 的 pull 和新顏色測試有正常啟動 (新設定第一次在 sim 跑；失敗會很快退出並繼續下一個，要補跑)；看錄影確認 4 種新顏色在畫面上分得開
+2. chain_next 開始時確認 pull 和新顏色測試有正常啟動 (新設定第一次在 sim 跑；失敗會很快退出並繼續下一個，要補跑)；看錄影確認 4 種新顏色在畫面上分得開
 3. 同色測試若如預測失敗在三角形：問使用者要不要只重訓 matcher (加同色增強或縮小三角形區域)，不重錄
 4. 12-17 結束停止加實驗，12-18 起寫報告
 
