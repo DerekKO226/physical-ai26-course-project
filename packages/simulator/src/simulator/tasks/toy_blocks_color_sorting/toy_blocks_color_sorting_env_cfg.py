@@ -150,6 +150,8 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
     # Rollout only: counted episodes per scene; 3 = counterfactual evaluation, the bin colors rotate over the three
     # episodes of a scene and nothing else changes (sorting.rotate_bins, domain_randomization._rollout_episode_id).
     rollout_scene_repeats: int = 1
+    # Evaluation only: 2 = two of the three blocks share a color (sorting.assign_sorting_colors).
+    same_color_blocks: int = 1
 
     def task_text(self, env, env_id: int = 0) -> str:
         if not hasattr(env, "sorting_block_colors"):
@@ -203,7 +205,7 @@ class ToyBlocksColorSortingEnvCfg(SingleArmFrankaTaskEnvCfg):
                     color_temperature_range=(3000.0, 6500.0),
                     repeats=self.layout_repeats,
                 ),
-                assign_sorting_colors_event(self.color_sets, self.layout_repeats),
+                assign_sorting_colors_event(self.color_sets, self.layout_repeats, self.same_color_blocks),
             ],
         )
 

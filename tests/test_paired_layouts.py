@@ -124,6 +124,46 @@ def test_repeats_out_of_range(sorting):
         _colors_term(sorting, 1, 4)
 
 
+
+# Evaluation variants: two blocks of one color, and colors outside the demonstrations.
+
+
+def _variant_term(sorting, seed=7, **params):
+    env = SimpleNamespace(num_envs=1, device="cpu", cfg=SimpleNamespace(seed=seed))
+    return sorting.assign_sorting_colors(SimpleNamespace(params=params), env)
+
+
+def test_same_color_pair_shares_a_bin_and_leaves_a_distractor(sorting):
+    sets = list(sorting.TRAIN_COLOR_SETS)
+    term = _variant_term(sorting, color_sets=sets, same_color_blocks=2)
+    odd, targets = set(), set()
+    for _ in range(300):
+        blocks, bins = term.draw(0)
+        assert len(set(blocks.values())) == 2 and len(set(bins.values())) == 3
+        assert set(blocks.values()) < set(bins.values())
+        assert frozenset(bins.values()) in {frozenset(s) for s in sets}
+        values = list(blocks.values())
+        odd.add(next(k for k, c in enumerate(values) if values.count(c) == 1))
+        targets.add(_targets(sorting, blocks, bins))
+    assert odd == {0, 1, 2}
+    assert len(targets) == 18  # 3 odd blocks x 3 bins of the pair x 2 bins of the odd block
+
+
+def test_same_color_rejects_paired_layouts_and_other_counts(sorting):
+    with pytest.raises(ValueError):
+        _variant_term(sorting, same_color_blocks=2, layout_repeats=3)
+    with pytest.raises(ValueError):
+        _variant_term(sorting, same_color_blocks=3)
+
+
+def test_novel_colors_are_new_and_leave_the_training_sets_alone(sorting):
+    assert not set(sorting.NOVEL_PALETTE) & set(sorting.PALETTE)
+    assert len(sorting.ALL_COLOR_SETS) == 20 and len(sorting.TRAIN_COLOR_SETS) == 16
+    term = _variant_term(sorting, color_sets=list(sorting.NOVEL_COLOR_SETS))
+    seen = {frozenset(term.draw(0)[0].values()) for _ in range(100)}
+    assert seen == {frozenset(s) for s in sorting.NOVEL_COLOR_SETS} and len(seen) == 4
+
+
 class _Attr:
     def __init__(self):
         self.value = None

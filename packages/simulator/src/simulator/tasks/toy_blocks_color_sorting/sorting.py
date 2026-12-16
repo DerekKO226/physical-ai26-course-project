@@ -20,6 +20,10 @@ Counterfactual evaluation (env cfg ``rollout_scene_repeats`` = 3, rollout only):
 episodes share the scene (block positions, light, block colors) and differ only in the bins, whose colors are
 rotated by one bin per episode, so that every block's answer is each bin once and nothing but the bin colors
 changes.
+
+Same-color evaluation (env cfg ``same_color_blocks`` = 2, rollout only): two of the three blocks share one color, the
+third has another, and the three bins keep three distinct colors (the unused one is a distractor), so two blocks
+belong in the same bin and the assignment is no longer one block per bin.
 """
 
 from __future__ import annotations
@@ -49,6 +53,18 @@ PALETTE: dict[str, tuple[float, float, float]] = {
     "blue": (0.04, 0.12, 0.80),
     "purple": (0.42, 0.06, 0.62),
 }
+
+# Colors no demonstration has, for the new-color evaluation only (the group proposal's out-of-distribution colors without
+# cyan, which is a training color here). Fixed on 12-16 before any rollout with them. Kept out of PALETTE, whose
+# combinations define the color sets of the demonstrations.
+NOVEL_PALETTE: dict[str, tuple[float, float, float]] = {
+    "orange": (0.85, 0.25, 0.02),
+    "pink": (0.85, 0.22, 0.42),
+    "brown": (0.20, 0.07, 0.02),
+    "white": (0.80, 0.80, 0.80),
+}
+RGB: dict[str, tuple[float, float, float]] = {**PALETTE, **NOVEL_PALETTE}
+NOVEL_COLOR_SETS: tuple[tuple[str, str, str], ...] = tuple(itertools.combinations(NOVEL_PALETTE, 3))
 
 ALL_COLOR_SETS: tuple[tuple[str, str, str], ...] = tuple(itertools.combinations(PALETTE, 3))
 # Color sets held out of the demonstrations, for the evaluation of unseen color combinations. Every color is in two
@@ -97,13 +113,16 @@ class assign_sorting_colors(ManagerTermBase):
         seed = env.cfg.seed if env.cfg.seed is not None else 0
         self._rng = random.Random(f"{seed}:sorting_colors")
         color_sets = cfg.params.get("color_sets") or ALL_COLOR_SETS
-        unknown = sorted({c for s in color_sets for c in s} - set(PALETTE))
+        unknown = sorted({c for s in color_sets for c in s} - set(RGB))
         if unknown or any(len(set(s)) != len(BLOCK_NAMES) for s in color_sets):
-            raise ValueError(f"color_sets must hold {len(BLOCK_NAMES)} distinct colors of {list(PALETTE)}; got {color_sets}")
+            raise ValueError(f"color_sets must hold {len(BLOCK_NAMES)} distinct colors of {list(RGB)}; got {color_sets}")
         self._color_sets = [tuple(s) for s in color_sets]
         self._repeats = int(cfg.params.get("layout_repeats") or 1)
         if not 1 <= self._repeats <= len(BIN_NAMES):
             raise ValueError(f"layout_repeats must be in 1..{len(BIN_NAMES)}; got {self._repeats}")
+        self._same_color = int(cfg.params.get("same_color_blocks") or 1)
+        if self._same_color not in (1, 2) or (self._same_color == 2 and self._repeats != 1):
+            raise ValueError("same_color_blocks must be 1 or 2, and 2 needs layout_repeats = 1")
         self._count = [0] * env.num_envs
         self._base = [list(range(len(BLOCK_NAMES))) for _ in range(env.num_envs)]
         self._shifts = [list(range(len(BIN_NAMES))) for _ in range(env.num_envs)]
@@ -112,7 +131,8 @@ class assign_sorting_colors(ManagerTermBase):
         env.sorting_bin_colors = [dict(zip(BIN_NAMES, self._color_sets[0])) for _ in range(env.num_envs)]
         env.sorting_target_bin = torch.arange(len(BLOCK_NAMES), device=env.device).repeat(env.num_envs, 1)
 
-    def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None, layout_repeats=None):
+    def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, color_sets=None, layout_repeats=None,
+                 same_color_blocks=None):
         import omni.usd
 
         from simulator.utils.domain_randomization import (
@@ -144,7 +164,7 @@ class assign_sorting_colors(ManagerTermBase):
             for b, block in enumerate(BLOCK_NAMES):
                 env.sorting_target_bin[env_id, b] = bin_order.index(block_colors[block])
             for name, color in {**block_colors, **bin_colors}.items():
-                _set_diffuse(stage, object_prim_path(env.scene, name, env_id), PALETTE[color])
+                _set_diffuse(stage, object_prim_path(env.scene, name, env_id), RGB[color])
         if stored:
             env._rollout_sorting_colors = stored
 
@@ -160,6 +180,10 @@ class assign_sorting_colors(ManagerTermBase):
         if self._repeats == 1:
             bin_order = list(colors)
             rng.shuffle(bin_order)
+            if self._same_color == 2:
+                # colors is already in random order: colors[0] for the pair, colors[1] for the odd block, colors[2] unused
+                odd = rng.randrange(len(BLOCK_NAMES))
+                block_colors = {b: colors[1] if k == odd else colors[0] for k, b in enumerate(BLOCK_NAMES)}
             return block_colors, dict(zip(BIN_NAMES, bin_order))
         r = self._count[env_id] % self._repeats
         self._count[env_id] += 1
@@ -181,12 +205,17 @@ def rotate_bins(bin_colors: dict[str, str], shift: int) -> dict[str, str]:
 
 
 def assign_sorting_colors_event(
-    color_sets: list[tuple[str, str, str]] | None = None, layout_repeats: int = 1
+    color_sets: list[tuple[str, str, str]] | None = None, layout_repeats: int = 1, same_color_blocks: int = 1
 ) -> EventTerm:
     """Reset event term for ``assign_sorting_colors``; ``color_sets`` limits the draws (None: all 20 sets);
-    ``layout_repeats`` > 1 assigns the bins of consecutive resets as a Latin square (paired demonstrations)."""
+    ``layout_repeats`` > 1 assigns the bins of consecutive resets as a Latin square (paired demonstrations);
+    ``same_color_blocks`` = 2 gives two of the blocks the same color (evaluation)."""
     return EventTerm(
-        func=assign_sorting_colors, mode="reset", params={"color_sets": color_sets, "layout_repeats": layout_repeats}
+        func=assign_sorting_colors,
+        mode="reset",
+        params={
+            "color_sets": color_sets, "layout_repeats": layout_repeats, "same_color_blocks": same_color_blocks,
+        },
     )
 
 

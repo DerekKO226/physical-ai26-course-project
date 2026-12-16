@@ -115,6 +115,13 @@ class ColorMatcher(nn.Module):
         best = torch.tensor(PERMS, device=logits.device)[cls.perm_scores(logits).argmax(-1)]
         return F.one_hot(best, 3).float().flatten(1)
 
+    @classmethod
+    def block_target(cls, logits: torch.Tensor, soft: bool = True) -> torch.Tensor:
+        """(B, 9): every block picks its bin on its own (softmax or argmax over the bins), without the one-block-per-bin
+        constraint of ``soft_target`` / ``hard_target``; needed when blocks share a color."""
+        p = logits.softmax(-1) if soft else F.one_hot(logits.argmax(-1), 3).float()
+        return p.flatten(1)
+
 
 def matching_loss(logits: torch.Tensor, perm_index: torch.Tensor) -> torch.Tensor:
     t = torch.tensor(PERMS, device=logits.device)[perm_index]  # (B, 3) bin of each block

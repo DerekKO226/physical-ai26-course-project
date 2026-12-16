@@ -1561,3 +1561,17 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **14:00 使用者要用電腦，全部暫停** (選「現在立刻全停」)：cperm 訓練停在約 176.7k (`checkpoints/last` = 160k)，chain_s42 / chain_s123 停掉，尚未跑任何 s42 / s123 rollout。重新啟動方法在 HANDOFF
 - **18:14 使用者說可以繼續**：chain_s42 改成 GPU 空的時候先跑 match_ft s42 seen，再從 160k 接續 cperm 訓練 (commit 後啟動)；chain_s123 一樣等 chain_s42。暫停讓時程晚了約 4 小時，s123 預估跑到 12-18 凌晨
 - 18:16 match_ft_40k_seen_s42 開始 (第一輪 4/4)。18:20 和使用者討論：剩下的訓練只有 cperm (對照組，回答「改善來自結構還是顏色排列增強」)；match_ft 結果出來後由使用者決定 s123 主要結果是否排到 cperm 訓練前面 (選項與建議在 HANDOFF)。第 21 次對話 18:25 結束
+
+### 12.24 第 22 次對話：seed 123 主要評估提前，proposal 的新顏色與同色測試 (12-16 18:26 起)
+
+- **排程改變 (使用者 12-16 19:00 左右同意)**：match_ft s42 seen 前 32 集 32/32，所以 seed 123 主要結果 (match_ft / csp / vcstfix 的 seen + heldout) 排到 cperm 訓練前面：`raw/advanced/chain_s123_main.sh`。chain_s42 / chain_s123 的 bash 停掉，正在跑的 match_ft s42 seen 不受影響。舊 `chain_s123.sh` 的 cst 指令漏了 `--state_sorting_target` (照跑會因為 state 維度不符而失敗)，新鏈已修正
+- **使用者決定加做 proposal §6 的兩種測試** (推翻 12-16 稍早「先不做」)：新顏色、2 個積木同色；3 個積木同色不做 (箱子內側 11.8 cm 太小，積木會疊過箱口)，環境、資料都不重做
+  - 新顏色 `eval/toy_blocks_color_sorting_novel_eval.py`：橘、粉紅、棕、白取 3 (4 種組合)。proposal 的青色是我們的訓練顏色，所以不算。RGB 在看到任何 rollout 之前就固定 (`sorting.NOVEL_PALETTE`)
+  - 同色 `eval/toy_blocks_color_sorting_same_color_eval.py`：16 個訓練組合，兩個積木同色、一個不同色，3 個箱子仍是 3 色 (多的是干擾箱)
+  - act_match 預設讀法是 6 種排列的 softmax，強制一個箱子一個積木，同色必錯；加 `--matcher_per_block` (每個積木各自對箱子 softmax)，只在同色測試用。平均 logits 都有記錄，兩種讀法可以事後離線比較。對照組：act_cst_v1 + 真值目標 (動作做不做得到)
+- **離線預檢 (測試前的預測)**，`raw/advanced/same_color_offline.py` (log `outputs/matcher/same_color_offline.log`)：sorting_val 40 集第 25 幀，把積木 a 改成積木 b 的顏色、箱子不動，每個積木各自讀：
+  - 沒改色時 match_ft / matcher_v1 逐積木 100%；改色後三個都對只剩 34.6% / 44.2% (n 240)。橋形、圓柱永遠 100%，**錯的全是三角形**，而且多半跑到沒有積木用的箱子 (橋形改成三角形的顏色時，三角形像素沒變，match_ft 的三角形卻 7.5% 對、90% 去空箱子)
+  - 解讀：matcher 對三角形用的是排除法 (每個箱子一個積木 → 剩下的就是三角形的)，不是看三角形自己的顏色。訓練資料永遠一對一，排除法沒有代價；三角形在影像中最小、最淡，又和圓柱很近
+  - a0 (只用動作 loss) 沒改色時逐積木只有 65% (訓練只要求排列正確)，改色後 67.5%，跑到空箱子的比例較低 (2.5-27.5%)
+  - 預測：sim 同色測試的失敗會集中在三角形，去沒用到的箱子
+- 後續鏈 `raw/advanced/chain_next.sh`：等 chain_s123_main → Windows pull → 新顏色、同色、同色真值對照 → cperm 160k 接續到 300k → cperm seen / heldout、a0 seen / heldout、cf match_ft / csp / cperm、cst seen / heldout，全部 seed 123 (不再用開發用的 seed 42)

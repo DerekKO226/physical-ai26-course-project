@@ -187,6 +187,14 @@ parser.add_argument(
     help="With --matcher_target: feed the soft assignment (ColorMatcher.soft_target, train_act_match.py) instead of the one-hot.",
 )
 parser.add_argument(
+    "--matcher_per_block",
+    action="store_true",
+    help=(
+        "With --matcher_target: every block picks its bin on its own (ColorMatcher.block_target) instead of the best"
+        " one-block-per-bin assignment; for the same-color evaluation, where two blocks belong in one bin."
+    ),
+)
+parser.add_argument(
     "--visual_debug_dir",
     default=None,
     help=(
@@ -902,9 +910,11 @@ class MatcherTarget:
     steps [READ_START, READ_END) of a round (before READ_START the latest step's logits are used), then fixed. The
     weights come from a ``color_matcher.py`` checkpoint (.pt) or from a policy checkpoint trained with
     ``train_act_match.py`` (``model.matcher.*``). ``soft``: the permutation-marginal assignment probabilities (as in
-    train_act_match.py training); otherwise the one-hot of the best permutation (as act_cst_v1 was trained)."""
+    train_act_match.py training); otherwise the one-hot of the best permutation (as act_cst_v1 was trained).
+    ``per_block``: no one-block-per-bin constraint, each block's own softmax / argmax over the bins. The averaged
+    logits are logged, so either reading can be scored afterwards."""
 
-    def __init__(self, path: str, env, soft: bool, camera_key: str = "front"):
+    def __init__(self, path: str, env, soft: bool, per_block: bool = False, camera_key: str = "front"):
         cm = _load_advanced("color_matcher")
         self.cm = cm
         self.model = cm.ColorMatcher()
@@ -920,8 +930,9 @@ class MatcherTarget:
                 raise ValueError(f"{path}: no model.matcher.* weights")
         self.model.load_state_dict(state)
         self.model.to(env.device).eval()
-        print(f"[rollout] matcher target from {path} ({'soft' if soft else 'hard'})", flush=True)
+        print(f"[rollout] matcher target from {path} ({'soft' if soft else 'hard'}{', per block' if per_block else ''})", flush=True)
         self.soft = soft
+        self.per_block = per_block
         self.camera_key = camera_key
         self.num_envs = env.num_envs
         self.device = env.device
@@ -932,7 +943,7 @@ class MatcherTarget:
         self.sum = torch.zeros(self.num_envs, 3, 3, device=self.device)
         self.n = 0
         self.latest = torch.zeros(self.num_envs, 3, 3, device=self.device)
-        self.step_log = [[] for _ in range(self.num_envs)]  # best permutation index per step
+        self.step_log = [[] for _ in range(self.num_envs)]  # per step: permutation index, or [bin of each block]
         self.steps = 0
 
     def _logits(self) -> torch.Tensor:
@@ -948,21 +959,32 @@ class MatcherTarget:
                 x = x / 255
             logits = self.model(x)
             self.latest = logits
-            for e, k in enumerate(self.cm.ColorMatcher.perm_scores(logits).argmax(-1).tolist()):
+            best = logits.argmax(-1) if self.per_block else self.cm.ColorMatcher.perm_scores(logits).argmax(-1)
+            for e, k in enumerate(best.tolist()):
                 self.step_log[e].append(k)
             if self.steps >= READ_START:
                 self.sum += logits
                 self.n += 1
         self.steps += 1
-        lo = self._logits()
-        return self.cm.ColorMatcher.soft_target(lo) if self.soft else self.cm.ColorMatcher.hard_target(lo)
+        return self._target(self._logits())
+
+    def _target(self, logits: torch.Tensor) -> torch.Tensor:
+        if self.per_block:
+            return self.cm.ColorMatcher.block_target(logits, soft=self.soft)
+        return self.cm.ColorMatcher.soft_target(logits) if self.soft else self.cm.ColorMatcher.hard_target(logits)
 
     def record(self, e: int, true_target: list[int] | None) -> dict:
         lo = self._logits()[e : e + 1]
-        chosen = list(SORTING_PERMS[int(self.cm.ColorMatcher.perm_scores(lo).argmax(-1))])
+        if self.per_block:
+            chosen = lo[0].argmax(-1).tolist()
+            probs = self.cm.ColorMatcher.block_target(lo).view(3, 3)
+        else:
+            chosen = list(SORTING_PERMS[int(self.cm.ColorMatcher.perm_scores(lo).argmax(-1))])
+            probs = self.cm.ColorMatcher.soft_target(lo).view(3, 3)
         out = {
             "matcher_target_bin": {b: self.bins[k] for b, k in zip(self.blocks, chosen)},
-            "matcher_probs": [[round(v, 4) for v in row] for row in self.cm.ColorMatcher.soft_target(lo).view(3, 3).tolist()],
+            "matcher_probs": [[round(v, 4) for v in row] for row in probs.tolist()],
+            "matcher_logits": [[round(v, 3) for v in row] for row in lo[0].tolist()],
             "matcher_steps": self.step_log[e],
         }
         if true_target is not None:
@@ -1321,6 +1343,7 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "visual_sorting_target": args_cli.visual_sorting_target,
         "matcher_target": args_cli.matcher_target,
         "matcher_soft": args_cli.matcher_soft,
+        "matcher_per_block": args_cli.matcher_per_block,
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
@@ -1409,7 +1432,7 @@ def main():
     if args_cli.visual_sorting_target:
         visual_target = VisualSortingTarget(args_cli.visual_sorting_target, env, debug_dir=args_cli.visual_debug_dir)
     elif args_cli.matcher_target:
-        visual_target = MatcherTarget(args_cli.matcher_target, env, soft=args_cli.matcher_soft)
+        visual_target = MatcherTarget(args_cli.matcher_target, env, soft=args_cli.matcher_soft, per_block=args_cli.matcher_per_block)
     else:
         visual_target = None
 
