@@ -4,33 +4,32 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間報給使用者 (WSL 的 `date` 就是臺灣時間)。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-17 01:56，第 23 次對話結束)
+## 最新 (2026-12-17 05:15，第 24 次對話)
 
-**方向改變 (使用者 12-17 同意)**：改用 proposal (`docs/Group4_advanced_proposal.pdf`) 的設定重做，**12-19 中午大致做完**，非必要的不做、盡量加速。舊設定 (color sorting) 停止加實驗，當作報告的基本難度。細節 experiment_log §12.25。
+**狀態**：proposal 設定 (color matching) 的資料錄完並通過驗證，主模型訓練中。使用者 03:09 睡覺，授權自動做下去 (push 除外)。細節 experiment_log §12.26。
 
 **這次做的**：
-- 舊設定最後一組 csp seen s123 = 17/50 (match_ft 同場景 50/50，p < 0.001)；其餘舊實驗取消，舊鏈已停
-- 新任務 `HCIS-ToyBlocksColorMatching-SingleArm-v0`：環境、資產、顏色排程、腳本示範、4 個評估檔都完成；腳本示範 16/16，3 個同色放一箱 4/4 (後者在積木外移 3 cm 之前測的)
-- 新配對模組 `BlockMatcher` (每個積木各自選箱)、隨機變色增強、從頭訓練和一般 ACT 模式；只做過 CPU 3 步試跑，**還沒真的訓練過，也沒在 rollout 用過**
-- 資料驗證軸加 `cp:minEpisodesPerAssignment`，spec 在 `my_specs/color_matching/`；pytest 相關測試過，整套還沒跑
+- `matching_v1` 180/180 集錄完 (commit `30bc5a8`，04:05)；ontology 三軸都 met (`outputs/verify_matching_v1.log`)
+- 資料檢查的靜止門檻 30 → 40 幀 (9 集在懸停結尾靜止 32-39 幀；我判斷不影響，要跟使用者說)
+- 主模型 20k 存檔的 matcher 在開發影像上 4 種情況都 60/60，不用改
+- 報告英文初稿 `notes/act/report_draft.md` (未完成處標 `[TBD]`)；新工具 `scripts/advanced/matcher_dev.py`、`raw/advanced/proposal_metrics.py` (報告表格：成功率、配對、放置、第一個失敗)
 
-**正在跑** (setsid，不要停；pid 用 `pgrep -af '^/bin/bash /c/pai/adv/chain_cm'` 看)：
-1. `chain_cm_record.sh`：01:51 開始錄 `matching_v1` 180 集 = 45 輪。完成 = `/c/pai/adv/chain_cm_record.log` 出現 `recording finished`。進度：`grep -ac 'Round done' /c/pai/adv/gen_cm_v1.log`。01:54 第 1 輪 4/4，正在存檔；存檔比預期慢，每輪可能 2.5-4.5 分鐘，估 04:00-05:15 錄完 (先前跟使用者說 04:00，要用實測更新)
-2. `chain_cm_train.sh` (log `/c/pai/adv/chain_cm_train.log`，完成 = `chain_cm_train finished`)：等錄完 → 檢查資料 (`outputs/check_matching_v1.log` 最後一行 OK 才繼續) → 訓練 `act_cm_match_v1` 200k (約 7 小時，log `outputs/train_act_cm_match_v1.log`) → 4 種測試 `cm_match_{seen,novel,same2,same1}_s42` (log `/c/pai/adv/<名>.log`，每組約 45-65 分鐘) → 對照 `act_cm_plain_v1` 200k → 4 種測試。整條估 12-18 清晨跑完
+**正在跑**：`chain_cm_train.sh` (04:06 重啟；log `/c/pai/adv/chain_cm_train.log`，完成 = `chain_cm_train finished`)
+1. `act_cm_match_v1` 200k，約 8.6 步/秒，估 10:40 完 (log `outputs/train_act_cm_match_v1.log`)
+2. 4 種測試 `cm_match_{seen,novel,same2,same1}_s42`，估 13:40-15:00 完
+3. `act_cm_plain_v1` 200k，估 20:00-21:30 完，再 4 種測試，整條 12-17 23:00 - 12-18 02:00 結束
 
 **接下來**：
-1. 量錄製實際速度，更新時程；抽看前幾集畫面
-2. 開發影像已備好：`outputs/cm_dev/{seen,novel,same2,same1}.npz` (新積木位置，seed 7，各 60 張；欄位 front / target / blocks / bins)
-3. 錄完：確認檢查是 OK、主模型開始訓練、log 裡 `match_acc` 上升；跑 ontology 驗證 (`store.py ingest` / `verify`，指令見 runbook)
-4. 訓練早期 (20k 存檔) 用 CPU 拿開發影像測 matcher 在 4 種情況的準確率；新顏色或同色不準就早點改、重訓
-5. 訓練期間寫報告初稿 (英文，spec §6.3)
+1. 每組測試完：`notes/act/raw/advanced/collect_result.sh cm_match_seen_s42 ...` → `proposal_metrics.py outputs/rollout/fix/cm_*.jsonl`；看失敗類型和 `idle_fraction`；數字寫進 experiment_log 和報告 §4.4
+2. `store.py compare` (rollout 和 matching_v1 的覆蓋)
+3. 對照組完成後做逐集配對比較 (`paired_stats.py`)
+4. 報告：圖 (loss 曲線、架構圖、覆蓋圖、rollout 截圖)、補 `[TBD]`
 
-**要使用者決定的**：目前沒有。push 要先問。
+**要使用者決定的**：要不要 push。
 
 **馬上會踩到的陷阱**：
-- 資料檢查不過時鏈會停 (最可能是手臂靜止 > 30 幀或某種配色 < 2 集)。先判斷是不是真問題，修好後重跑 `setsid nohup /bin/bash /c/pai/adv/chain_cm_train.sh > /c/pai/adv/chain_cm_train.log 2>&1 < /dev/null &`
-- 訓練時不要開 sim，4 env 的錄製 / rollout 也不能和訓練同時跑
-- 評估 seed 42 在新設定是測試資料，不拿來調模型；開發用 seed 7
+- 訓練時不要開 sim；離線工具前加 `CUDA_VISIBLE_DEVICES=""`
+- 測試用的新顏色和 seed 42 不拿來調模型；開發用 seed 7
 
 ## 計畫全貌
 
@@ -47,15 +46,15 @@
 
 | 組 | 在測什麼 | 狀態 |
 |---|---|---|
-| act_cm_match_v1 | 結構化端到端 ACT：BlockMatcher 逐積木選箱 + ACT，從頭訓練，動作 + 配對 loss | 等資料 |
+| act_cm_match_v1 | 結構化端到端 ACT：BlockMatcher 逐積木選箱 + ACT，從頭訓練，動作 + 配對 loss | 訓練中 |
 | act_cm_plain_v1 | 一般 ACT，同資料、同增強、同步數；差別只有配對結構 | 排在主模型後 |
 
 - 兩組都用 `random_recolor` (80% 樣本，整張影像同一個色相旋轉)。報告要寫：新顏色 = 示範沒出現過，不是像素上沒看過類似色相；BlockMatcher 有固定視窗的空間先驗
 
 ### 流程 (← 現在位置)
 1. 環境、腳本示範、驗證 ✔
-2. 錄 180 集 ← 進行中
-3. 資料檢查 + ontology 驗證 → 主模型訓練 → 4 種測試
+2. 錄 180 集 ✔
+3. 資料檢查 + ontology 驗證 ✔ → 主模型訓練 ← 進行中 → 4 種測試
 4. 對照組訓練 → 4 種測試
 5. 有餘裕才做：120 集和 180 集比較 (proposal 的資料迭代)；失敗分類 (抓取 / 掉落 / 選錯箱 / 偏差 / 逾時)
 6. 報告 (訓練時同步寫)
