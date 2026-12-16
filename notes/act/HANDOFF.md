@@ -9,13 +9,13 @@
 **這次做了什麼** (細節 experiment_log §12.23)：matcher_v1 定版 (epoch 39，沒看過的資料 100%)；vdiag 50 集 46/50，第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據；DINOv2 逐物件 probe 不比 ResNet18 好；tower P3 (整張影像 + attn 頭) DINOv2 > ResNet18，但兩者都遠低於逐物件結構。matchcheck 3/3。act_match_ft 訓練連掛 3 次 = build_bank 在主程序留下 LeRobot decoder 快取，fork 的 worker 共用檔案位置；修正 commit 9bedad3 (只影響 WSL 訓練，Windows 不用 pull)，chain_match 停掉改跑 chain_match2。
 
 **正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
-1. `chain_cperm`：act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，12:00 在 121k，單獨 9 step/s，估 17:20 訓練完) → s42 seen / heldout / cf (估 21:00 完)
+1. `chain_cperm`：act_csp_cperm_v1 300k (log `outputs/train_act_csp_cperm_v1.log`，11:49 當掉後自動從 120k 接續，13:45 在 170k，7.8 step/s，估 18:20 訓練完) → s42 seen / heldout / cf (估 21:00 完)
 2. `chain_match2` (log `/c/pai/adv/chain_match2.log`)：act_match_ft_v1、act_match_a0_v1 40k 都訓練完了 (09:09 / 11:47，l1 0.0221 / 0.0222，match_acc 都 1.000；Windows 有 `_40k_te`)，ft 的 sim sanity (seed 7，1 env) 3/3 → 等 chain_cperm 結束 → s42：match_ft seen/heldout/cf、matcherv1_cst seen/heldout、vcstfix seen/heldout/cf、match_a0 seen/heldout (估 12-17 07:30 完)，最後印 `chain_match finished`
 3. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_match2 + chain_cperm → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-17 21:00 完)
 4. CPU：無 (tower_probe 06:41 全部完成)
 
 **接下來**：
-1. cperm 訓練完 (約 17:20) 確認 chain_cperm 的 rollout 有開始；之後 chain_match2 的 s42 rollout 接著跑
+1. cperm 訓練完 (約 18:20) 確認 chain_cperm 的 rollout 有開始；之後 chain_match2 的 s42 rollout 接著跑
 2. (siglip 已補進 §12.23)
 3. s42 結果出來：act_match vs act_cs_v1 (同資料 sorting_v1)、vs csp / cperm (`paired_stats.py`，cf 以場景)；vcstfix vs Visual-CST v1 (46/50)；結果寫 §12.23 並更新「每一組在測什麼」表
 4. seed 123 結果出來後算主要結果 (Wilson CI + McNemar)；12-18 起寫報告
@@ -27,7 +27,7 @@
 - 等待迴圈不要用 `pgrep -f` 比對會出現在自己命令列裡的字串 (會比對到自己，永遠等不完)；改用 `kill -0 <pid>` 或 log 關鍵字
 - 自訂訓練腳本若在 fork DataLoader 前用 LeRobotDataset 解碼影片，要清 `lerobot.datasets.video_utils._default_decoder_cache`
 - matcher .pt 在 outputs/ (不進 git)，要另外複製到 Windows clone；改 rollout.py 後要 Windows pull
-- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env 可以；不同 `--num_envs` 初始條件不同，不能配對
+- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env 可以但 sim 啟動時可能讓訓練 CUDA unknown error (12-16 11:49)；不同 `--num_envs` 初始條件不同，不能配對
 - act_match 從 act_cst_v1 (真值目標訓練) 微調，固定區域是人給的空間先驗，報告要寫清楚
 
 ## 計畫全貌
