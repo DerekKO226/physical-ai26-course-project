@@ -12,7 +12,7 @@
 - 新程式 (commit d4eb8d4)：`eval/toy_blocks_color_sorting_{novel,same_color}_eval.py`、rollout `--matcher_per_block`、`sorting.NOVEL_PALETTE`；pytest 202 過，**還沒在 sim 實跑過**
 - 離線預檢：matcher 對三角形用排除法，同色時三角形多半去空箱子 (逐積木三個全對只有 35%)。預測 sim 同色測試失敗集中在三角形
 
-**正在跑** (12-16 23:45 重啟，使用者說可以繼續；setsid，不要停)。match_ft s123 seen 50/50 已完成；cperm 訓練仍在 160k。
+**正在跑** (12-16 23:45 重啟，使用者說可以繼續；setsid，不要停)。match_ft s123 seen / heldout 都 50/50 已完成；cperm 訓練仍在 160k。
 再次暫停後的重啟 (跑完的組自動跳過；先把舊 log 改名)：`setsid nohup /c/pai/adv/chain_s123_main.sh 1 > /c/pai/adv/chain_s123_main.log 2>&1 < /dev/null &`，再用它的 pid 啟動 `chain_next.sh <pid>` (log `chain_next.log`)。停模擬要在 Windows 端 `taskkill /PID <sim 的 cmd.exe> /T /F`
 
 1. `chain_s123_main`：seed 123，match_ft heldout → csp → vcstfix 的 seen + heldout (pid 3668354，估 12-17 03:30)
@@ -52,7 +52,7 @@
 | act_csp_v1 | 端到端，sorting_paired_v1 (100 場景 × 3 拉丁方陣) | 17/50 | 13/50 | 22/60，2/20 |
 | act_csp_aux_v2 | csp + aux loss | 17/50 | 12/50 | 23/60，2/20 |
 | act_csp_cperm_v1 | csp + 顏色排列增強 (端到端) | s123 (訓練待接續) | s123 | s123 |
-| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | **50/50** (s123 也是 50/50) | s123 | s123 |
+| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | **50/50** (s123 也是 50/50) | **50/50** (s123) | s123 |
 | act_match_a0_v1 | 同上但隨機 matcher、只用動作 loss (訓練 match_acc 1.000) | s123 | s123 | - |
 | matcher_v1 + act_cst | 學習式模組化 (hard 目標) | 不跑了 (s42 取消) | - | - |
 | act_cst_v1 | state 加 9 維真值目標 (上限) | 50/50 | 50/50 | - |

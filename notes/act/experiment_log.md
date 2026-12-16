@@ -1588,3 +1588,4 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **match_ft_40k_seen_s123 完成 (19:08-19:50)：50/50 [92.9-100%]**，150 個積木全部放對 (Windows `outputs/rollout/20261216-190939.jsonl`)。這是正式 seed 的第一個結果，和 seed 42 一致
 - 20:23 使用者有其他事，全部暫停：match_ft s123 heldout 停在 32/32 (不完整，不列入結果，之後整組重跑)；chain_next 還沒開始。重啟方法在 HANDOFF
 - 23:45 使用者說可以繼續，兩條鏈重啟 (match_ft s123 seen 已完成，跳過)；match_ft s123 heldout 23:48 從頭跑
+- **match_ft_40k_heldout_s123 完成 (12-16 23:48 - 12-17 00:30)：50/50 [92.9-100%]**，150 個積木全部放對，matcher 50/50 集全讀對 (Windows `outputs/rollout/20261216-234903.jsonl`)。沒看過的三色組合沒有掉分；對照 (csp / vcstfix，同 seed) 還在跑
