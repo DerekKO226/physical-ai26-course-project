@@ -1600,10 +1600,11 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 4 個評估檔 `eval/toy_blocks_color_matching_{seen,novel,same2,same1}_eval.py`，位置範圍和訓練相同 (±5 cm)，seed 42、各 50 集
 - State machine：手指沿 y 夾，三種形狀在箱內沿 20 cm 邊各有固定位置 (bridge 遠端、cylinder 中間、triangle 近端)，所以 3 個同色也放得進一箱 (same1 診斷 4/4)。hover、搬運各縮短到 150 步
   - 積木起點 y 0.93 時 13/16：3 次失敗都是起點 y < 0.89，手掌下降時碰到 8 cm 高的箱緣 (閉合前手高 12.7-13.1 cm，正常 10.5)。移到 y 0.96 (基座前 56-66 cm，proposal 預期 50-65) 後 **16/16**
-- 錄製加速：cherry-pick 組員 DerekKO226 的 `3df6011` (PNG 背景寫入、影片平行編碼)，180 集從約 6 小時降到約 2 小時。01:51 開始錄 `matching_v1` (seed 11、4 env)
+- 錄製加速：cherry-pick 組員 DerekKO226 的 `3df6011` (PNG 背景寫入、影片平行編碼)，預估 180 集從約 6 小時降到 2-3.5 小時 (01:56 時只完成 1 輪，實測待補)。01:51 開始錄 `matching_v1` (seed 11、4 env)
 - **模型** (`train_act_match.py`)：
   - 主模型 `act_cm_match_v1`：`--matcher block` (`color_matcher.BlockMatcher`)，逐積木各自對三個箱子 softmax，loss 和讀法都沒有一對一限制 (§12.24 發現舊 matcher 對三角形用排除法，同色必錯)；物件視窗由場景幾何算出，視窗內用學出來的 saliency 找物件像素。ACT 和 matcher 一起**從頭訓練** (舊 match_ft 是從真值目標策略微調)，動作 loss + 配對 loss，200k 步
   - 對照 `act_cm_plain_v1`：一般 ACT，同資料、同增強、同步數
   - 兩者都用 `random_recolor` (80% 樣本，整張影像同一個隨機色相旋轉 + 飽和度 + 亮度)：同色關係不變，但顏色身分沒有用。報告要寫清楚：訓練示範只有 5 色，但增強會產生其他色相，所以「新顏色」是沒有示範過，不是像素上完全沒出現過
 - 開發用開局影像 (seed 7，不是評估的 42)：`outputs/cm_dev/{seen,novel,same2,same1}.npz` 各 60 張，離線測 matcher 用
 - 資料驗證：Color Assignment 軸加選填條件 `cp:minEpisodesPerAssignment` (60 種各 >= 2)，spec 在 `my_specs/color_matching/`
+- 01:56 第 23 次對話結束：錄製第 1 輪 4/4，`chain_cm_record` 和 `chain_cm_train` 在背景繼續
