@@ -7,7 +7,7 @@
 | 編號 | 項目 | 類型 | 必要性 | 對應報告 |
 |---|---|---|---|---|
 | 1 | act_v6 訓練 loss 曲線 | 提供既有 log，不必重訓 | **必要**（規格要求 loss 曲線） | Figure 4 的佔位圖 |
-| 2 | LeRobot dataset visualizer 截圖 | 只需要瀏覽器 | **必要**（規格要求用官方工具視覺化資料） | Figure 3 的佔位圖 |
+| 2 | LeRobot dataset visualizer 截圖 | 只需要瀏覽器 | ✅ **已完成** | Figure 3（`wrist_front.png`、`actions_observations.png`） |
 | 3 | 修正後模擬器上的 act_v6 rollout 影片 | 需要模擬器 | 建議 | Figure 10（現有影片是修正前錄的） |
 | 4 | v2b 加上 temporal ensembling 的重評 | 需要模擬器 | 選做 | §4.2 失敗分析的假設 |
 | 5 | act_v6 與 avg003 的完成時間比較 | 需要模擬器 | 選做 | §5 限制，分出兩者高下 |
@@ -33,13 +33,24 @@
 
 ## 2. LeRobot dataset visualizer 截圖（只需要瀏覽器）
 
+> **✅ 已完成（2026-12-16）**：截圖已放進 `report/figures/wrist_front.png`（wrist 與 front
+> 兩路影片並排，t ≈ 8 s）與 `report/figures/actions_observations.png`（`action`、
+> `observation.state` 曲線），報告 Figure 3 已改用這兩張圖，佔位圖已刪除。
+> 以下步驟保留作為重製說明。
+
 **目的**：規格 §6.3 要求「Provide visualizations of the collected data using the provided tool」。
 
 **步驟**：
-1. 開啟 https://huggingface.co/spaces/lerobot/visualize_dataset
-2. 輸入 `Eric-Hong/toyblocks-collection-act-v6`，選 episode 0。
-3. 確認畫面同時包含 front 與 wrist 兩路影片，以及 `observation.state`、`action` 曲線。
-4. 截一張完整畫面（PNG，寬度至少 1600 px）。最好選夾取綠色積木的時刻（約 5.9 s）。
+1. 先登入 Hugging Face，再直接開啟
+   https://huggingface.co/spaces/lerobot/visualize_dataset?path=%2FEric-Hong%2Ftoyblocks-collection-act-v6%2Fepisode_0
+   （未登入時曾出現 `Failed to fetch ... (HTTP 502)`，登入後重新整理即可載入）。
+2. **瀏覽器視窗寬度要約 1600 px 以上。** 這個資料集有 `observation.images.wrist`
+   與 `observation.images.front` 兩路影片：視窗夠寬時兩者左右並排；視窗較窄時會改成
+   上下堆疊（wrist 在上、front 在下），一個畫面只看得到其中一支，需要往上捲。
+3. 確認畫面同時包含兩路影片，以及下方的 `action`、`observation.state` 曲線
+   （曲線在影片與 language instruction 下方，可能需要捲動或縮小頁面比例）。
+4. 截一張完整畫面（PNG，寬度至少 1600 px）。episode 0 長 37.92 s（2,274 幀），
+   最好選夾爪靠近綠色積木的時刻（約 6–8 s）。
 5. 若 Space 無法載入，改用本機版：在一般環境（`make launch-gen`）執行
 
    ```bash
@@ -51,9 +62,8 @@
 
    這需要有桌面環境。
 
-**回傳**：`visualizer_ep0.png`。
-
-**收到後**：替換 Figure 3 的佔位圖 `figures/placeholder_visualizer.png`。
+**產出**：影片區與曲線區各截一張，分別存為 `figures/wrist_front.png`、
+`figures/actions_observations.png`（報告 Figure 3a、3b）。
 
 ## 3. 修正後模擬器上的 act_v6 rollout 影片（建議）
 

@@ -60,7 +60,7 @@ v6 was recorded in two runs: 150 episodes with seed 2 and 4 parallel envs, and 4
 3. **No idle segments (v4).** The hover phase was shortened from 250 to 190 steps and move-above-box from 250 to 200, so the hand no longer waits after it reaches a target. Pauses in the demonstrations were copied by the policy as "stalls". The phase durations are (190, 60, 30, 100, 200, 50, 30) steps per block.
 4. **Green grasp target shifted 0.6 cm toward −x (v6).** A grasp-tolerance test found that the green block fails half the time when the hand is +1.2 cm off in x, but never at −1.2 cm (Section 4.2).
 
-**Visualisation.** Figure 1 shows the start positions of all 198 v6 demonstrations against the evaluation area. Figure 2 shows frames of one recorded episode.
+**Visualisation.** Figure 1 shows the start positions of all 198 v6 demonstrations against the evaluation area. Figure 2 shows frames of one recorded episode. Figure 3 shows the same episode in the official LeRobot dataset visualizer (Hugging Face Space `lerobot/visualize_dataset`).
 
 ![Figure 1](figures/fig_ranges.png)
 *Figure 1. Placement ranges. Dotted boxes: course default recording area. Dashed boxes: our recording area (evaluation centre ±5 cm). Shaded: official evaluation area (±3 cm). Dots: block positions at frame 0 of the 198 v6 demonstrations. ×: initial positions of the 150 official-evaluation episodes (seeds 42, 31415, 27182).*
@@ -68,8 +68,9 @@ v6 was recorded in two runs: 150 episodes with seed 2 and 4 parallel envs, and 4
 ![Figure 2](figures/fig_dataset_frames.png)
 *Figure 2. Episode 0 of the v6 dataset (front and wrist cameras), extracted from the published LeRobot dataset.*
 
-![Figure 3](figures/placeholder_visualizer.png)
-*Figure 3. **[Placeholder]** LeRobot dataset visualizer view of `Eric-Hong/toyblocks-collection-act-v6`.*
+![Figure 3a](figures/wrist_front.png)
+![Figure 3b](figures/actions_observations.png)
+*Figure 3. Episode 0 of `Eric-Hong/toyblocks-collection-act-v6` in the LeRobot dataset visualizer. (a) Synchronised wrist and front camera streams at t ≈ 8 s, just after the green bridge is grasped. (b) Action and joint-state curves over the 37.9 s episode; the vertical line marks the frame shown in (a), and six of the dimensions are displayed. The dashed square wave in the action panel is the gripper command (dim 7, ±1), which closes (−1) and reopens (+1) once per block: three cycles in all. The other action dimensions track the corresponding joint positions, as expected for absolute joint-position targets.*
 
 ## 3. Policy Training *(Entry Level)*
 

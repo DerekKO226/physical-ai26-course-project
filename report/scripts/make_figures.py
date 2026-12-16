@@ -299,7 +299,7 @@ if __name__ == "__main__":
     fig_frames()
     fig_coverage_panels()
     fig_placeholder("placeholder_loss_v6.png",
-                    "act_v6 training-loss curve (200k steps)\nlog not archived; see REMOTE_TESTS.md item 2")
-    fig_placeholder("placeholder_visualizer.png",
-                    "LeRobot dataset visualizer screenshot\nEric-Hong/toyblocks-collection-act-v6; REMOTE_TESTS.md item 3")
+                    "act_v6 training-loss curve (200k steps)\nlog not archived; see REMOTE_TESTS.md item 1")
+    # Figure 3 (wrist_front.png, actions_observations.png) is a screenshot of
+    # the LeRobot dataset visualizer Space, added by hand; not generated here.
     print_stats()
