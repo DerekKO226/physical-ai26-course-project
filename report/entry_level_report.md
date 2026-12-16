@@ -268,11 +268,18 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 |---|---|---|
 | **TODO** (GitHub `remww`, Eric) | ACT main line: state-machine diagnosis and fixes, v0–v6 datasets, act_v6 training, inference ablations, coverage verification | **TODO**% |
 | **TODO** (GitHub `mumi5487`, Jackson) | ACT reproduction from scratch, checkpoint averaging (avg003), corner re-recording, stress tests | **TODO**% |
-| 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection | **TODO**% |
+| 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection; first-frame stale-observation diagnosis; green-bridge grasp/COM diagnosis; published v2b dataset and checkpoint | **TODO**% |
 | **TODO** (GitHub `daniel1688tw`) | SmolVLA pipeline (cuRobo data, v5, v7 on v6 data) | **TODO**% |
 | **TODO** | Diffusion Policy | **TODO**% |
 | **TODO** | GR00T | **TODO**% |
 | **TODO** (GitHub `DerekKO226`) | Paired re-evaluation of all ACT checkpoints on `60e3e6e`, report | **TODO**% |
+
+**李安之 (ajcc3623): ACT v1–v3 and v2b.** Hardware: RTX 3060 12 GB. All numbers below were measured before course fix #4.
+- **Data.** v1 used the course defaults (52 eps): 0/30. v2 moved the centres onto the evaluation centres, used a ±5 cm range and the evaluation lighting (106 eps); 60k steps reached 84/90 on seeds 42/7/123. v2b added 69 episodes with the same recipe (175 eps) and reached 90/90. On the corrected simulator, the same v2b weights score 188/250 (Section 4.2).
+- **First-frame bug.** After a reset, the first camera frame still showed the previous scene. With 100-step open-loop chunks, the first 1.67 s of actions were planned from the wrong image. We added a `--rerender_on_reset` option that re-renders after the reset; course fix #4 later did the same.
+- **Green-bridge slips.** The mesh's centre of mass is offset about (−0.6, +1.55) cm from the body origin, so the default grasp held the block about 2.4 cm off its centre of mass, at its edge. Moving the grasp onto the centre of mass made the expert succeed 20/20 instead of 15/20. However, a policy trained from scratch on the new grasp (v3, 122 eps) dropped to 53/90, and fine-tuning v2 on it gave 0/16. Mixing two grasp points that are 2.5 cm apart confused the policy.
+- **Checkpoint variance.** Later checkpoints were often worse (v2b 60k/70k/80k: 30, 24, 18 of 30; v2 100k: 20/30), so every checkpoint has to be evaluated.
+- **Difficulties.** With a 12 GB GPU, 60k steps took about 4.8 h and 30 evaluation episodes took 1–1.5 h, which limited the number of ablations. Temporal ensembling measured 42/90 on the pre-fix simulator, the opposite of the post-fix result, which shows that the pre-fix numbers cannot be compared with the final ones.
 
 ## 7. Resources *(Entry Level)*
 
