@@ -4,18 +4,14 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 14:00，第 21 次對話；使用者在，要求全部暫停)
+## 最新 (2026-12-16 18:15，第 21 次對話；使用者在，14:00-18:13 暫停後繼續)
 
 **這次做了什麼** (細節 experiment_log §12.23)：matcher_v1 定版 (epoch 39，沒看過的資料 100%)；vdiag 50 集 46/50，第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據；DINOv2 逐物件 probe 不比 ResNet18 好；tower P3 (整張影像 + attn 頭) DINOv2 > ResNet18，但兩者都遠低於逐物件結構。matchcheck 3/3。act_match_ft 訓練連掛 3 次 = build_bank 在主程序留下 LeRobot decoder 快取，fork 的 worker 共用檔案位置；修正 commit 9bedad3 (只影響 WSL 訓練，Windows 不用 pull)，chain_match 停掉改跑 chain_match2。
 
-**全部暫停** (使用者 14:00 要用電腦，選「現在立刻全停」)：cperm 訓練停在約 176.7k (最後存檔 160k，`checkpoints/last` = 160k)；chain_s42 / chain_s123 都停了，還沒跑任何 s42 / s123 rollout。act_match_ft_v1、act_match_a0_v1 40k 已訓練完並在 Windows (l1 0.0221 / 0.0222，match_acc 都 1.000)，ft 的 sim sanity (seed 7，1 env) 3/3。
-
-**使用者說可以再開時，重新啟動** (chain_s42 給一個已不存在的 pid 就會直接從 last 接續 cperm 訓練到 300k → 複製到 Windows → **match_ft s42 seen 第一個跑** → 其餘 s42；chain_s123 等 chain_s42 結束)：
-```
-setsid nohup /bin/bash /c/pai/adv/chain_s42.sh 1 > /c/pai/adv/chain_s42.log 2>&1 < /dev/null &
-setsid nohup /bin/bash /c/pai/adv/chain_s123.sh > /c/pai/adv/chain_s123.log 2>&1 < /dev/null &
-```
-時間：cperm 剩 140k 步約 4.5 小時 (單獨 9 step/s) → match_ft seen 約 1 小時 → 其餘 s42 約 13 小時 → s123 約 13.5 小時。如果使用者想先看 match_ft，可以先跑 match_ft s42 seen 再接續 cperm (要另寫順序)
+**正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
+1. `chain_s42` (log `/c/pai/adv/chain_s42.log`，18:14 起；14:00-18:13 使用者要用電腦全部暫停過)：**match_ft s42 seen 先跑 (約 19:20 出結果)** → 從 160k 接續 cperm 訓練到 300k (約 4.5 小時) → cperm 到 Windows → cperm seen / heldout / cf → match_ft heldout / cf → matcherv1_cst seen / heldout → vcstfix seen / heldout / cf → match_a0 seen / heldout，印 `chain_s42 finished` (估 12-17 13:00)
+2. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_s42 → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-18 02:30 完；可能要砍 cf 或 cst 才趕得上 12-17 結束)
+3. act_match_ft_v1、act_match_a0_v1 40k 已訓練完並在 Windows (l1 0.0221 / 0.0222，match_acc 都 1.000)
 
 **接下來**：
 1. match_ft s42 seen 結果 (約 19:25) 馬上報告使用者：vs act_cs_v1 12/50 (同資料 sorting_v1)、csp 17/50、Visual-CST v1 46/50、cst 50/50；`paired_stats.py` McNemar
