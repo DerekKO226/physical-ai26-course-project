@@ -1,0 +1,115 @@
+# 交給其他機器執行的項目（Entry Level 報告用）
+
+本機（macOS）只負責整理資料與撰寫報告，**不跑模型推論、評測、訓練或 smoke test**。下列項目需要有 NVIDIA GPU 且裝好 Isaac Sim 的機器，或需要組員提供既有檔案。
+
+每一項都註明對應報告的哪張圖或哪個段落。完成後請把指定的檔案放進 `report/incoming/<項目編號>/`，或直接傳給負責整理報告的人。
+
+| 編號 | 項目 | 類型 | 必要性 | 對應報告 |
+|---|---|---|---|---|
+| 1 | act_v6 訓練 loss 曲線 | 提供既有 log，不必重訓 | **必要**（規格要求 loss 曲線） | Figure 4 的佔位圖 |
+| 2 | LeRobot dataset visualizer 截圖 | 只需要瀏覽器 | **必要**（規格要求用官方工具視覺化資料） | Figure 3 的佔位圖 |
+| 3 | 修正後模擬器上的 act_v6 rollout 影片 | 需要模擬器 | 建議 | Figure 10（現有影片是修正前錄的） |
+| 4 | v2b 加上 temporal ensembling 的重評 | 需要模擬器 | 選做 | §4.2 失敗分析的假設 |
+| 5 | act_v6 與 avg003 的完成時間比較 | 需要模擬器 | 選做 | §5 限制，分出兩者高下 |
+
+---
+
+## 1. act_v6 訓練 loss 曲線（請 Eric 提供，不需重訓）
+
+**目的**：Figure 4 目前只有 act_v0 和 act_v1 的完整 loss 曲線（`report/data/eric/train/act_v{0,1}_loss.txt`）。act_v6 只記錄了最終 loss 0.027。
+
+**做法**：在當初訓練 act_v6 的機器上，找 `lerobot-train` 的 stdout log。格式與 `act_v0_loss.txt` 相同，每行有 `step:... loss:...`。可能的位置：
+- `outputs/train_act_v6.log`
+- 鏈腳本 `chain28.sh` 導出的 log
+- 用以下指令搜尋：`grep -l "act_v6" outputs/*.log`
+
+這次訓練是 `--wandb.enable=false`，所以 W&B 上沒有紀錄。
+
+**回傳**：`act_v6_loss.txt`（200k 步，每 200 步一行）。
+
+**收到後**：放進 `report/data/eric/train/`，在 `make_figures.py` 的 `fig_loss()` 加上 v6 這條線，並移除 `placeholder_loss_v6.png`。
+
+**找不到 log 時**：不要重訓，在報告中保留 v0/v1 曲線，並註明 v6 只有最終值。
+
+## 2. LeRobot dataset visualizer 截圖（只需要瀏覽器）
+
+**目的**：規格 §6.3 要求「Provide visualizations of the collected data using the provided tool」。
+
+**步驟**：
+1. 開啟 https://huggingface.co/spaces/lerobot/visualize_dataset
+2. 輸入 `Eric-Hong/toyblocks-collection-act-v6`，選 episode 0。
+3. 確認畫面同時包含 front 與 wrist 兩路影片，以及 `observation.state`、`action` 曲線。
+4. 截一張完整畫面（PNG，寬度至少 1600 px）。最好選夾取綠色積木的時刻（約 5.9 s）。
+5. 若 Space 無法載入，改用本機版：在一般環境（`make launch-gen`）執行
+
+   ```bash
+   hf download Eric-Hong/toyblocks-collection-act-v6 --repo-type dataset \
+     --revision 288aa9f868a1099ad164ba37af6ddb2e6f397881 --local-dir datasets/Eric-Hong/toyblocks-collection-act-v6
+   lerobot-dataset-viz --repo-id Eric-Hong/toyblocks-collection-act-v6 \
+     --root datasets/Eric-Hong/toyblocks-collection-act-v6 --episode-index 0 --num-workers 0
+   ```
+
+   這需要有桌面環境。
+
+**回傳**：`visualizer_ep0.png`。
+
+**收到後**：替換 Figure 3 的佔位圖 `figures/placeholder_visualizer.png`。
+
+## 3. 修正後模擬器上的 act_v6 rollout 影片（建議）
+
+**目的**：Figure 10 使用的 `act_v6_te_seed42_ep001.mp4` 是 2026-12-10 錄的，早於課程修正 #4（阻尼、seeding、rerender）。報告的最終數字都來自修正後的 `60e3e6e`，所以最好換成修正後的畫面。這一項不影響任何數字。
+
+**環境**：main 的 `scripts/rollout.py` 沒有 `--video_dir`。請使用 `ACT-Eric` 分支：它已合併 #4（merge `81e3eae`），而且提供 `--video_dir`。
+
+```bash
+git fetch origin ACT-Eric && git worktree add ../pai-act-eric origin/ACT-Eric
+cd ../pai-act-eric
+hf download Eric-Hong/act-toyblocks-entry --revision 16a9bad14ed423f365fc5e2540e61b76f082cd2b \
+  --local-dir checkpoints/eric-entry
+source scripts/sim_env.sh
+python scripts/rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-act \
+  --policy_checkpoint_path=checkpoints/eric-entry --device=cuda --enable_cameras \
+  --num_envs 1 --eval_rounds 3 --seed 42 --video_dir outputs/videos/act_v6_fixed
+```
+
+- Linux 可以加 `--headless`；Windows 不要加，會崩潰。
+- 執行前請先核對權重：`model.safetensors` 的 SHA-256 開頭應為 `ac4fe4fdcf61`。
+
+**回傳**：
+- `outputs/videos/act_v6_fixed/` 中的 3 支 mp4。
+- 這次 rollout 的 jsonl：路徑是 stdout 中 `per-episode log:` 後面那一行。
+
+**收到後**：把 `make_figures.py` 中 `fig_frames()` 的影片路徑換成新影片，重跑後更新 Figure 10 的說明。
+
+## 4. v2b 加上 temporal ensembling 的重評（選做）
+
+**目的**：驗證 §4.2 的假設：v2b 在綠色積木偏遠時失敗，是因為開迴路執行 100 步，而不是資料不足。
+
+**做法**：
+1. 複製 v2b 的 checkpoint，修改 `config.json`：`"n_action_steps": 1`、`"temporal_ensemble_coeff": 0.01`。
+2. 在 main `60e3e6e` 上，用和 `evaluations/act_toy_blocks/run.py` 相同的設定（`--num_envs 4 --eval_rounds 50`）跑加難版評估，seed 16180 與 14142。加難版評估檔是 `evaluations/act_toy_blocks/toy_blocks_collection_wide_eval.py`，請複製到 `private_tasks/`。
+3. 每個 seed 約需 25 分鐘（RTX 4090）。
+
+**判讀**：與原本 v2b 的 69/100 逐集配對。若綠色積木 y 偏移超過 +3 cm 的失敗明顯減少，假設成立。
+
+**注意**：v2b 自己的分支測過 ensembling 反而變差（42/90），但那是在修正前測的，結果可能不同。
+
+**回傳**：兩份 rollout jsonl。
+
+## 5. act_v6 與 avg003 的完成時間（選做）
+
+**目的**：兩者在 250 回合中都全部成功，需要更細的指標才能分出高下。
+
+**做法**：main 的 rollout log 只記錄成功或失敗，沒有完成時間。可以改用 `ACT-Eric` 分支的 rollout：它的 log 有 `progress.first_in_box_s` 欄位，代表每塊積木第一次進盒的時間。兩個模型都跑：
+- 官方評估：seed 42、31415、27182。
+- 每個 seed：`--num_envs 4 --eval_rounds 50`。
+
+比較的是成功回合中，最後一塊積木進盒時間的中位數與 P95。
+
+**回傳**：6 份 rollout jsonl。
+
+---
+
+**不需要其他機器的項目**（已在本機完成，只讀檔案，不跑模型）：
+- v6 資料集的 `store.py ingest/verify/compare` 與覆蓋率圖：輸出在 `report/data/verify_out/`、`report/figures/coverage_*`。
+- 所有統計圖：由 `report/scripts/make_figures.py` 產生。

@@ -1,0 +1,52 @@
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose_fine  (report/specs/object_pose_fine.ttl)
+Episodes: 198
+
+[blue_block] x=3.300..3.360  y=0.790..0.850  covered 19/36 cells (>= 2 each)
+
+[green_block] x=3.420..3.480  y=0.790..0.850  covered 22/36 cells (>= 2 each)
+
+[red_block] x=3.360..3.420  y=0.690..0.750  covered 22/36 cells (>= 2 each)
+
+VIOLATION 'blue_block' cell (i=0, j=5) x=[3.3, 3.31] y=[0.84, 0.85] has 0 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/30]
+VIOLATION 'blue_block' cell (i=1, j=0) x=[3.31, 3.32] y=[0.79, 0.8] has 1 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/1]
+VIOLATION 'blue_block' cell (i=1, j=2) x=[3.31, 3.32] y=[0.81, 0.82] has 0 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/13]
+VIOLATION 'blue_block' cell (i=1, j=4) x=[3.31, 3.32] y=[0.83, 0.84] has 0 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/25]
+VIOLATION 'blue_block' cell (i=1, j=5) x=[3.31, 3.32] y=[0.84, 0.85] has 1 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/31]
+VIOLATION 'blue_block' cell (i=2, j=0) x=[3.32, 3.33] y=[0.79, 0.8] has 1 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/2]
+VIOLATION 'blue_block' cell (i=2, j=2) x=[3.32, 3.33] y=[0.81, 0.82] has 1 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/14]
+VIOLATION 'blue_block' cell (i=3, j=0) x=[3.33, 3.34] y=[0.79, 0.8] has 0 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/3]
+VIOLATION 'blue_block' cell (i=3, j=2) x=[3.33, 3.34] y=[0.81, 0.82] has 1 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/15]
+VIOLATION 'blue_block' cell (i=3, j=3) x=[3.33, 3.34] y=[0.82, 0.83] has 1 episode(s); needs at least 2  [spec/object_pose_fine/blue_block_grid/cell/21]
+          ... and 35 more VIOLATION lines (all of them are in findings/*.ttl in the store)
+WARNING   Episode 0: initial position of 'blue_block' at (3.304787, 0.780085) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 0: initial position of 'red_block' at (3.356029, 0.683474) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 100: initial position of 'blue_block' at (3.299317, 0.784674) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 100: initial position of 'green_block' at (3.430049, 0.864213) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 100: initial position of 'red_block' at (3.418769, 0.755206) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 101: initial position of 'blue_block' at (3.286096, 0.814429) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 101: initial position of 'green_block' at (3.448271, 0.779782) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 101: initial position of 'red_block' at (3.432891, 0.670102) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 102: initial position of 'red_block' at (3.417679, 0.684357) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 103: initial position of 'green_block' at (3.411532, 0.869972) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+          ... and 366 more WARNING lines (all of them are in findings/*.ttl in the store)
+
+RESULT: coverage spec NOT met
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation_fine  (report/specs/image_augmentation_fine.ttl)
+Episodes: 198
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K  covered 25/25 cells (>= 5 each)
+
+
+RESULT: coverage spec met
+
+Findings written to stores/toyblocks-collection-act-v6/findings/
+Figures written to stores/toyblocks-collection-act-v6/figures/ (4):
+  stores/toyblocks-collection-act-v6/figures/object_pose_fine__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/object_pose_fine__green_block.png
+  stores/toyblocks-collection-act-v6/figures/object_pose_fine__red_block.png
+  stores/toyblocks-collection-act-v6/figures/image_augmentation_fine__rect_light.png

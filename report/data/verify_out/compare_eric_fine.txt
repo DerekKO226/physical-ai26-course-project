@@ -1,0 +1,145 @@
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose_fine
+Rollout : seed-27182  (eval/toy_blocks_collection_eval.py, seed 27182)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 16/29 sampled cells, 27/50 runs (54%)
+  success: 27/27 covered vs 23/23 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 15/25 sampled cells, 30/50 runs (60%)
+  success: 30/30 covered vs 20/20 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 17/27 sampled cells, 35/50 runs (70%)
+  success: 35/35 covered vs 15/15 not covered
+
+In distribution (covered on every axis: object_pose): 10/50 runs (20%)
+  success 10/10 in distribution vs 40/40 outside
+
+WARNING   'blue_block': 13 of 29 sampled cell(s) are not covered by the dataset (23 run(s), 0 failed)  [blue_block/cell/(3, 0), blue_block/cell/(5, 0), blue_block/cell/(4, 1) (+10 more)]
+WARNING   'green_block': 10 of 25 sampled cell(s) are not covered by the dataset (20 run(s), 0 failed)  [green_block/cell/(2, 1), green_block/cell/(4, 1), green_block/cell/(5, 1) (+7 more)]
+WARNING   'red_block': 10 of 27 sampled cell(s) are not covered by the dataset (15 run(s), 0 failed)  [red_block/cell/(0, 1), red_block/cell/(2, 1), red_block/cell/(0, 2) (+7 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose_fine
+Rollout : seed-31415  (eval/toy_blocks_collection_eval.py, seed 31415)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 15/30 sampled cells, 27/50 runs (54%)
+  success: 27/27 covered vs 23/23 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 17/28 sampled cells, 36/50 runs (72%)
+  success: 36/36 covered vs 14/14 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 18/29 sampled cells, 30/50 runs (60%)
+  success: 30/30 covered vs 20/20 not covered
+
+In distribution (covered on every axis: object_pose): 10/50 runs (20%)
+  success 10/10 in distribution vs 40/40 outside
+
+WARNING   'blue_block': 15 of 30 sampled cell(s) are not covered by the dataset (23 run(s), 0 failed)  [blue_block/cell/(1, 0), blue_block/cell/(2, 0), blue_block/cell/(3, 0) (+12 more)]
+WARNING   'green_block': 11 of 28 sampled cell(s) are not covered by the dataset (14 run(s), 0 failed)  [green_block/cell/(3, 0), green_block/cell/(0, 1), green_block/cell/(2, 1) (+8 more)]
+WARNING   'red_block': 11 of 29 sampled cell(s) are not covered by the dataset (20 run(s), 0 failed)  [red_block/cell/(3, 0), red_block/cell/(0, 1), red_block/cell/(2, 1) (+8 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose_fine
+Rollout : seed-42  (eval/toy_blocks_collection_eval.py, seed 42)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 14/28 sampled cells, 23/50 runs (46%)
+  success: 23/23 covered vs 27/27 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 17/26 sampled cells, 32/50 runs (64%)
+  success: 32/32 covered vs 18/18 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  covered: 19/30 sampled cells, 32/50 runs (64%)
+  success: 32/32 covered vs 18/18 not covered
+
+In distribution (covered on every axis: object_pose): 9/50 runs (18%)
+  success 9/9 in distribution vs 41/41 outside
+
+WARNING   'blue_block': 14 of 28 sampled cell(s) are not covered by the dataset (27 run(s), 0 failed)  [blue_block/cell/(1, 0), blue_block/cell/(2, 0), blue_block/cell/(3, 0) (+11 more)]
+WARNING   'green_block': 9 of 26 sampled cell(s) are not covered by the dataset (18 run(s), 0 failed)  [green_block/cell/(3, 0), green_block/cell/(0, 1), green_block/cell/(2, 1) (+6 more)]
+WARNING   'red_block': 11 of 30 sampled cell(s) are not covered by the dataset (18 run(s), 0 failed)  [red_block/cell/(3, 0), red_block/cell/(2, 1), red_block/cell/(0, 2) (+8 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose_fine
+Rollout : seed-14142  (private_tasks/toy_blocks_collection_wide_eval.py, seed 14142)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  33 run(s) started outside your area, in 25 cell(s) of the same size
+  covered: 9/41 sampled cells, 9/50 runs (18%)
+  success: 9/9 covered vs 41/41 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  29 run(s) started outside your area, in 21 cell(s) of the same size
+  covered: 10/36 sampled cells, 12/50 runs (24%)
+  success: 12/12 covered vs 38/38 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  30 run(s) started outside your area, in 23 cell(s) of the same size
+  covered: 14/41 sampled cells, 15/50 runs (30%)
+  success: 15/15 covered vs 35/35 not covered
+
+In distribution (covered on every axis: object_pose): 0/50 runs (0%)
+  success 0/0 in distribution vs 50/50 outside
+
+WARNING   'blue_block': 32 of 41 sampled cell(s) are not covered by the dataset (41 run(s), 0 failed)  [blue_block/cell/(3, 0), blue_block/cell/(4, 0), blue_block/cell/(1, 2) (+29 more)]
+WARNING   'green_block': 26 of 36 sampled cell(s) are not covered by the dataset (38 run(s), 0 failed)  [green_block/cell/(3, 0), green_block/cell/(4, 0), green_block/cell/(2, 1) (+23 more)]
+WARNING   'red_block': 27 of 41 sampled cell(s) are not covered by the dataset (35 run(s), 0 failed)  [red_block/cell/(3, 0), red_block/cell/(4, 2), red_block/cell/(3, 4) (+24 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose_fine
+Rollout : seed-16180  (private_tasks/toy_blocks_collection_wide_eval.py, seed 16180)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  29 run(s) started outside your area, in 23 cell(s) of the same size
+  covered: 6/40 sampled cells, 7/50 runs (14%)
+  success: 7/7 covered vs 43/43 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  33 run(s) started outside your area, in 23 cell(s) of the same size
+  covered: 4/34 sampled cells, 5/50 runs (10%)
+  success: 5/5 covered vs 45/45 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.01 x 0.01, 6x6 cells, >= 2 episodes each
+  29 run(s) started outside your area, in 25 cell(s) of the same size
+  covered: 9/41 sampled cells, 12/50 runs (24%)
+  success: 12/12 covered vs 38/38 not covered
+
+In distribution (covered on every axis: object_pose): 0/50 runs (0%)
+  success 0/0 in distribution vs 50/50 outside
+
+WARNING   'blue_block': 34 of 40 sampled cell(s) are not covered by the dataset (43 run(s), 0 failed)  [blue_block/cell/(2, 0), blue_block/cell/(3, 0), blue_block/cell/(4, 1) (+31 more)]
+WARNING   'green_block': 30 of 34 sampled cell(s) are not covered by the dataset (45 run(s), 0 failed)  [green_block/cell/(3, 0), green_block/cell/(2, 1), green_block/cell/(4, 2) (+27 more)]
+WARNING   'red_block': 32 of 41 sampled cell(s) are not covered by the dataset (38 run(s), 0 failed)  [red_block/cell/(0, 2), red_block/cell/(3, 2), red_block/cell/(4, 2) (+29 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+Findings written to stores/toyblocks-collection-act-v6/findings/

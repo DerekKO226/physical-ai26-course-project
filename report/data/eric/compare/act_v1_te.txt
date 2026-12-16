@@ -1,0 +1,59 @@
+Uninstalled 2 packages in 11ms
+Installed 2 packages in 11ms
+Store   : stores/toyblocks_v1_evalcenter
+Spec    : object_pose
+Rollout : act_v1_te_rollout_20261205-054444  (eval\toy_blocks_collection_eval.py, seed 42)
+Runs    : 50 finished, 17 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 17/50 covered vs 0/0 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 17/50 covered vs 0/0 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 17/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: object_pose): 50/50 runs (100%)
+  success 17/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks_v1_evalcenter
+Spec    : image_augmentation
+Rollout : act_v1_te_rollout_20261205-054444  (eval\toy_blocks_collection_eval.py, seed 42)
+Runs    : 50 finished, 17 succeeded
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K, 3x3 cells, >= 2 episodes each
+  covered: 50/50 runs (100%)
+  success: 17/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: image_augmentation): 50/50 runs (100%)
+  success 17/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+COMBINED (all spec files together)
+Rollout : act_v1_te_rollout_20261205-054444
+Specs   : object_pose, image_augmentation
+
+In distribution on every axis (object_pose, image_augmentation): 50/50 runs (100%)
+  success 17/50 in distribution vs 0/0 outside
+
+RESULT: the dataset covers every rollout run on every axis
+
+Findings written to stores/toyblocks_v1_evalcenter/findings/
+Figures written to stores/toyblocks_v1_evalcenter/figures/compare/ (4):
+  stores/toyblocks_v1_evalcenter/figures/compare/object_pose__act_v1_te_rollout_20261205-054444__blue_block.png
+  stores/toyblocks_v1_evalcenter/figures/compare/object_pose__act_v1_te_rollout_20261205-054444__green_block.png
+  stores/toyblocks_v1_evalcenter/figures/compare/object_pose__act_v1_te_rollout_20261205-054444__red_block.png
+  stores/toyblocks_v1_evalcenter/figures/compare/image_augmentation__act_v1_te_rollout_20261205-054444__rect_light.png

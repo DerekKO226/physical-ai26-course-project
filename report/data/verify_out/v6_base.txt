@@ -1,0 +1,41 @@
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose  (report/specs/object_pose.ttl)
+Episodes: 198
+
+[blue_block] x=3.300..3.360  y=0.790..0.850  covered 4/4 cells (>= 1 each)
+
+[green_block] x=3.420..3.480  y=0.790..0.850  covered 4/4 cells (>= 1 each)
+
+[red_block] x=3.360..3.420  y=0.690..0.750  covered 4/4 cells (>= 1 each)
+
+WARNING   Episode 0: initial position of 'blue_block' at (3.304787, 0.780085) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 0: initial position of 'red_block' at (3.356029, 0.683474) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 100: initial position of 'blue_block' at (3.299317, 0.784674) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 100: initial position of 'green_block' at (3.430049, 0.864213) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 100: initial position of 'red_block' at (3.418769, 0.755206) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 101: initial position of 'blue_block' at (3.286096, 0.814429) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 101: initial position of 'green_block' at (3.448271, 0.779782) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 101: initial position of 'red_block' at (3.432891, 0.670102) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 102: initial position of 'red_block' at (3.417679, 0.684357) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+WARNING   Episode 103: initial position of 'green_block' at (3.411532, 0.869972) is outside the required area; it does not count toward coverage  [toyblocks-collection-act-v6]
+          ... and 366 more WARNING lines (all of them are in findings/*.ttl in the store)
+
+RESULT: coverage spec met
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation  (report/specs/image_augmentation.ttl)
+Episodes: 198
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K  covered 9/9 cells (>= 2 each)
+
+
+RESULT: coverage spec met
+
+Findings written to stores/toyblocks-collection-act-v6/findings/
+Figures written to stores/toyblocks-collection-act-v6/figures/ (4):
+  stores/toyblocks-collection-act-v6/figures/object_pose__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/object_pose__green_block.png
+  stores/toyblocks-collection-act-v6/figures/object_pose__red_block.png
+  stores/toyblocks-collection-act-v6/figures/image_augmentation__rect_light.png

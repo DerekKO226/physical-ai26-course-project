@@ -1,0 +1,297 @@
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose
+Rollout : seed-27182  (eval/toy_blocks_collection_eval.py, seed 27182)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: object_pose): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose
+Rollout : seed-31415  (eval/toy_blocks_collection_eval.py, seed 31415)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: object_pose): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose
+Rollout : seed-42  (eval/toy_blocks_collection_eval.py, seed 42)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  covered: 4/4 sampled cells, 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: object_pose): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose
+Rollout : seed-14142  (private_tasks/toy_blocks_collection_wide_eval.py, seed 14142)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  33 run(s) started outside your area, in 10 cell(s) of the same size
+  covered: 4/14 sampled cells, 17/50 runs (34%)
+  success: 17/17 covered vs 33/33 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  29 run(s) started outside your area, in 10 cell(s) of the same size
+  covered: 4/14 sampled cells, 21/50 runs (42%)
+  success: 21/21 covered vs 29/29 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  30 run(s) started outside your area, in 10 cell(s) of the same size
+  covered: 4/14 sampled cells, 20/50 runs (40%)
+  success: 20/20 covered vs 30/30 not covered
+
+In distribution (covered on every axis: object_pose): 3/50 runs (6%)
+  success 3/3 in distribution vs 47/47 outside
+
+WARNING   'blue_block': 10 of 14 sampled cell(s) are not covered by the dataset (33 run(s), 0 failed)  [blue_block/cell/(-1, -1), blue_block/cell/(0, -1), blue_block/cell/(1, -1) (+7 more)]
+WARNING   'green_block': 10 of 14 sampled cell(s) are not covered by the dataset (29 run(s), 0 failed)  [green_block/cell/(0, -1), green_block/cell/(1, -1), green_block/cell/(-1, 0) (+7 more)]
+WARNING   'red_block': 10 of 14 sampled cell(s) are not covered by the dataset (30 run(s), 0 failed)  [red_block/cell/(-1, -1), red_block/cell/(0, -1), red_block/cell/(1, -1) (+7 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : object_pose
+Rollout : seed-16180  (private_tasks/toy_blocks_collection_wide_eval.py, seed 16180)
+Runs    : 50 finished, 50 succeeded
+
+[blue_block] your area x=3.300..3.360 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  29 run(s) started outside your area, in 10 cell(s) of the same size
+  covered: 4/14 sampled cells, 21/50 runs (42%)
+  success: 21/21 covered vs 29/29 not covered
+
+[green_block] your area x=3.420..3.480 y=0.790..0.850, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  33 run(s) started outside your area, in 9 cell(s) of the same size
+  covered: 4/13 sampled cells, 17/50 runs (34%)
+  success: 17/17 covered vs 33/33 not covered
+
+[red_block] your area x=3.360..3.420 y=0.690..0.750, cell 0.03 x 0.03, 2x2 cells, >= 1 episodes each
+  29 run(s) started outside your area, in 11 cell(s) of the same size
+  covered: 4/15 sampled cells, 21/50 runs (42%)
+  success: 21/21 covered vs 29/29 not covered
+
+In distribution (covered on every axis: object_pose): 3/50 runs (6%)
+  success 3/3 in distribution vs 47/47 outside
+
+WARNING   'blue_block': 10 of 14 sampled cell(s) are not covered by the dataset (29 run(s), 0 failed)  [blue_block/cell/(-1, -1), blue_block/cell/(0, -1), blue_block/cell/(-1, 0) (+7 more)]
+WARNING   'green_block': 9 of 13 sampled cell(s) are not covered by the dataset (33 run(s), 0 failed)  [green_block/cell/(1, -1), green_block/cell/(2, -1), green_block/cell/(-1, 0) (+6 more)]
+WARNING   'red_block': 11 of 15 sampled cell(s) are not covered by the dataset (29 run(s), 0 failed)  [red_block/cell/(-1, -1), red_block/cell/(0, -1), red_block/cell/(1, -1) (+8 more)]
+
+RESULT: the dataset does NOT cover every rollout run; see above
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation
+Rollout : seed-27182  (eval/toy_blocks_collection_eval.py, seed 27182)
+Runs    : 50 finished, 50 succeeded
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K, 3x3 cells, >= 2 episodes each
+  covered: 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation
+Rollout : seed-31415  (eval/toy_blocks_collection_eval.py, seed 31415)
+Runs    : 50 finished, 50 succeeded
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K, 3x3 cells, >= 2 episodes each
+  covered: 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation
+Rollout : seed-42  (eval/toy_blocks_collection_eval.py, seed 42)
+Runs    : 50 finished, 50 succeeded
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K, 3x3 cells, >= 2 episodes each
+  covered: 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation
+Rollout : seed-14142  (private_tasks/toy_blocks_collection_wide_eval.py, seed 14142)
+Runs    : 50 finished, 50 succeeded
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K, 3x3 cells, >= 2 episodes each
+  covered: 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+Store   : stores/toyblocks-collection-act-v6
+Spec    : image_augmentation
+Rollout : seed-16180  (private_tasks/toy_blocks_collection_wide_eval.py, seed 16180)
+Runs    : 50 finished, 50 succeeded
+
+[rect_light] intensity=2500..8000  temperature=3000..6500 K, 3x3 cells, >= 2 episodes each
+  covered: 50/50 runs (100%)
+  success: 50/50 covered vs 0/0 not covered
+
+In distribution (covered on every axis: image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+
+RESULT: the dataset covers every rollout run
+
+================================================================================
+
+COMBINED (all spec files together)
+Rollout : seed-27182
+Specs   : object_pose, image_augmentation
+
+In distribution on every axis (object_pose, image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+RESULT: the dataset covers every rollout run on every axis
+
+================================================================================
+
+COMBINED (all spec files together)
+Rollout : seed-31415
+Specs   : object_pose, image_augmentation
+
+In distribution on every axis (object_pose, image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+RESULT: the dataset covers every rollout run on every axis
+
+================================================================================
+
+COMBINED (all spec files together)
+Rollout : seed-42
+Specs   : object_pose, image_augmentation
+
+In distribution on every axis (object_pose, image_augmentation): 50/50 runs (100%)
+  success 50/50 in distribution vs 0/0 outside
+
+RESULT: the dataset covers every rollout run on every axis
+
+================================================================================
+
+COMBINED (all spec files together)
+Rollout : seed-14142
+Specs   : object_pose, image_augmentation
+
+In distribution on every axis (object_pose, image_augmentation): 3/50 runs (6%)
+  success 3/3 in distribution vs 47/47 outside
+
+RESULT: the dataset does NOT cover every rollout run on every axis
+
+================================================================================
+
+COMBINED (all spec files together)
+Rollout : seed-16180
+Specs   : object_pose, image_augmentation
+
+In distribution on every axis (object_pose, image_augmentation): 3/50 runs (6%)
+  success 3/3 in distribution vs 47/47 outside
+
+RESULT: the dataset does NOT cover every rollout run on every axis
+
+Findings written to stores/toyblocks-collection-act-v6/findings/
+Figures written to stores/toyblocks-collection-act-v6/figures/compare/ (20):
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-27182__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-27182__green_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-27182__red_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-31415__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-31415__green_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-31415__red_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-42__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-42__green_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-42__red_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-14142__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-14142__green_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-14142__red_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-16180__blue_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-16180__green_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/object_pose__seed-16180__red_block.png
+  stores/toyblocks-collection-act-v6/figures/compare/image_augmentation__seed-27182__rect_light.png
+  stores/toyblocks-collection-act-v6/figures/compare/image_augmentation__seed-31415__rect_light.png
+  stores/toyblocks-collection-act-v6/figures/compare/image_augmentation__seed-42__rect_light.png
+  stores/toyblocks-collection-act-v6/figures/compare/image_augmentation__seed-14142__rect_light.png
+  stores/toyblocks-collection-act-v6/figures/compare/image_augmentation__seed-16180__rect_light.png

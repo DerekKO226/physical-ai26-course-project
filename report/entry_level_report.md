@@ -1,0 +1,280 @@
+# TAICA 2026 FW Physical-ai Course Final Project
+
+**Group**: Group 4
+
+| Name | Student ID |
+| --- | --- |
+| 葛岱岩 | 513557012 |
+| 陳柏夆 | 315551049 |
+| 簡惟捷 | 110654013 |
+| 李安之 | 315551115 |
+| 陳昱綾 | 315551080 |
+| 黃銘宇 | 315551036 |
+| 向子聰 | 315551002 |
+
+**Entry Level Technical Report: Toy Blocks Collection with ACT**
+
+> **Summary.** We solve `HCIS-ToyBlocksCollection-SingleArm-v0` with an Action Chunking Transformer (ACT) trained on 198 state-machine demonstrations. Six rounds of evaluation feedback moved the success rate from 0/50 to 50/50. Each round evaluated the policy, diagnosed the failures and changed one factor of the demonstrations or of the inference setting. On the corrected course simulator (`main` `60e3e6e`), our two best checkpoints both succeed in **250/250** paired episodes: 150 on the official evaluation (±3 cm) and 100 on a harder ±5 cm variant (Wilson 95% CI 98.5–100%). We report them as tied. The body of this report follows the act_v6 pipeline.
+
+---
+
+## 1. Task Description *(Entry Level)*
+
+**Task.** A Franka Panda arm in the simulated NYCU AI & Interaction classroom must pick up three blocks and place them into a storage box within 60 s. The blocks are a green bridge, a blue cylinder and a red triangle. An episode succeeds only when all three blocks are inside the box footprint (0.296 × 0.209 m, shrunk by 1 cm per side) and 0–11 cm above the box bottom. One or two blocks in the box counts as a failure. On every reset, the evaluation file `eval/toy_blocks_collection_eval.py` places each block uniformly within ±3 cm of its nominal centre (blocks at least 8 cm apart). It also samples the light intensity (2500–8000) and colour temperature (3000–6500 K), and words the task text by name or by colour.
+
+**Policy interface (rollout contract).**
+- Inputs: two RGB cameras, front and wrist (480 × 640), and the 9-D joint state (7 arm joints and 2 fingers).
+- Output: an 8-D absolute joint-position target, where index 7 is the gripper (< 0 closes).
+- Control: everything runs at 60 Hz.
+
+ACT ignores the task text, so it is not language-conditioned.
+
+**Recording vs. evaluation distribution.** The course's default recording configuration differs on purpose from the evaluation configuration (Table 1). The green block's recording centre is about 20 cm from its evaluation centre, and the default lighting range covers only a small corner of the evaluated range. Data recorded with the defaults therefore barely overlaps the test conditions. Our first iteration (Section 4.1) shows the consequence.
+
+*Table 1. Default recording vs. evaluation settings (env frame, metres).*
+
+| Setting | Course default recording | Evaluation | **Our recording (v1–v6)** |
+|---|---|---|---|
+| green / blue / red centre | (3.25, 0.95) / (3.40, 0.80) / (3.50, 0.90) | (3.45, 0.82) / (3.33, 0.82) / (3.39, 0.72) | = evaluation centres |
+| Placement range | ±5 cm | ±3 cm | **±5 cm** (wider than eval, to hedge against the private test set) |
+| Light intensity / colour temp. | 4500–5500 / 5300–5900 K | 2500–8000 / 3000–6500 K | = evaluation |
+
+**Model choice.** Group 4 explored several policy families in parallel (ACT, Diffusion Policy, GR00T and SmolVLA), and each line collected its own data and trained its own models. ACT gave the best success rate on this task, so this report presents ACT as our solution. Section 6 compares the families.
+
+## 2. Data Collection *(Entry Level)*
+
+**Sources.** All demonstrations come from the provided scripted state machine (`scripts/datagen/generate.py`) with the LeRobot recorder:
+
+| Method | Final dataset (v6) | All recordings over six versions |
+|---|---|---|
+| State machine | **198 episodes (100%)**, 450,450 frames, 60 fps, 2,275 frames per episode | ≈ 840 episodes (v0 50, v1 47, v2 +149, v3b 199, v4 197, v6 198) |
+| Keyboard teleoperation | 0 (0%) | 0 |
+| Self-implemented method | 0 (0%): we modified the provided state machine instead (below) | 0 |
+
+v6 was recorded in two runs: 150 episodes with seed 2 and 4 parallel envs, and 48 with seed 1. Failed attempts are discarded automatically, and the two runs are merged with `lerobot-edit-dataset`. Recording took about 6.5 h on an RTX 5070 Ti.
+
+**Changes to the state machine.** We changed the state machine through constants that `--sm_const NAME=VALUE` can override, so each change is reproducible from the command line. Every change was motivated by a measured failure (Section 4.2), and each was validated first with a diagnosis tool (`scripts/datagen/diagnose_state_machine.py`) that runs the state machine without recording:
+
+1. **Green grasp yaw 0.378 → π/2 rad.** The original yaw made the fingers hit the bridge's corner and push it away. With the fix, the state-machine success rate on 32 fixed-seed episodes rose from 20/32 to 32/32, and the yaw is insensitive to the ±0.15 rad jitter.
+2. **Align-and-descend with perturbation (v3b).** The hand first aligns 30 steps above the block, then descends for 70 steps. A random offset of up to 3 cm is added to the approach target and then corrected, in the style of DART [Laskey et al., 2017]. Without this, the policy never saw how to recover from a 1–2 cm positioning error.
+3. **No idle segments (v4).** The hover phase was shortened from 250 to 190 steps and move-above-box from 250 to 200, so the hand no longer waits after it reaches a target. Pauses in the demonstrations were copied by the policy as "stalls". The phase durations are (190, 60, 30, 100, 200, 50, 30) steps per block.
+4. **Green grasp target shifted 0.6 cm toward −x (v6).** A grasp-tolerance test found that the green block fails half the time when the hand is +1.2 cm off in x, but never at −1.2 cm (Section 4.2).
+
+**Visualisation.** Figure 1 shows the start positions of all 198 v6 demonstrations against the evaluation area. Figure 2 shows frames of one recorded episode.
+
+![Figure 1](figures/fig_ranges.png)
+*Figure 1. Placement ranges. Dotted boxes: course default recording area. Dashed boxes: our recording area (evaluation centre ±5 cm). Shaded: official evaluation area (±3 cm). Dots: block positions at frame 0 of the 198 v6 demonstrations. ×: initial positions of the 150 official-evaluation episodes (seeds 42, 31415, 27182).*
+
+![Figure 2](figures/fig_dataset_frames.png)
+*Figure 2. Episode 0 of the v6 dataset (front and wrist cameras), extracted from the published LeRobot dataset.*
+
+![Figure 3](figures/placeholder_visualizer.png)
+*Figure 3. **[Placeholder]** LeRobot dataset visualizer view of `Eric-Hong/toyblocks-collection-act-v6`.*
+
+## 3. Policy Training *(Entry Level)*
+
+### 3.1 Model Architecture
+
+We use LeRobot's ACT (v0.4.4) with its default architecture (Table 2).
+- **Images:** each camera image is encoded by an ImageNet-pretrained ResNet-18, and the resulting feature-map tokens are fused with the joint-state token in a Transformer encoder–decoder.
+- **Action chunk:** the decoder predicts a chunk of 100 future actions (1.67 s at 60 Hz).
+- **CVAE:** during training, a 4-layer CVAE encoder compresses the ground-truth chunk into a 32-D style latent z. At inference z = 0, so the policy is deterministic.
+
+The network has 51.6 M parameters. About 34.2 M are used at inference, because the 17.4 M CVAE encoder is used only for training.
+
+*Table 2. ACT configuration (from the checkpoint's `config.json` / `train_config.json`).*
+
+| Item | Value |
+|---|---|
+| Inputs | front + wrist RGB 480 × 640, 9-D state; MEAN_STD normalisation |
+| Backbone | ResNet-18 (ImageNet), fine-tuned, lr 1e-5 |
+| Transformer | d_model 512, 8 heads, FFN 3200, 4 encoder / 1 decoder layers, dropout 0.1 |
+| CVAE | latent 32-D, 4-layer encoder, KL weight 10 |
+| Output | chunk 100 × 8-D actions |
+| **Inference** | **temporal ensembling**: query every step (`n_action_steps = 1`), average all overlapping predictions with weights exp(−k·i), k = 0.01 |
+
+**Inference mode.** We changed the inference mode, not the architecture. With the default setting, the policy executes all 100 predicted actions open loop, so it looks at the camera only every 1.67 s and cannot correct a small grasp error. Section 4.2 (Figure 5) compares re-planning every 100 steps, every 50 steps, and temporal ensembling [Zhao et al., 2023].
+
+### 3.2 Training Procedure
+
+We train from scratch on the merged v6 dataset with `lerobot-train`:
+
+| Hyper-parameter | Value | Reason |
+|---|---|---|
+| Steps | 200,000 (≈ 3.55 epochs) | 100k was enough for the 47-episode v1, but with ~200 episodes 100k gave only ~1.5 epochs; going from 100k to 200k improved act_v3b from 23/50 to 30/50 (temporal ensembling) |
+| Batch size | 8 | LeRobot default; 16 GB GPU |
+| Optimiser | AdamW, lr 1e-5 (backbone 1e-5), weight decay 1e-4, grad-clip 10, no scheduler | LeRobot ACT defaults |
+| Loss | L1 on the action chunk + 10 × KL | ACT default |
+| Augmentation | none | colour jitter on act_v1 gave no improvement, even under dim light |
+| Seed | 1000 | |
+| Hardware / time | RTX 5070 Ti 16 GB, ≈ 7.2 h | |
+
+The final act_v6 loss is 0.027. Figure 4 shows the full curves for two earlier versions trained with the same recipe. Both converge smoothly to almost the same value, 0.026 for v0 and 0.029 for v1, but their success rates are 0% and 10% (Section 4.1). **The training loss therefore cannot tell a good dataset from a useless one; the coverage check can.**
+
+![Figure 4](figures/fig_loss_v0_v1.png)
+*Figure 4. Training loss of act_v0 and act_v1 (100k steps, logged every 200 steps). The act_v6 curve (200k steps) is to be added: **[placeholder: `figures/placeholder_loss_v6.png`]**.*
+
+**(Optional) A complementary training path: checkpoint averaging.** Jackson re-recorded 200 episodes with the v6 recipe and retrained ACT from scratch (seed 42, 200k steps, same hyper-parameters). He then exported **avg003**, a weighted average of the 180k, 190k and 200k checkpoints (weights 0.2 / 0.3 / 0.5), with temporal-ensembling coefficient k = 0.003. The candidates were selected on a separate 20-episode development seed (73517). They were ranked by success first, then by the median completion time of successful episodes: 34.50 s for avg003 against 34.68 s for the single 200k checkpoint with k = 0.01. Weight averaging alone did not shorten the time; the speed-up appeared only with the lower k. In our paired evaluation (Section 4.2), avg003 and act_v6 cannot be separated.
+
+## 4. Experimental Results *(Entry Level)*
+
+### 4.1 Data Quality Analysis
+
+**Selected axes and specs.** We check two generalisation axes from STAR-Gen [Gao et al., 2026] with the repository's ontology-based verifier (`scripts/store.py`). Specs are in `report/specs/`.
+
+| Axis | Spec (base) | Rationale |
+|---|---|---|
+| Object Poses (VB-POSE) | per block: evaluation centre ±3 cm, **2 × 2 cells (3 cm), ≥ 1 episode per cell** | The area matches what the evaluation will sample. The grid is coarse on purpose: with ±5 cm recording, only (6/10)² ≈ 36% of episodes land inside ±3 cm per block, so a 47-episode dataset gives about 17 episodes per block, and finer cells would show sampling noise rather than real gaps. |
+| Image Augmentations (V-AUG) | intensity 2500–8000, temperature 3000–6500 K, **3 × 3 cells, ≥ 2 per cell** | Same range as the evaluation, with at least two samples for every combination of dark/bright and warm/cold. |
+| Object Properties (S-PROP) | not checked | ACT does not read the task text, so colour or name wording cannot change its behaviour. |
+
+We also added a **strict** variant: 6 × 6 cells of 1 cm with ≥ 2 episodes for the poses, and 5 × 5 cells with ≥ 5 for the lighting. It measures how densely the evaluation area is covered rather than only whether it is covered.
+
+**Verification results across iterations.** Table 3 and Figure 5 show how the check guided the data collection.
+
+*Table 3. Verification (`store.py verify`) and rollout comparison (`store.py compare`).*
+
+| Dataset | Object Poses (cells met per block) | Lighting | Spec result | Rollout runs inside coverage | Success inside / outside |
+|---|---|---|---|---|---|
+| v0 (course default, 50 eps) | 0/4, 0/4, 0/4 | 1/9 | **NOT met** | poses 0/50, lighting 4/50 | 0/0 / 0/50 |
+| v1 (eval-centred, 47 eps) | 4/4, 4/4, 4/4 | 9/9 | met | 50/50 | 5/50 / – |
+| **v6 (final, 198 eps)** | 4/4, 4/4, 4/4 | 9/9 | **met** | 150/150 (official) | **150/150** / – |
+| v6, strict spec | 22/36, 19/36, 22/36 (green, blue, red) | 25/25 | NOT met | 29/150 (official) | 29/29 / 121/121 |
+| v6 vs. harder ±5 cm eval (base spec) | – | – | – | 6/100 | 6/6 / 94/94 |
+
+![Figure 5](figures/fig_coverage_v0_v1_v6.png)
+*Figure 5. Coverage heatmaps produced by `store.py verify` (pink = below the requirement, green = met). v0 has no episode inside the evaluation area and covers 1/9 lighting cells. From v1 on, every cell is met.*
+
+**Observations.**
+1. **The check found v0's problem before training.** The verifier reported 0 of 12 position cells covered. The `compare` report then listed exactly where to record next; for example, 17 rollouts started in the blue cell (3.315, 0.805) and all 17 failed. We moved the recording centres to the evaluation centres (v1), and coverage became complete.
+2. **Coverage is necessary but not sufficient.** v1 met both specs and covered all 50 rollouts, yet it succeeded in only 5/50. The remaining failures were not a data-coverage problem but a behaviour problem (inference mode and demonstration design, Section 4.2). The check marks where data is missing; it does not explain why covered episodes fail.
+3. **Fine-grained gaps did not matter for v6.** Under the strict spec, v6 covers only 19–22 of 36 one-centimetre cells, and 121 of the 150 official runs start in at least one uncovered cell. All of them still succeed (Figure 6). Even on the harder ±5 cm evaluation, where 94/100 runs leave the ±3 cm spec area, act_v6 succeeds 100/100; these runs remain inside our ±5 cm recording range. Within this range, the policy interpolates between neighbouring demonstrations at the centimetre scale. None of the 200 earlier evaluation layouts matches a demonstration: the closest demonstration differs by at least 1.05 cm for at least one block (median 2.1 cm).
+4. **Is the data sufficient?** For the official evaluation distribution, yes: no failures in 250 paired episodes. We kept the ±5 cm recording range instead of narrowing it to ±3 cm, because the private leaderboard configuration is unknown. A further data iteration should target positions beyond ±5 cm. Jackson's corner re-recording, with 29 extra episodes at ±6.5 cm, raised a ±6.5 cm stress test from 35/40 to 39/40.
+
+![Figure 6](figures/fig_coverage_v6_strict.png)
+*Figure 6. v6 under the strict spec: several 1 cm cells hold fewer than 2 episodes, but lighting is dense (25/25 cells with ≥ 5).*
+
+### 4.2 Quantitative and Qualitative Results
+
+**Evaluation-feedback iterations.** Each version changed one factor, chosen from the previous round's failure analysis (Figure 7). These runs used the pre-fix simulator. Each has 50 episodes on seed 42, and a 50-episode success rate has a 95% CI of about ±13 points.
+
+| Version | Change | Failure observed in the previous round → fix |
+|---|---|---|
+| v0 → v1 | recording centred on the evaluation area | v0: 0/50, no coverage (Section 4.1) |
+| v1 inference | re-plan every 50 steps or temporal ensembling | v1: 5/50 with open-loop 100-step chunks; grasp errors never corrected → 17–19/50 |
+| v2 | +149 episodes of the v1 design (196 total) | worse (3/50): the policy imitated the demonstration's high gripper-close height more faithfully, and that height only works when the hand is perfectly centred. More data amplified a flaw in the demonstration design. |
+| v3b | align-and-descend with up to 3 cm perturbation | first green grasp became accurate (0.4 cm median xy error), but the policy stalled where the demonstrations paused: 30/50 with temporal ensembling (200k steps) |
+| v4 | descend fully before closing; remove idle segments | stalls disappeared and the blue block was solved: **40/50**; all 10 failures were green misses |
+| v6 | green grasp target −0.6 cm in x | tolerance test: +x errors fail and −x errors do not; the act_v4 policy drifted +0.3 to +0.8 cm → **50/50** |
+
+![Figure 7](figures/fig_iteration.png)
+*Figure 7. Success per dataset version and inference mode (Eric's log; seed 42, 50 episodes, before course fix #4). act_v3b is shown at 200k steps.*
+
+**Inference ablation.** Re-planning more often was the largest single improvement. With the same act_v1 checkpoint, success went from 5/50 (re-plan every 100 steps) to 19/50 (every 50) and 17/50 (temporal ensembling); the CIs of the 10% and 34–38% results do not overlap. With act_v6, temporal ensembling beats re-planning every 50 steps: 50/50 vs. 43/50, Fisher p = 3.4 × 10⁻⁴. Re-planning every 25 steps collapsed to 0/50 on act_v1. The cause is still unexplained: our first hypothesis, that the demonstrations contain long pauses, was ruled out by measuring joint velocities in the data.
+
+**Final evaluation on the corrected simulator.** The course fix (#4) aligned joint damping between recording and rollout, re-renders five times after each reset, and made initial scenes depend only on seed and episode index. It invalidated all earlier rollout numbers. We therefore re-evaluated the group's three ACT checkpoints on `main` `60e3e6e` with an identical, paired protocol:
+- **Command:** `scripts/rollout.py --policy_type=lerobot-act --num_envs 4 --eval_rounds 50 --seed <s> --enable_cameras --headless`.
+- **Settings:** each checkpoint uses its own inference settings from `config.json`; no tracked file was modified.
+- **Integrity checks:** checkpoint SHA-256s were checked before and after every run.
+- **Pairing:** for a given seed, all three models faced identical block positions, lighting and instructions (maximum position difference 0.000 mm).
+
+| | Official eval (`eval/toy_blocks_collection_eval.py`) | Harder eval (only the placement range changed to ±5 cm) |
+|---|---|---|
+| Seeds × episodes | 42, 31415, 27182 × 50 | 16180, 14142 × 50 |
+| Success criterion | all 3 blocks in the box at the same time, within 60 s | same |
+
+*Table 4. Success on `main` `60e3e6e` (N = 250 per model).*
+
+| Checkpoint | Official (±3 cm) | Harder (±5 cm) | Total | Wilson 95% CI |
+|---|---:|---:|---:|---:|
+| **act_v6** (Eric; k = 0.01) | **150/150** | **100/100** | **250/250** | 98.5–100% |
+| **avg003** (Jackson; k = 0.003) | **150/150** | **100/100** | **250/250** | 98.5–100% |
+| v2b (ajcc3623; 175 eps, 60k steps, 100-step open loop) | 119/150 | 69/100 | 188/250 (75.2%) | 69.5–80.1% |
+
+![Figure 8](figures/fig_final_seeds.png)
+*Figure 8. Successes per seed for the three ACT checkpoints (paired initial conditions).*
+
+**Paired comparisons** used the McNemar exact test with Bonferroni correction, so p < 0.017 counts as significant.
+- **act_v6 vs. avg003:** they never disagree (0/0 discordant pairs, p = 1), so we report them as tied.
+- **v2b vs. either model:** each beats v2b in 31 + 31 episodes where v2b fails, with no reverse case (p = 9.3 × 10⁻¹⁰ in each evaluation).
+
+v2b's self-reported 90/90 on its own branch was measured before the damping fix. Whether the fix or v2b's open-loop inference causes the drop is not yet verified.
+
+**Failure analysis (v2b).** We related every v2b failure to the scene factors, using AUC with a permutation test. The failures depend on the green block's y position (away from the robot): AUC 0.68 (p = 0.003) on the official evaluation and 0.84 (p = 0.0002) on the harder one. Lighting shows no relation (AUC 0.43–0.57) and neither does block spacing (AUC 0.48–0.54). In the harder evaluation, 22 of the 29 episodes with the green block more than +3 cm away fail, against 9 of the other 71 (13%; Fisher p < 0.001; Figure 9). The same scenes succeed with act_v6 and avg003, so the scenes are physically reachable. One plausible but unverified explanation is that open-loop 100-step chunks cannot correct the far green grasp, which is consistent with the act_v1 ablation in Figure 7. Lack of data in that region was not checked.
+
+![Figure 9](figures/fig_v2b_green_y.png)
+*Figure 9. v2b failure rate vs. the green block's y offset (both evaluations, 250 episodes).*
+
+**Qualitative rollout.** Figure 10 shows a successful act_v6 episode. The policy grasps the bridge (≈ 8 s), the cylinder and the triangle in the demonstrated order. Successful episodes take a median of about 35 s, out of the 60 s limit. Across all six versions, almost every failure was a missed first grasp; blocks were rarely dropped after lift-off.
+
+![Figure 10](figures/fig_rollout_frames.png)
+*Figure 10. act_v6 with temporal ensembling, seed 42, episode 1 (front and wrist cameras).*
+
+## 5. Discussion *(Entry Level)*
+
+**Lessons learned.**
+1. **Align the recording distribution with the evaluation first; the verifier tells you, the loss does not.** v0 and v1 have the same loss curves but 0% vs. 10% success.
+2. **Close the loop often.** Open-loop 100-step chunks cannot correct centimetre errors. Temporal ensembling was decisive at every stage, and may also explain v2b's weakness on far blocks (unverified).
+3. **The policy copies the demonstration's habits.** Pauses in the demonstrations became stalls, and a too-high gripper-close height became misses. Fixing the demonstration design (v3b → v6) gave more improvement than adding data. Adding 149 episodes of a flawed design (v2) reduced success from 38% to 6%.
+4. **Grasp tolerance is directional.** A diagnosis run that deliberately offset the green grasp by ±1.2 cm showed a narrow +x tolerance. Shifting the demonstrated grasp point by 0.6 cm took success from 80% to 100%. Small, measured changes to one factor beat broad changes.
+5. **Evaluate with care.** Single episodes are not reproducible, because rendering is nondeterministic: re-running 10 identical scenes gave only 5/10 identical outcomes. Rerunning the same seed mostly repeats the same scenes. We therefore compare settings by success rate with confidence intervals on fresh seeds, and use paired tests when the scenes are identical.
+
+**Challenges.** RTX 50-series (Blackwell, sm_120) GPUs are not supported by the pinned PyPI `torch` 2.7 cu126 wheel ("no kernel image is available"). We installed torch from the CUDA 12.8 index for training. The course fix (#4) arrived late and invalidated all earlier rollout numbers, so we re-ran every final evaluation with paired seeds.
+
+**Limitations and future work.**
+- The rollout log records only success or failure, so the per-block failure mode of v2b is inferred from position correlations, not observed.
+- act_v6 and avg003 cannot be separated with 250 episodes. A sharper metric, such as completion time or out-of-range placements and lighting, is needed.
+- Our results hold within the ±5 cm recording range. Generalisation beyond it, for example to a different private leaderboard configuration, was only partially probed (±6.5 cm stress test).
+
+## 6. Work Distribution *(Entry Level)*
+
+**Strategy.** We split the group by policy family. Each line collected its own demonstrations, trained its models, and reported its success rate on the official evaluation. The data-collection pipelines were largely the same: all used the provided state machine with the recording area moved onto the evaluation area, and with similar lighting ranges. The differences in the results therefore come mostly from the model and its inference mode. SmolVLA v7 was even trained on the same v6 demonstrations as act_v6.
+
+*Table 5. Comparison of policy families (official evaluation unless noted).*
+
+| Family | Data | Key settings | Success |
+|---|---|---|---|
+| **ACT** (act_v6 / avg003) | v6, 198 / 200 state-machine eps | 200k steps, temporal ensembling | **250/250 each** on `60e3e6e` (incl. ±5 cm) |
+| ACT (v2b) | 175 state-machine eps | 60k steps, 100-step open loop | 188/250 on `60e3e6e` |
+| SmolVLA v7 | v6 (198 eps), name/colour instructions alternated | fine-tuned from `smolvla_base`, 30k steps, batch 32, frozen VLM, overlapping-chunk averaging (stride 10) | 83/100 on `60e3e6e` (name instructions 50/51, colour instructions 33/49) |
+| SmolVLA v5 (earlier) | 310 eps (IK + cuRobo state machines) | same recipe | 24/50 (pre-fix simulator) |
+| Diffusion Policy | **TODO** | **TODO** | **TODO** |
+| GR00T | **TODO** | **TODO** | **TODO** |
+
+ACT was selected: it is the only family that reached 100% on the corrected simulator, and its failures did not depend on instruction wording.
+
+*Table 6. Member contributions. Names are still to be matched to GitHub handles, and percentages must sum to 100%.*
+
+| Member | Responsibilities | Contribution |
+|---|---|---|
+| **TODO** (GitHub `remww`, Eric) | ACT main line: state-machine diagnosis and fixes, v0–v6 datasets, act_v6 training, inference ablations, coverage verification | **TODO**% |
+| **TODO** (GitHub `mumi5487`, Jackson) | ACT reproduction from scratch, checkpoint averaging (avg003), corner re-recording, stress tests | **TODO**% |
+| 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection | **TODO**% |
+| **TODO** (GitHub `daniel1688tw`) | SmolVLA pipeline (cuRobo data, v5, v7 on v6 data) | **TODO**% |
+| **TODO** | Diffusion Policy | **TODO**% |
+| **TODO** | GR00T | **TODO**% |
+| **TODO** (GitHub `DerekKO226`) | Paired re-evaluation of all ACT checkpoints on `60e3e6e`, report | **TODO**% |
+
+## 7. Resources *(Entry Level)*
+
+**Best checkpoints (tied):** act_v6 and avg003. Revisions are the ones evaluated in Section 4.2.
+
+| ACT experiment | Dataset | Checkpoint | Code and full log |
+|---|---|---|---|
+| **act_v6** (Eric; main pipeline of this report) | https://huggingface.co/datasets/Eric-Hong/toyblocks-collection-act-v6 (rev `288aa9f`) | https://huggingface.co/Eric-Hong/act-toyblocks-entry (rev `16a9bad`) | https://github.com/DerekKO226/physical-ai26-course-project/tree/ACT-Eric |
+| **avg003** (Jackson) | not published | https://huggingface.co/Mumi5487/toy-blocks-act-avg003 (rev `6461bed`) | https://github.com/DerekKO226/physical-ai26-course-project/tree/ACT-Jackson |
+| v2b (李安之) | https://huggingface.co/datasets/ashleeeeeyyyyy/toy-blocks-v2 | https://huggingface.co/ashleeeeeyyyyy/toy-act-v2b (rev `a111eef`) | https://github.com/DerekKO226/physical-ai26-course-project/tree/toy-blocks-v2 |
+
+- **Paired evaluation:** logs, evaluation files and analysis scripts are on branch `eval/act-toy-blocks-comparison`, under `evaluations/act_toy_blocks/`.
+- **Other policy families:**
+  - SmolVLA v7: https://huggingface.co/daniel1688/smolvla-toyblocks-v7 (branch `smolVLA`).
+  - Diffusion Policy / GR00T: **TODO**.
+- **Repository:** https://github.com/DerekKO226/physical-ai26-course-project
+
+## References
+
+1. T. Z. Zhao, V. Kumar, S. Levine, C. Finn. *Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware.* RSS 2023.
+2. J. Gao et al. *A Taxonomy for Evaluating Generalist Robot Manipulation Policies (STAR-Gen).* IEEE RA-L 2026.
+3. M. Laskey, J. Lee, R. Fox, A. Dragan, K. Goldberg. *DART: Noise Injection for Robust Imitation Learning.* CoRL 2017.
+4. R. Cadene et al. *LeRobot: State-of-the-art Machine Learning for Real-World Robotics in PyTorch.* 2024.
+5. NVIDIA. *Isaac Sim* and *Isaac Lab* documentation, 2026.
