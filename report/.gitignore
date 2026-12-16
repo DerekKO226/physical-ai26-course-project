@@ -1,2 +1,5 @@
-# Large binary: fetched from origin/ACT-Eric by scripts/make_figures.py
+# Large binaries, not committed
+# rollout videos of REMOTE_TESTS item 3 (7-8 MB each); regenerate with report/incoming/3/command.txt
+incoming/**/*.mp4
+# fetched from origin/ACT-Eric (pre-fix video, no longer used by the report)
 data/eric/act_v6_te_seed42_ep001.mp4

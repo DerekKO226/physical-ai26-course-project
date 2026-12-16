@@ -8,9 +8,9 @@
 |---|---|---|---|---|
 | 1 | act_v6 訓練 loss 曲線 | 提供既有 log，不必重訓 | **必要**（規格要求 loss 曲線） | Figure 4 的佔位圖 |
 | 2 | LeRobot dataset visualizer 截圖 | 只需要瀏覽器 | ✅ **已完成** | Figure 3（`wrist_front.png`、`actions_observations.png`） |
-| 3 | 修正後模擬器上的 act_v6 rollout 影片 | 需要模擬器 | 建議 | Figure 10（現有影片是修正前錄的） |
-| 4 | v2b 加上 temporal ensembling 的重評 | 需要模擬器 | 選做 | §4.2 失敗分析的假設 |
-| 5 | act_v6 與 avg003 的完成時間比較 | 需要模擬器 | 選做 | §5 限制，分出兩者高下 |
+| 3 | 修正後模擬器上的 act_v6 rollout 影片 | 需要模擬器 | ✅ **已完成** | Figure 10（`fig_rollout_frames.png` 已改用修正後影片） |
+| 4 | v2b 加上 temporal ensembling 的重評 | 需要模擬器 | ✅ **已完成**：假設成立 | §4.2 失敗分析、Figure 9b |
+| 5 | act_v6 與 avg003 的完成時間比較 | 需要模擬器 | ✅ **已完成**：仍分不出 | §4.2 Table 5、§5 限制 |
 
 ---
 
@@ -30,6 +30,11 @@
 **收到後**：放進 `report/data/eric/train/`，在 `make_figures.py` 的 `fig_loss()` 加上 v6 這條線，並移除 `placeholder_loss_v6.png`。
 
 **找不到 log 時**：不要重訓，在報告中保留 v0/v1 曲線，並註明 v6 只有最終值。
+
+> **評估機查核（2026-12-16）**：評估用的機器（RTX 4090）上沒有這份 log；`ACT-Eric` 分支的
+> `notes/act/raw/train/` 也只存了 `act_smoke`、`act_v0`、`act_v1` 三份。依 `notes/act/raw/rollout/chain28.sh`
+> 第 46 行，act_v6 的 stdout 導到 Eric 機器（Windows + WSL，工作目錄 `/c/pai`）上的
+> `outputs/train_act_v6.log`，從未進版控。這一項仍需要 Eric 本人提供。
 
 ## 2. LeRobot dataset visualizer 截圖（只需要瀏覽器）
 
@@ -67,6 +72,16 @@
 
 ## 3. 修正後模擬器上的 act_v6 rollout 影片（建議）
 
+> **✅ 已完成（2026-12-16，RTX 4090，Linux headless）**：在 `ACT-Eric` `a45a885` 的 worktree 上執行，
+> 並把該 worktree 的 `packages/simulator/src` 放在 `PYTHONPATH` 最前面（共用的 `.venv-sim` 以 editable
+> 方式裝的是 main checkout 的 simulator）。權重 SHA-256 執行前後都是 `ac4fe4fdcf61…`。結果 3/3 成功，
+> 三塊積木進盒時間（綠／藍／紅）：ep0 11.77／24.30／36.83 s、ep1 11.87／24.45／37.05 s、
+> ep2 11.93／24.67／36.95 s。
+> - 回傳檔案在 `report/incoming/3/`：`ep00{0,1,2}_success.mp4`（不進版控，見 `report/.gitignore`）、
+>   `act_v6_fixed_seed42.jsonl`、`command.txt`。
+> - `make_figures.py` 的 `fig_frames()` 已改讀 `report/incoming/3/ep001_success.mp4`（影片不存在時跳過），
+>   Figure 10 與 §4.2 的說明已更新。
+
 **目的**：Figure 10 使用的 `act_v6_te_seed42_ep001.mp4` 是 2026-12-10 錄的，早於課程修正 #4（阻尼、seeding、rerender）。報告的最終數字都來自修正後的 `60e3e6e`，所以最好換成修正後的畫面。這一項不影響任何數字。
 
 **環境**：main 的 `scripts/rollout.py` 沒有 `--video_dir`。請使用 `ACT-Eric` 分支：它已合併 #4（merge `81e3eae`），而且提供 `--video_dir`。
@@ -93,6 +108,15 @@ python scripts/rollout.py --task=eval/toy_blocks_collection_eval.py --policy_typ
 
 ## 4. v2b 加上 temporal ensembling 的重評（選做）
 
+> **✅ 已完成（2026-12-16，RTX 4090）**：在 main `60e3e6e` 的乾淨 worktree 上執行，v2b 權重複製後只改
+> `config.json` 的兩個欄位（SHA-256 前後都是 `6542f2d0e402…`）。100 個場景與原本 v2b 的評估逐集完全相同
+> （位置差 0.000 mm、光照相同）。每個 seed 約 28–30 分鐘。
+> - 結果：69/100 → **88/100**（seed 16180：31 → 45；seed 14142：38 → 43）。修好 27 集、弄壞 8 集，McNemar exact p = 0.0019。
+> - 綠色積木 y 偏移 > +3 cm：失敗 22/29 → **3/29**（McNemar p = 2.1 × 10⁻⁵）；其餘場景：9/71 → 9/71（修好 7、弄壞 7）。
+> - 判讀：**假設成立**。遠端綠色積木的失敗來自開迴路執行，不是資料不足。
+> - 回傳檔案在 `report/incoming/4/`（`v2b_te_seed-{16180,14142}.jsonl`、修改後的 `config.json`）。
+>   用 `python3 report/scripts/analyze_remote_tests.py item4` 重算，Figure 9b 由 `make_figures.py` 的 `fig_v2b_te()` 產生。
+
 **目的**：驗證 §4.2 的假設：v2b 在綠色積木偏遠時失敗，是因為開迴路執行 100 步，而不是資料不足。
 
 **做法**：
@@ -107,6 +131,14 @@ python scripts/rollout.py --task=eval/toy_blocks_collection_eval.py --policy_typ
 **回傳**：兩份 rollout jsonl。
 
 ## 5. act_v6 與 avg003 的完成時間（選做）
+
+> **✅ 已完成（2026-12-16，RTX 4090）**：使用 `ACT-Eric` `a45a885` 的 rollout（和項目 3 同一個 worktree）。
+> 6 次執行的場景、光照、指令都和 `60e3e6e` 上的正式評估逐集相同，成敗也全部一致（都是 50/50）。
+> - act_v6：中位數 37.00 s、P95 37.46 s；avg003：中位數 36.98 s、P95 37.44 s。
+> - 150 組配對中，act_v6 較快 82、較慢 64、相同 4；sign test p = 0.16；配對差的中位數 −0.07 s。
+> - 判讀：**完成時間也分不出兩者**。198 筆示範都是 37.92 s，兩個模型都在重現狀態機固定的節奏。
+> - 回傳檔案在 `report/incoming/5/`（`{eric,jackson}_seed-{42,31415,27182}.jsonl`）。
+>   用 `python3 report/scripts/analyze_remote_tests.py item5` 重算，報告 Table 5。
 
 **目的**：兩者在 250 回合中都全部成功，需要更細的指標才能分出高下。
 

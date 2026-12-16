@@ -129,6 +129,41 @@ def fig_v2b_failures() -> None:
     print("v2b by green y:", list(zip(labels, fails, totals)))
 
 
+def fig_v2b_te() -> None:
+    """Harder evaluation: v2b open loop (graded runs) vs. the same weights with temporal ensembling (REMOTE_TESTS
+    item 4, report/incoming/4), paired episodes, failure rate by green-block y offset."""
+    te_dir = ROOT / "report" / "incoming" / "4"
+    series = {"open loop (100-step chunks)": [e for v in read_runs("wide", "ashley").values() for e in v]}
+    te = []
+    for path in sorted(te_dir.glob("v2b_te_seed-*.jsonl")):
+        te += [r for r in map(json.loads, path.read_text().splitlines()) if r["type"] == "episode"]
+    series["temporal ensembling (k = 0.01)"] = te
+    edges = [-0.05, -0.03, -0.01, 0.01, 0.03, 0.05001]
+    labels = ["−5…−3", "−3…−1", "−1…+1", "+1…+3", "+3…+5"]
+    fig, ax = plt.subplots(figsize=(4.6, 2.3))
+    x = np.arange(5)
+    for k, ((name, eps), col) in enumerate(zip(series.items(), ("#8c8c8c", MODEL_COLOUR["eric"]))):
+        fails, totals = [0] * 5, [0] * 5
+        for e in eps:
+            dy = e["factors"]["object_position"]["green_block"][1] - EVAL_CENTRE["green_block"][1]
+            b = next(i for i in range(5) if edges[i] <= dy < edges[i + 1])
+            totals[b] += 1
+            fails[b] += e["status"] != "succeeded"
+        rates = [f / t * 100 for f, t in zip(fails, totals)]
+        ok = sum(e["status"] == "succeeded" for e in eps)
+        ax.bar(x + (k - 0.5) * 0.38, rates, width=0.38, color=col, label=f"{name}: {ok}/{len(eps)}")
+        for i, (f, t) in enumerate(zip(fails, totals)):
+            ax.text(x[i] + (k - 0.5) * 0.38, rates[i] + 2, f"{f}/{t}", ha="center", fontsize=6)
+        print(f"v2b wide {name} by green y:", list(zip(labels, fails, totals)))
+    ax.set_xticks(x, labels)
+    ax.set_xlabel("Green block y offset from eval centre (cm; + = away from robot)")
+    ax.set_ylabel("Failure rate (%)")
+    ax.set_ylim(0, 95)
+    ax.legend(frameon=False, fontsize=7, loc="upper left")
+    fig.savefig(FIG / "fig_v2b_te_green_y.png")
+    plt.close(fig)
+
+
 def dataset_first_positions() -> dict[str, np.ndarray]:
     import pyarrow.dataset as ds
 
@@ -234,16 +269,15 @@ def fig_frames() -> None:
                 row.append(p)
             grid.append(row)
         montage(grid, [n for _, n in times], ["front", "wrist"], FIG / "fig_dataset_frames.png")
-        # Rollout video: left half wrist, right half front (1280x480, 30 fps, 36 s).
-        # Not committed (8 MB); fetched from the ACT-Eric branch on first use.
-        video = DATA / "eric" / "act_v6_te_seed42_ep001.mp4"
+        # Rollout video on the corrected simulator (REMOTE_TESTS item 3): left half wrist, right half front
+        # (1280x480, 30 fps, 38 s). Not committed (7.5 MB); report/incoming/3/command.txt regenerates it.
+        # Block-in-box times from act_v6_fixed_seed42.jsonl: bridge 11.87 s, cylinder 24.45 s, triangle 37.05 s.
+        video = ROOT / "report" / "incoming" / "3" / "ep001_success.mp4"
         if not video.exists():
-            blob = subprocess.run(
-                ["git", "-C", str(ROOT), "show",
-                 "origin/ACT-Eric:notes/act/progress_1210/act_v6_te_seed42_ep001.mp4"],
-                check=True, capture_output=True).stdout
-            video.write_bytes(blob)
-        times = [(0.5, "0.5 s"), (8.0, "8 s"), (14.0, "14 s"), (24.0, "24 s"), (35.9, "35.9 s (success)")]
+            print(f"skip fig_rollout_frames.png: {video.relative_to(ROOT)} missing (REMOTE_TESTS item 3)")
+            return
+        times = [(0.5, "0.5 s"), (7.0, "7 s: bridge lifted"), (18.0, "18 s: cylinder"), (30.0, "30 s: triangle"),
+                 (37.0, "37 s (success)")]
         grid = [[], []]
         for k, (t, _) in enumerate(times):
             for r, crop in enumerate(("crop=640:480:640:0", "crop=640:480:0:0")):
@@ -294,6 +328,7 @@ if __name__ == "__main__":
     fig_iteration()
     fig_final()
     fig_v2b_failures()
+    fig_v2b_te()
     fig_ranges()
     fig_loss()
     fig_frames()

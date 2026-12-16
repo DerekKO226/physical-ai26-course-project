@@ -115,7 +115,7 @@ The final act_v6 loss is 0.027. Figure 4 shows the full curves for two earlier v
 ![Figure 4](figures/fig_loss_v0_v1.png)
 *Figure 4. Training loss of act_v0 and act_v1 (100k steps, logged every 200 steps). The act_v6 curve (200k steps) is to be added: **[placeholder: `figures/placeholder_loss_v6.png`]**.*
 
-**(Optional) A complementary training path: checkpoint averaging.** Jackson re-recorded 200 episodes with the v6 recipe and retrained ACT from scratch (seed 42, 200k steps, same hyper-parameters). He then exported **avg003**, a weighted average of the 180k, 190k and 200k checkpoints (weights 0.2 / 0.3 / 0.5), with temporal-ensembling coefficient k = 0.003. The candidates were selected on a separate 20-episode development seed (73517). They were ranked by success first, then by the median completion time of successful episodes: 34.50 s for avg003 against 34.68 s for the single 200k checkpoint with k = 0.01. Weight averaging alone did not shorten the time; the speed-up appeared only with the lower k. In our paired evaluation (Section 4.2), avg003 and act_v6 cannot be separated.
+**(Optional) A complementary training path: checkpoint averaging.** Jackson re-recorded 200 episodes with the v6 recipe and retrained ACT from scratch (seed 42, 200k steps, same hyper-parameters). He then exported **avg003**, a weighted average of the 180k, 190k and 200k checkpoints (weights 0.2 / 0.3 / 0.5), with temporal-ensembling coefficient k = 0.003. The candidates were selected on a separate 20-episode development seed (73517). They were ranked by success first, then by the median completion time of successful episodes: 34.50 s for avg003 against 34.68 s for the single 200k checkpoint with k = 0.01. Weight averaging alone did not shorten the time; the speed-up appeared only with the lower k. In our paired evaluation on the corrected simulator (Section 4.2), avg003 and act_v6 cannot be separated, either by success or by completion time (median 36.98 s vs. 37.00 s).
 
 ## 4. Experimental Results *(Entry Level)*
 
@@ -197,25 +197,43 @@ We also added a **strict** variant: 6 × 6 cells of 1 cm with ≥ 2 episodes for
 
 **Paired comparisons** used the McNemar exact test with Bonferroni correction, so p < 0.017 counts as significant.
 - **act_v6 vs. avg003:** they never disagree (0/0 discordant pairs, p = 1), so we report them as tied.
+- **act_v6 vs. avg003, completion time:** we re-ran both models on the three official seeds with a rollout script that also logs when each block first enters the box (`ACT-Eric` branch, which contains fix #4). Every episode faced the same scene as in Table 4 (0.000 mm position difference, identical lighting and instructions) and had the same outcome. The completion time of an episode is when its last block enters the box. Table 5 shows that the two models are still tied: in the 150 paired episodes act_v6 is faster in 82 and slower in 64 (4 ties), sign test p = 0.16, and the median paired difference is −0.07 s (IQR −0.22 to +0.16 s). Both models finish all 150 episodes within a 1.4 s window (36.3–37.6 s). Every one of the 198 v6 demonstrations lasts exactly 37.92 s, so both policies reproduce the scripted expert's fixed schedule, and completion time cannot separate policies trained on the same expert.
+
+*Table 5. Completion time of successful episodes, official evaluation (seeds 42, 31415, 27182 × 50).*
+
+| Checkpoint | Successes | Median | P95 | Range | Bridge / cylinder / triangle in box (median) |
+|---|---:|---:|---:|---:|---|
+| act_v6 (k = 0.01) | 150/150 | 37.00 s | 37.46 s | 36.25–37.63 s | 12.00 / 24.60 / 37.00 s |
+| avg003 (k = 0.003) | 150/150 | 36.98 s | 37.44 s | 36.33–37.62 s | 11.88 / 24.42 / 36.98 s |
 - **v2b vs. either model:** each beats v2b in 31 + 31 episodes where v2b fails, with no reverse case (p = 9.3 × 10⁻¹⁰ in each evaluation).
 
-v2b's self-reported 90/90 on its own branch was measured before the damping fix. Whether the fix or v2b's open-loop inference causes the drop is not yet verified.
+v2b's self-reported 90/90 on its own branch was measured before the damping fix. Most of the drop comes from its open-loop inference: the same weights with temporal ensembling reach 88/100 on the harder evaluation (see the failure analysis below). The official evaluation was not re-run with ensembling.
 
-**Failure analysis (v2b).** We related every v2b failure to the scene factors, using AUC with a permutation test. The failures depend on the green block's y position (away from the robot): AUC 0.68 (p = 0.003) on the official evaluation and 0.84 (p = 0.0002) on the harder one. Lighting shows no relation (AUC 0.43–0.57) and neither does block spacing (AUC 0.48–0.54). In the harder evaluation, 22 of the 29 episodes with the green block more than +3 cm away fail, against 9 of the other 71 (13%; Fisher p < 0.001; Figure 9). The same scenes succeed with act_v6 and avg003, so the scenes are physically reachable. One plausible but unverified explanation is that open-loop 100-step chunks cannot correct the far green grasp, which is consistent with the act_v1 ablation in Figure 7. Lack of data in that region was not checked.
+**Failure analysis (v2b).** We related every v2b failure to the scene factors, using AUC with a permutation test. The failures depend on the green block's y position (away from the robot): AUC 0.68 (p = 0.003) on the official evaluation and 0.84 (p = 0.0002) on the harder one. Lighting shows no relation (AUC 0.43–0.57) and neither does block spacing (AUC 0.48–0.54). In the harder evaluation, 22 of the 29 episodes with the green block more than +3 cm away fail, against 9 of the other 71 (13%; Fisher p < 0.001; Figure 9a). The same scenes succeed with act_v6 and avg003, so the scenes are physically reachable.
 
-![Figure 9](figures/fig_v2b_green_y.png)
-*Figure 9. v2b failure rate vs. the green block's y offset (both evaluations, 250 episodes).*
+**Test of the open-loop hypothesis.** Our hypothesis was that open-loop 100-step chunks cannot correct the far green grasp, as in the act_v1 ablation (Figure 7). To test it, we changed only the inference setting of the v2b checkpoint (`n_action_steps` 100 → 1, `temporal_ensemble_coeff` 0.01, the act_v6 setting; same weights, SHA-256 checked) and re-ran the harder evaluation on `main` `60e3e6e` with the same seeds. All 100 scenes matched the original run exactly, so the comparison is paired (Figure 9b):
+- **Overall:** 69/100 → **88/100**; ensembling fixes 27 episodes and breaks 8 (McNemar exact p = 0.0019).
+- **Green block more than +3 cm away:** failures fall from 22/29 to **3/29** (20 fixed, 1 broken; p = 2.1 × 10⁻⁵).
+- **All other scenes:** failures stay at 9/71 (7 fixed, 7 broken; p = 1).
 
-**Qualitative rollout.** Figure 10 shows a successful act_v6 episode. The policy grasps the bridge (≈ 8 s), the cylinder and the triangle in the demonstrated order. Successful episodes take a median of about 35 s, out of the 60 s limit. Across all six versions, almost every failure was a missed first grasp; blocks were rarely dropped after lift-off.
+With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher p = 1). The hypothesis therefore holds: the far-green failures came from open-loop execution, not from missing data. The remaining 12 failures are not tied to the green block's position, and act_v6 still beats v2b with ensembling (12 vs. 0 discordant pairs, McNemar p = 4.9 × 10⁻⁴). Note that v2b's own branch had found ensembling harmful (42/90), but that was measured before fix #4.
+
+![Figure 9a](figures/fig_v2b_green_y.png)
+*Figure 9a. v2b failure rate vs. the green block's y offset (both evaluations, 250 episodes).*
+
+![Figure 9b](figures/fig_v2b_te_green_y.png)
+*Figure 9b. Harder evaluation only (100 paired episodes): v2b as released (100-step open loop) vs. the same weights with temporal ensembling (k = 0.01).*
+
+**Qualitative rollout.** Figure 10 shows a successful act_v6 episode on the corrected simulator. The policy picks the bridge, the cylinder and the triangle in the demonstrated order, and they enter the box at 11.9 s, 24.5 s and 37.1 s. The other two episodes of the same run (3/3 succeeded) finish at 36.8 s and 37.0 s. Successful episodes take a median of 37.0 s, out of the 60 s limit (Table 5). Across all six versions, almost every failure was a missed first grasp; blocks were rarely dropped after lift-off.
 
 ![Figure 10](figures/fig_rollout_frames.png)
-*Figure 10. act_v6 with temporal ensembling, seed 42, episode 1 (front and wrist cameras).*
+*Figure 10. act_v6 with temporal ensembling on the corrected simulator (course fix #4), official evaluation, seed 42, `--num_envs 1`, episode 1 (front and wrist cameras). Recorded with the `--video_dir` option of the `ACT-Eric` rollout script; the clips and log are in `report/incoming/3/`.*
 
 ## 5. Discussion *(Entry Level)*
 
 **Lessons learned.**
 1. **Align the recording distribution with the evaluation first; the verifier tells you, the loss does not.** v0 and v1 have the same loss curves but 0% vs. 10% success.
-2. **Close the loop often.** Open-loop 100-step chunks cannot correct centimetre errors. Temporal ensembling was decisive at every stage, and may also explain v2b's weakness on far blocks (unverified).
+2. **Close the loop often.** Open-loop 100-step chunks cannot correct centimetre errors. Temporal ensembling was decisive at every stage. It also fixed 20 of v2b's 22 far-green failures without retraining (Section 4.2).
 3. **The policy copies the demonstration's habits.** Pauses in the demonstrations became stalls, and a too-high gripper-close height became misses. Fixing the demonstration design (v3b → v6) gave more improvement than adding data. Adding 149 episodes of a flawed design (v2) reduced success from 38% to 6%.
 4. **Grasp tolerance is directional.** A diagnosis run that deliberately offset the green grasp by ±1.2 cm showed a narrow +x tolerance. Shifting the demonstrated grasp point by 0.6 cm took success from 80% to 100%. Small, measured changes to one factor beat broad changes.
 5. **Evaluate with care.** Single episodes are not reproducible, because rendering is nondeterministic: re-running 10 identical scenes gave only 5/10 identical outcomes. Rerunning the same seed mostly repeats the same scenes. We therefore compare settings by success rate with confidence intervals on fresh seeds, and use paired tests when the scenes are identical.
@@ -223,15 +241,15 @@ v2b's self-reported 90/90 on its own branch was measured before the damping fix.
 **Challenges.** RTX 50-series (Blackwell, sm_120) GPUs are not supported by the pinned PyPI `torch` 2.7 cu126 wheel ("no kernel image is available"). We installed torch from the CUDA 12.8 index for training. The course fix (#4) arrived late and invalidated all earlier rollout numbers, so we re-ran every final evaluation with paired seeds.
 
 **Limitations and future work.**
-- The rollout log records only success or failure, so the per-block failure mode of v2b is inferred from position correlations, not observed.
-- act_v6 and avg003 cannot be separated with 250 episodes. A sharper metric, such as completion time or out-of-range placements and lighting, is needed.
+- The `main` rollout log records only success or failure, so the per-block failure mode of v2b is inferred from position correlations and from the ensembling test, not observed directly.
+- act_v6 and avg003 cannot be separated with 250 episodes, and completion time does not separate them either (median difference −0.07 s, p = 0.16). A harder test, such as out-of-range placements and lighting, is needed.
 - Our results hold within the ±5 cm recording range. Generalisation beyond it, for example to a different private leaderboard configuration, was only partially probed (±6.5 cm stress test).
 
 ## 6. Work Distribution *(Entry Level)*
 
 **Strategy.** We split the group by policy family. Each line collected its own demonstrations, trained its models, and reported its success rate on the official evaluation. The data-collection pipelines were largely the same: all used the provided state machine with the recording area moved onto the evaluation area, and with similar lighting ranges. The differences in the results therefore come mostly from the model and its inference mode. SmolVLA v7 was even trained on the same v6 demonstrations as act_v6.
 
-*Table 5. Comparison of policy families (official evaluation unless noted).*
+*Table 6. Comparison of policy families (official evaluation unless noted).*
 
 | Family | Data | Key settings | Success |
 |---|---|---|---|
@@ -244,7 +262,7 @@ v2b's self-reported 90/90 on its own branch was measured before the damping fix.
 
 ACT was selected: it is the only family that reached 100% on the corrected simulator, and its failures did not depend on instruction wording.
 
-*Table 6. Member contributions. Names are still to be matched to GitHub handles, and percentages must sum to 100%.*
+*Table 7. Member contributions. Names are still to be matched to GitHub handles, and percentages must sum to 100%.*
 
 | Member | Responsibilities | Contribution |
 |---|---|---|

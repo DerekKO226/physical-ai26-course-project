@@ -1,0 +1,9 @@
+# REMOTE_TESTS item 3, run 2026-12-16 on an RTX 4090 (Linux, headless).
+# Worktree of origin/ACT-Eric a45a885 (contains course fix #4); its simulator package first on PYTHONPATH.
+cd ../pai-act-eric
+SIM_VENV=<main checkout>/.venv-sim source scripts/sim_env.sh
+export PYTHONPATH=$PWD/packages/simulator/src
+python -u scripts/rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-act \
+  --policy_checkpoint_path=checkpoints/eric-entry --device=cuda --enable_cameras --headless \
+  --num_envs 1 --eval_rounds 3 --seed 42 --video_dir <out>/videos
+# model.safetensors SHA-256 ac4fe4fdcf61... checked before and after. Result: 3/3 succeeded.
