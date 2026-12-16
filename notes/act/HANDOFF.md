@@ -4,30 +4,38 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間 (UTC+8) 報給使用者。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-16 18:15，第 21 次對話；使用者在，14:00-18:13 暫停後繼續)
+## 最新 (2026-12-16 18:25，第 21 次對話結束；使用者在，開新對話繼續等結果)
 
-**這次做了什麼** (細節 experiment_log §12.23)：matcher_v1 定版 (epoch 39，沒看過的資料 100%)；vdiag 50 集 46/50，第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據；DINOv2 逐物件 probe 不比 ResNet18 好；tower P3 (整張影像 + attn 頭) DINOv2 > ResNet18，但兩者都遠低於逐物件結構。matchcheck 3/3。act_match_ft 訓練連掛 3 次 = build_bank 在主程序留下 LeRobot decoder 快取，fork 的 worker 共用檔案位置；修正 commit 9bedad3 (只影響 WSL 訓練，Windows 不用 pull)，chain_match 停掉改跑 chain_match2。
+**這次做了什麼** (細節 experiment_log §12.23)：
+- matcher_v1 定版 (epoch 39，沒看過的資料 100%)
+- vdiag 50 集 46/50：第 18 步起 50/50 讀對，失敗全是 v1 前 10 步投票讀到殘影，v2 窗口 (20-39) 有根據
+- tower 比較：DINOv2 / SigLIP 逐物件或整張影像都遠低於逐物件結構 (90-100%)，換 tower 不是解法
+- act_match_ft_v1 (matcher_v1 起始，動作 + 配對 loss) 與 act_match_a0_v1 (隨機 matcher，只用動作 loss) 40k 都訓練完，l1 0.0221 / 0.0222，match_acc 都 1.000；a0 第 8k 步起 match_acc ≥ 0.999 = 結構讓端到端 ACT 只靠動作訊號就學會配對 (報告重點)。都已在 Windows `outputs/train/act_match_{ft,a0}_v1_40k_te` (te 0.01)
+- 修 bug：train_act_match 在 fork 前解碼影片留下 LeRobot decoder 快取 → worker 共用檔案位置，commit 9bedad3
+- 14:00-18:13 使用者要用電腦全部暫停；cperm 訓練停在 176.7k，`checkpoints/last` = 160k
 
 **正在跑** (setsid，不要停；判完成只用 `pgrep -f '^/bin/bash /c/pai/adv/<chain>.sh'`)：
-1. `chain_s42` (log `/c/pai/adv/chain_s42.log`，18:14 起；14:00-18:13 使用者要用電腦全部暫停過)：**match_ft s42 seen 先跑 (約 19:20 出結果)** → 從 160k 接續 cperm 訓練到 300k (約 4.5 小時) → cperm 到 Windows → cperm seen / heldout / cf → match_ft heldout / cf → matcherv1_cst seen / heldout → vcstfix seen / heldout / cf → match_a0 seen / heldout，印 `chain_s42 finished` (估 12-17 13:00)
-2. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_s42 → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-18 02:30 完；可能要砍 cf 或 cst 才趕得上 12-17 結束)
-3. act_match_ft_v1、act_match_a0_v1 40k 已訓練完並在 Windows (l1 0.0221 / 0.0222，match_acc 都 1.000)
+1. `chain_s42` (log `/c/pai/adv/chain_s42.log`，18:14 起)：**match_ft_40k_seen_s42 (18:16 開始，log `/c/pai/adv/match_ft_40k_seen_s42.log`，第一輪 4/4，估 19:20 完)** → 從 160k 接續 cperm 訓練到 300k (約 4.5 小時，log `outputs/train_act_csp_cperm_v1.log`) → cperm 到 Windows → cperm seen / heldout / cf → match_ft heldout / cf → matcherv1_cst seen / heldout → vcstfix seen / heldout / cf → match_a0 seen / heldout，印 `chain_s42 finished` (估 12-17 13:00)
+2. `chain_s123` (log `/c/pai/adv/chain_s123.log`)：等 chain_s42 → seed 123 4 env：match_ft / csp / cperm / vcstfix / cst 的 seen + heldout，再 cf match_ft / csp / cperm (估 12-18 02:30，超過 12-17)
 
 **接下來**：
-1. match_ft s42 seen 結果 (約 19:25) 馬上報告使用者：vs act_cs_v1 12/50 (同資料 sorting_v1)、csp 17/50、Visual-CST v1 46/50、cst 50/50；`paired_stats.py` McNemar
-2. (siglip 已補進 §12.23)
-3. s42 結果出來：act_match vs act_cs_v1 (同資料 sorting_v1)、vs csp / cperm (`paired_stats.py`，cf 以場景)；vcstfix vs Visual-CST v1 (46/50)；結果寫 §12.23 並更新「每一組在測什麼」表
-4. seed 123 結果出來後算主要結果 (Wilson CI + McNemar)；12-18 起寫報告
+1. match_ft s42 seen 結果出來**馬上報告使用者** (他最想知道新的 E2E ACT 有沒有改善)：比 act_cs_v1 12/50 (同資料 sorting_v1，主要對照)、csp 17/50、Visual-CST v1 46/50、cst 50/50；Wilson CI；McNemar (`raw/advanced/paired_stats.py`，jsonl 複製到 `outputs/rollout/fix/`)；`sorting_breakdown.py` 看每個積木。寫 §12.23、更新「每一組在測什麼」表
+2. 同時給使用者排程建議並讓他決定 (見下)
+3. s42 其餘結果、seed 123 主要結果 (Wilson CI + McNemar)；12-18 起寫報告
 
-**要使用者決定的事**：無 (push 要先問；本機有未 push 的 commit 9bedad3 等)。
+**要使用者決定的事** (match_ft seen 結果出來後問；18:20 已跟他討論過)：
+- 問題：剩下的訓練只有 cperm (純端到端 csp + 顏色排列增強，無配對結構的對照組，回答「改善是結構還是增強」；act_match 的開頭影像也有顏色排列版本，所以有對照價值)。cperm 訓練 4.5 小時 + 3 rollout 約 3 小時，是 s123 拖到 12-18 的原因
+- 我的建議：match_ft 明顯改善 → 先跑 s123 主要結果 (match_ft、csp、vcstfix 的 seen / heldout)，cperm 有時間再補；沒改善 → cperm 更重要，照現在順序。不推薦用 cperm 160k 直接評估 (步數和其他 300k 不同，csp probe 200k→300k 還在進步)
+- 換順序的做法：在 cperm 訓練開始前或訓練中停掉 chain_s42 (訓練中就停 bash + 訓練程序，從最近的 20k 存檔接續)，另寫順序；chain_s123 等的是 `chain_(match2?|s42)\.sh`，換新名字要一起改
 
-**馬上會踩到的陷阱**：
+**陷阱**：
 - seed 42 是辨色器 / 讀取窗口的開發資料，主要結果用 seed 123
-- 等待迴圈不要用 `pgrep -f` 比對會出現在自己命令列裡的字串 (會比對到自己，永遠等不完)；改用 `kill -0 <pid>` 或 log 關鍵字
+- 等待迴圈不要用 `pgrep -f` 比對會出現在自己命令列裡的字串 (會比對到自己)；用 `kill -0 <pid>` 或 log 關鍵字
 - 自訂訓練腳本若在 fork DataLoader 前用 LeRobotDataset 解碼影片，要清 `lerobot.datasets.video_utils._default_decoder_cache`
-- matcher .pt 在 outputs/ (不進 git)，要另外複製到 Windows clone；改 rollout.py 後要 Windows pull
-- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env 可以但 sim 啟動時可能讓訓練 CUDA unknown error (12-16 11:49)；不同 `--num_envs` 初始條件不同，不能配對
+- 4 env rollout 不能和訓練同時跑 (VRAM)；1 env sim 啟動時可能讓訓練 `CUDA error: unknown error` (12-16 11:49)；不同 `--num_envs` 初始條件不同，不能配對
+- matcher .pt 在 outputs/ (不進 git)；改 rollout.py 後要 Windows pull
 - act_match 從 act_cst_v1 (真值目標訓練) 微調，固定區域是人給的空間先驗，報告要寫清楚
+- 本機有未 push 的 commit (9bedad3 起)，push 要先問
 
 ## 計畫全貌
 
@@ -46,12 +54,12 @@
 | act_cs_v1 | 端到端，sorting_v1 300 場景 | 12/50 | 9/50 | - |
 | act_csp_v1 | 端到端，sorting_paired_v1 (100 場景 × 3 拉丁方陣) | 17/50 | 13/50 | 22/60，2/20 |
 | act_csp_aux_v2 | csp + aux loss | 17/50 | 12/50 | 23/60，2/20 |
-| act_csp_cperm_v1 | csp + 顏色排列增強 (端到端) | chain_cperm | | |
-| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | chain_match | | |
-| act_match_a0_v1 | 同上但隨機 matcher、只用動作 loss | chain_match | | - |
-| matcher_v1 + act_cst | 學習式模組化 (hard 目標) | chain_match | | - |
+| act_csp_cperm_v1 | csp + 顏色排列增強 (端到端) | chain_s42 | | |
+| **act_match_ft_v1** | 結構化端到端：配對模組在迴圈內，動作 + 配對 loss，從 act_cst_v1 微調 40k，sorting_v1 | chain_s42 (第一個) | | |
+| act_match_a0_v1 | 同上但隨機 matcher、只用動作 loss (訓練 match_acc 1.000) | chain_s42 | | - |
+| matcher_v1 + act_cst | 學習式模組化 (hard 目標) | chain_s42 | | - |
 | act_cst_v1 | state 加 9 維真值目標 (上限) | 50/50 | 50/50 | - |
-| Visual-CST v1 / v2 | 手寫辨色 + cst (模組化) | 46/50 / chain_match | 43/50 / chain_match | 57/60，17/20 / chain_match |
+| Visual-CST v1 / v2 | 手寫辨色 + cst (模組化) | 46/50 / chain_s42 | 43/50 / chain_s42 | 57/60，17/20 / chain_s42 |
 
 ### 主要發現
 - 動作沒問題：cst 100%；Visual-CST v1 辨色全對的 146/146 集成功，失敗 = 渲染殘影造成的讀錯 (§12.22)
@@ -62,8 +70,8 @@
 ### 流程 (← 現在位置)
 1-12. 任務、資料、cs / csp / cst / aux2、Visual-CST v1、cf、公平 probe ✔
 13. 逐物件 probe、配對模組、殘影診斷、Visual-CST v2、dinov2、tower P3 ✔
-14. cperm 訓練 + act_match 訓練 ← 進行中 (cperm 05:38 起，act_match 06:29 起)
-15. s42 評估 (cperm、act_match、matcher+cst、vcstfix) ← 排隊 (chain_cperm / chain_match2)
+14. act_match ft / a0 訓練 ✔；cperm 訓練 160k (chain_s42 會接續)
+15. s42 評估 ← 進行中 (chain_s42，match_ft seen 第一個)
 16. seed 123 主要評估 ← 已排 (chain_s123)；12-17 結束停止加實驗
 17. 12-18 起寫報告
 
