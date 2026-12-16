@@ -1589,3 +1589,4 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 20:23 使用者有其他事，全部暫停：match_ft s123 heldout 停在 32/32 (不完整，不列入結果，之後整組重跑)；chain_next 還沒開始。重啟方法在 HANDOFF
 - 23:45 使用者說可以繼續，兩條鏈重啟 (match_ft s123 seen 已完成，跳過)；match_ft s123 heldout 23:48 從頭跑
 - **match_ft_40k_heldout_s123 完成 (12-16 23:48 - 12-17 00:30)：50/50 [92.9-100%]**，150 個積木全部放對，matcher 50/50 集全讀對 (Windows `outputs/rollout/20261216-234903.jsonl`)。沒看過的三色組合沒有掉分；對照 (csp / vcstfix，同 seed) 還在跑
+- 01:10 csp_300k_seen_s123 進行中 (前 28 集 10/28)。失敗的集會跑滿 60 秒，csp 每組約 65 分鐘 (match_ft 約 42 分鐘)，整體時程延到 12-17 約 20:30。監測和收結果的腳本存成 `raw/advanced/watch_chain.sh`、`collect_result.sh`。第 22 次對話 01:15 結束
