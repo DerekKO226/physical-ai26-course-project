@@ -6,6 +6,19 @@
 
 ## 目前最佳結果
 
+> **重要：** 本頁的數字都是在課程 **fix #4 之前**的模擬器上測的。fix #4 對齊了收資料和評估時的關節阻尼，也加入 reset 後重新渲染（等同我們的第一幀修正），之前的評估結果因此不能直接跟修正後比較。
+> 在修正後的模擬器（`main` `60e3e6e`）上，組員用相同的成對評估重新測了同一組 v2b 權重：
+>
+> | v2b 60k（100 步 open loop） | 官方評估（±3 cm） | 較難的評估（±5 cm） | 合計 |
+> |---|---|---|---|
+> | 修正後的模擬器 | 119/150 | 69/100 | **188/250（75.2%）** |
+> | 同一組權重，改開 temporal ensembling | 未測 | 88/100 | |
+>
+> 失敗主要集中在綠色積木離機器人較遠（+3 cm 以上）的場景；改開 ensembling 後，這類失敗從 22/29 降到 3/29。
+> 小組最終採用的模型是 act_v6 / avg003（修正後 250/250）。詳見[小組報告](https://github.com/DerekKO226/physical-ai26-course-project-group4/blob/report/entry-level/report/entry_level_report.md)第 4.2 節。
+
+以下是 fix #4 之前的結果，保留作為紀錄。
+
 **ACT，`toy-blocks-v2`（175 集），訓練 60k 步（`toy_act_v2b` 060000）。**
 公開評估場景，每個 seed 跑 30 集，全部開啟第一幀修正（`--rerender_on_reset 2`），不開 temporal ensembling：
 
@@ -190,9 +203,9 @@ ACT 會根據這一幀一次輸出 100 步動作，所以開頭約 1.7 秒都照
    目前的推測（未驗證）是：新的抓取點讓積木在 wrist 相機中偏到畫面角落，被手指擋住。
    另外，不要把 v2 和 v3 資料混在一起，兩者的綠色抓取點相差約 2.5 cm，彼此衝突。
 
-4. **Temporal ensembling 反而變差：** 每步都推論（`temporal_ensemble_coeff=0.01`、`n_action_steps=1`），v2 60k 從 84/90 掉到 42/90，所以最佳模型不使用。
+4. **Temporal ensembling 在舊模擬器上反而變差：** 每步都推論（`temporal_ensemble_coeff=0.01`、`n_action_steps=1`），v2 60k 從 84/90 掉到 42/90。但在 fix #4 之後的模擬器上結果相反：同一組 v2b 權重開了 ensembling，±5 cm 評估從 69/100 提升到 88/100（見上方說明）。
 
 ## 待辦
 
-- 不開 ensembling、關掉第一幀修正，測 v2b 60k 的成功率（官方評分若不允許 `--rerender_on_reset` 時的參考）。
-- 用同樣的 175 集換一個訓練 seed 再訓練一次，確認 90/90 不是運氣。
+- fix #4 之後，reset 後重新渲染已經內建，`--rerender_on_reset` 不再需要。
+- 在修正後的模擬器上，用 ensembling 重新評估 v2b 的官方評估（目前只測了 ±5 cm）。
