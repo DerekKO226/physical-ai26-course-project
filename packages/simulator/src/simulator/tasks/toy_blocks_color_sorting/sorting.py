@@ -153,7 +153,9 @@ class assign_sorting_colors(ManagerTermBase):
                     continue
                 block_colors, bin_colors = stored[env_id]
             elif episode_id is not None:
-                block_colors, bin_colors = self.draw(env_id, _episode_rng(env, "sorting_colors", episode_id))
+                block_colors, bin_colors = self.draw(
+                    env_id, _episode_rng(env, "sorting_colors", episode_id), episode_id
+                )
                 bin_colors = rotate_bins(bin_colors, _rollout_scene_variant(env, env_id))
                 stored[env_id] = (block_colors, bin_colors)
             else:
@@ -168,10 +170,13 @@ class assign_sorting_colors(ManagerTermBase):
         if stored:
             env._rollout_sorting_colors = stored
 
-    def draw(self, env_id: int, rng: random.Random | None = None) -> tuple[dict[str, str], dict[str, str]]:
+    def draw(
+        self, env_id: int, rng: random.Random | None = None, episode_id: int | None = None
+    ) -> tuple[dict[str, str], dict[str, str]]:
         """The next ``({block: color}, {bin: color})`` of env ``env_id`` (see the class docstring).
 
         ``rng``: draw from it instead of the private RNG (rollout, one RNG per counted episode).
+        ``episode_id``: the counted episode, for subclasses with a fixed schedule; not used here.
         """
         rng = self._rng if rng is None else rng
         colors = list(rng.choice(self._color_sets))

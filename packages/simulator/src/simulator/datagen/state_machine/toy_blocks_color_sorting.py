@@ -102,9 +102,9 @@ _FRANKA_REST_JOINT_POS = {
 }
 
 
-def _phase_plan() -> list[tuple[str, int]]:
+def _phase_plan(durations: tuple[int, ...]) -> list[tuple[str, int]]:
     """(name, steps) of each phase for one block, from the module constants at call time."""
-    plan = list(zip(_PHASE_NAMES, _PHASE_DURATIONS_PER_OBJECT, strict=True))
+    plan = list(zip(_PHASE_NAMES, durations, strict=True))
     at = _PHASE_NAMES.index("grasp")
     plan[at:at] = [("align", _PREGRASP_ALIGN_STEPS), ("descend", _PREGRASP_DESCENT_STEPS)]
     return [(name, steps) for name, steps in plan if steps > 0]
@@ -123,7 +123,7 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
     MAX_STEPS: int = len(_OBJECT_NAMES) * (sum(_PHASE_DURATIONS_PER_OBJECT) + 100) + 100
 
     def __init__(self) -> None:
-        plan = _phase_plan()
+        plan = _phase_plan(self.phase_durations())
         self._phase_names: list[str] = [name for name, _ in plan]
         self._events_dt: list[int] = [steps for _, steps in plan] * len(_OBJECT_NAMES)
         self._perturb_max_m: float = _PREGRASP_PERTURB_MAX_M
@@ -134,6 +134,24 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
         self._arm_joint_ids: list[int] = []
         self._jacobi_joint_ids: list[int] = []
         self.reset()
+
+    # ------------------------------------------------------------------
+    # Task geometry, overridden by toy_blocks_color_matching
+    # ------------------------------------------------------------------
+
+    BIN_INSIDE = (BIN_INSIDE_X, BIN_INSIDE_Y, BIN_INSIDE_Z)
+
+    def phase_durations(self) -> tuple[int, ...]:
+        return _PHASE_DURATIONS_PER_OBJECT
+
+    def grasp_yaw_offset(self, name: str) -> float:
+        return _GRASP_YAW_OFFSET_PER_OBJECT.get(name, 0.0)
+
+    def drop_xy_offset(self, name: str) -> tuple[float, float]:
+        return _DROP_XY_OFFSET
+
+    def release_z_offset(self) -> float:
+        return _RELEASE_Z_OFFSET
 
     # ------------------------------------------------------------------
     # StateMachineBase interface
@@ -166,7 +184,7 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
 
     def placed_mask(self, env) -> torch.Tensor:
         """(num_envs, num_blocks) bool: each block lies inside the bin of its color."""
-        return blocks_in_bins(env, BIN_INSIDE_X, BIN_INSIDE_Y, BIN_INSIDE_Z)
+        return blocks_in_bins(env, *self.BIN_INSIDE)
 
     def success_mask(self, env) -> torch.Tensor:
         """(num_envs,) bool: which envs completed the task."""
@@ -200,7 +218,7 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
             self._initial_ee_pos_w = self._ee_pos_w(robot).clone()
 
         phase = self.phase_name
-        target_quat_w = self._gripper_down_quat_w(obj_quat_w, _GRASP_YAW_OFFSET_PER_OBJECT.get(name, 0.0))
+        target_quat_w = self._gripper_down_quat_w(obj_quat_w, self.grasp_yaw_offset(name))
 
         grasp_anchor_w = obj_pos_w.clone()
         gdx, gdy = _GRASP_XY_OFFSET_PER_OBJECT.get(name, (0.0, 0.0))
@@ -215,8 +233,9 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
             pregrasp_anchor_w[:, :2] += weight * self._pregrasp_perturb(num_envs, device, obj_pos_w.dtype)
 
         drop_pos_w = bin_pos_w.clone()
-        drop_pos_w[:, 0] += _DROP_XY_OFFSET[0]
-        drop_pos_w[:, 1] += _DROP_XY_OFFSET[1]
+        ddx, ddy = self.drop_xy_offset(name)
+        drop_pos_w[:, 0] += ddx
+        drop_pos_w[:, 1] += ddy
 
         target = None
         if phase == "hover":
@@ -253,7 +272,7 @@ class ToyBlocksColorSortingStateMachine(StateMachineBase):
             # target straight at the release height lets the block come down on a bin wall.
             frac = min((self._step_count + 1) / max(_LOWER_DESCENT_STEPS, 1), 1.0)
             target = drop_pos_w.clone()
-            target[:, 2] += _LIFT_Z_OFFSET - frac * (_LIFT_Z_OFFSET - _RELEASE_Z_OFFSET)
+            target[:, 2] += _LIFT_Z_OFFSET - frac * (_LIFT_Z_OFFSET - self.release_z_offset())
             gripper = _GRIPPER_CLOSE
         else:  # release: open and move back up
             target = drop_pos_w.clone()

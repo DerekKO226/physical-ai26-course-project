@@ -48,14 +48,14 @@ import torch  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 import simulator.tasks  # noqa: E402,F401
-from simulator.datagen.state_machine import toy_blocks_color_sorting as sm_module  # noqa: E402
+from simulator.datagen.state_machine import toy_blocks_color_matching, toy_blocks_color_sorting  # noqa: E402
 from simulator.datagen.state_machine.overrides import apply_constant_overrides  # noqa: E402
 from simulator.tasks.toy_blocks_color_sorting.sorting import BIN_NAMES, BLOCK_NAMES  # noqa: E402
-from simulator.tasks.toy_blocks_color_sorting.toy_blocks_color_sorting_env_cfg import (  # noqa: E402
-    BIN_INSIDE_X,
-    BIN_INSIDE_Y,
-    BIN_INSIDE_Z,
-)
+
+if "ColorMatching" in args_cli.task:
+    sm_module, SM_CLASS = toy_blocks_color_matching, toy_blocks_color_matching.ToyBlocksColorMatchingStateMachine
+else:
+    sm_module, SM_CLASS = toy_blocks_color_sorting, toy_blocks_color_sorting.ToyBlocksColorSortingStateMachine
 
 
 def bin_of(env, name: str) -> torch.Tensor:
@@ -65,7 +65,7 @@ def bin_of(env, name: str) -> torch.Tensor:
     for i, b in enumerate(BIN_NAMES):
         off = pos - env.scene[b].data.root_pos_w  # bins are not rotated
         ok = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
-        for axis, (low, high) in enumerate((BIN_INSIDE_X, BIN_INSIDE_Y, BIN_INSIDE_Z)):
+        for axis, (low, high) in enumerate(SM_CLASS.BIN_INSIDE):
             ok &= (off[:, axis] > low) & (off[:, axis] < high)
         result[ok] = i
     return result
@@ -106,6 +106,8 @@ def run_round(env, sm, rnd: int):
     robot = env.scene["robot"]
     arm_ids = [list(robot.data.joint_names).index(f"panda_joint{i}") for i in range(1, 8)]
     finger_ids = [list(robot.data.joint_names).index(j) for j in ("panda_finger_joint1", "panda_finger_joint2")]
+    still = {n: {} for n in BLOCK_NAMES}  # phase -> steps at its end in which no hand moved more than 0.3 mm
+    prev_hand = None
     obs = None
     while not sm.is_episode_done and simulation_app.is_running():
         phase = sm.phase_name
@@ -115,6 +117,9 @@ def run_round(env, sm, rnd: int):
         obs, *_ = env.step(sm.get_action(env))
         hand = robot.data.body_pos_w[:, sm._ee_body_idx]
         rel = hand - env.scene[block].data.root_pos_w
+        moved = prev_hand is None or bool(((hand - prev_hand).norm(dim=-1) > 3e-4).any())
+        still[block][phase] = 0 if moved else still[block].get(phase, 0) + 1
+        prev_hand = hand.clone()
         width = robot.data.joint_pos[:, finger_ids].sum(dim=-1)
         if phase == "descend":
             detail[block]["hand_minus_obj_pre_close"] = rel.clone()
@@ -141,6 +146,7 @@ def run_round(env, sm, rnd: int):
         sm.advance()
         for n in BLOCK_NAMES:
             max_z[n] = torch.maximum(max_z[n], env.scene[n].data.root_pos_w[:, 2] - origins[:, 2])
+    print("[diagnose] still steps at phase ends:", still, flush=True)
     # let the last block settle
     final_bins = {n: bin_of(env, n) for n in BLOCK_NAMES}
     end = {n: (env.scene[n].data.root_pos_w - origins).clone() for n in BLOCK_NAMES}
@@ -169,7 +175,7 @@ def main():
                           "arm_soft_limits": [[round(a, 3), round(b, 3)] for a, b in limits],
                           "overrides": {k: repr(v) for k, v in overrides.items()}}) + "\n")
 
-    sm = sm_module.ToyBlocksColorSortingStateMachine()
+    sm = SM_CLASS()
     sm.setup(env)
     rounds = -(-args_cli.num_episodes // env.num_envs)
     records = []

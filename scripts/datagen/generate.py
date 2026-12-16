@@ -73,6 +73,7 @@ from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
 from simulator.datagen.state_machine.overrides import apply_constant_overrides
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
+from simulator.datagen.state_machine.toy_blocks_color_matching import ToyBlocksColorMatchingStateMachine
 from simulator.datagen.state_machine.toy_blocks_color_sorting import ToyBlocksColorSortingStateMachine
 
 # Maps gym task id → (StateMachineClass, device_type)
@@ -80,6 +81,7 @@ TASK_REGISTRY = {
     "HCIS-CupStacking-SingleArm-v0": (CupStackingStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
+    "HCIS-ToyBlocksColorMatching-SingleArm-v0": (ToyBlocksColorMatchingStateMachine, "keyboard"),
     "HCIS-ToyBlocksColorSorting-SingleArm-v0": (ToyBlocksColorSortingStateMachine, "keyboard"),
     "HCIS-ToyBlocksColorSorting-Paired-SingleArm-v0": (ToyBlocksColorSortingStateMachine, "keyboard"),
 }
