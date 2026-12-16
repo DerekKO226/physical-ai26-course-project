@@ -48,6 +48,15 @@ import torch  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 
 import simulator.tasks  # noqa: E402,F401
+
+if args_cli.task.endswith(".py"):  # an evaluation file (eval/*.py), as in rollout.py
+    import importlib.util
+
+    _spec = importlib.util.spec_from_file_location("eval_config", os.path.abspath(args_cli.task))
+    _module = importlib.util.module_from_spec(_spec)
+    __import__("sys").modules["eval_config"] = _module
+    _spec.loader.exec_module(_module)
+    args_cli.task = _module.TASK_ID
 from simulator.datagen.state_machine import toy_blocks_color_matching, toy_blocks_color_sorting  # noqa: E402
 from simulator.datagen.state_machine.overrides import apply_constant_overrides  # noqa: E402
 from simulator.tasks.toy_blocks_color_sorting.sorting import BIN_NAMES, BLOCK_NAMES  # noqa: E402

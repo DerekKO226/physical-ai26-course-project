@@ -70,8 +70,8 @@ def colored_material(stage, root, name: str, rgb):
 def make_scene() -> None:
     stage, root = base.new_stage(OUT_DIR / "tabletop_scene.usda", "scene")
     # Grays: the table and the ground have no hue that a block or box color could be confused with.
-    table = colored_material(stage, root, "TableLook", (0.32, 0.32, 0.32))
-    ground = colored_material(stage, root, "GroundLook", (0.12, 0.12, 0.12))
+    table = colored_material(stage, root, "TableLook", (0.13, 0.13, 0.13))
+    ground = colored_material(stage, root, "GroundLook", (0.06, 0.06, 0.06))
     path = root.GetPath()
     add_box(stage, path.AppendChild("Ground"), (3.3, 1.0, -0.05), (12.0, 12.0, 0.1), ground)
     # Table: 1.2 m x 0.8 m top, 4 cm thick, starting 15 cm in front of the robot base.
@@ -82,7 +82,7 @@ def make_scene() -> None:
     add_box(stage, path.AppendChild("RobotPedestal"), (3.3, 0.30, 0.1375), (0.30, 0.30, 0.275), ground)
     light = UsdLux.RectLight.Define(stage, path.AppendChild("RectLight"))
     light.CreateWidthAttr(3.0)
-    light.CreateHeightAttr(2.5)
+    light.CreateHeightAttr(1.5)
     light.CreateIntensityAttr(5000.0)
     light.CreateColorAttr(Gf.Vec3f(0.75, 0.75, 0.75))
     light.CreateEnableColorTemperatureAttr(True)

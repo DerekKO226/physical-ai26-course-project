@@ -18,7 +18,7 @@ def Xform "scene"
                 def Shader "Shader"
                 {
                     uniform token info:id = "UsdPreviewSurface"
-                    color3f inputs:diffuseColor = (0.32, 0.32, 0.32)
+                    color3f inputs:diffuseColor = (0.13, 0.13, 0.13)
                     float inputs:metallic = 0
                     float inputs:roughness = 0.8
                     token outputs:surface
@@ -38,7 +38,7 @@ def Xform "scene"
                 def Shader "Shader"
                 {
                     uniform token info:id = "UsdPreviewSurface"
-                    color3f inputs:diffuseColor = (0.12, 0.12, 0.12)
+                    color3f inputs:diffuseColor = (0.06, 0.06, 0.06)
                     float inputs:metallic = 0
                     float inputs:roughness = 0.8
                     token outputs:surface
@@ -136,7 +136,7 @@ def Xform "scene"
         color3f inputs:color = (0.75, 0.75, 0.75)
         float inputs:colorTemperature = 5600
         bool inputs:enableColorTemperature = 1
-        float inputs:height = 2.5
+        float inputs:height = 1.5
         float inputs:intensity = 5000
         float inputs:width = 3
         quatd xformOp:orient = (1, 0, 0, 0)

@@ -39,6 +39,15 @@ from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 import simulator.tasks  # noqa: E402,F401
+
+if args_cli.task.endswith(".py"):  # an evaluation file (eval/*.py), as in rollout.py
+    import importlib.util
+
+    _spec = importlib.util.spec_from_file_location("eval_config", os.path.abspath(args_cli.task))
+    _module = importlib.util.module_from_spec(_spec)
+    __import__("sys").modules["eval_config"] = _module
+    _spec.loader.exec_module(_module)
+    args_cli.task = _module.TASK_ID
 from simulator.utils.scene_factors import env_prims  # noqa: E402
 
 
