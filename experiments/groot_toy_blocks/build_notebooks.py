@@ -306,6 +306,190 @@ if ckpt.exists():
     sh(f"du -sh {ckpt}; ls -la {ckpt}")'''.replace("import re", "import re, numpy as np")),
 ]
 
+# ---------------------------------------------------------------------------
+NOTEBOOKS["05_rollout"] = [
+    md("""
+# 05 Rollout: closed-loop evaluation in Isaac Sim
+
+`scripts/rollout.py` with the public evaluation file `eval/toy_blocks_collection_eval.py` (60 s per
+episode, blocks at the evaluation positions ±3 cm, light 2500–8000 / 3000–6500 K, object references by
+name or color 50/50), seed 42, headless on the T4 with the GR00T T4 patches. The per-episode log is then
+compared with the dataset's verification store (`scripts/store.py compare`).
+
+Parameters: `TAG` (training run, default main), `EVAL_ROUNDS` (default 20), `HORIZON` (actions executed
+per inference, default 16), `SEED` (default 42; a run split over several VMs uses one seed per chunk, and
+its artifacts are named `rollout_<TAG>_s<SEED>`; seed 42 alone keeps the name `rollout_<TAG>`),
+`ROLLOUT_DIAG` (default 1: per-episode block lift / in-box / gripper diagnostics and a camera video per
+episode, `simulator/utils/rollout_diag.py`).
+"""),
+    code(HELPERS),
+    code(r'''# @title parameters
+TAG = os.environ.get("TAG", "main")
+EVAL_ROUNDS = int(os.environ.get("EVAL_ROUNDS", "20"))
+HORIZON = int(os.environ.get("HORIZON", "16"))
+SEED = int(os.environ.get("SEED", "42"))
+DIAG = os.environ.get("ROLLOUT_DIAG", "1")
+NAME = f"rollout_{TAG}" if "SEED" not in os.environ else f"rollout_{TAG}_s{SEED}"
+CKPT = REPO / f"outputs/train/groot_toyblocks_t4_{TAG}/checkpoints/last/pretrained_model"
+if not CKPT.exists():  # a new VM: the checkpoint pulled after training was pushed back here
+    CKPT = REPO / f"checkpoints/groot_toyblocks_t4_{TAG}/pretrained_model"
+print(CKPT, CKPT.exists())
+before = set((REPO / "outputs/rollout").glob("*.jsonl")) if (REPO / "outputs/rollout").exists() else set()'''),
+    code(r'''# @title rollout
+# GROOT_T4_LOAD_DEVICE=cuda: build GR00T on the GPU; built in host RAM next to Isaac Sim it was OOM-killed
+cmd = SIM + T4 + f"export GROOT_T4_LOAD_DEVICE=cuda ROLLOUT_DIAG={DIAG} && " + ("python scripts/rollout.py --task=eval/toy_blocks_collection_eval.py --policy_type=lerobot-groot "
+                  f"--policy_checkpoint_path={CKPT} --device=cuda --enable_cameras --headless "
+                  f"--eval_rounds={EVAL_ROUNDS} --seed={SEED} --policy_action_horizon={HORIZON}")
+with GpuMonitor() as mon:
+    rc, dt = sh(cmd, log=f"05_{NAME}.log", check=False,
+                show=["uccess", "pisode", "groot-t4", "SyncPolicy", "eval_rounds", "Episode length", "rollout-diag"])'''),
+    code(r'''# @title results
+import numpy as np
+logs = sorted(set((REPO / "outputs/rollout").glob("*.jsonl")) - before)
+assert logs, "rollout wrote no log"
+log = logs[-1]
+episodes = [json.loads(l) for l in log.read_text().splitlines() if l.strip()]
+eps = [e for e in episodes if e.get("type") == "episode"]
+done = [e for e in eps if e["status"] in ("succeeded", "failed")]
+succ = [e for e in done if e["status"] == "succeeded"]
+by_form = {}
+for e in done:
+    form = "color" if "object" in e.get("instruction", "") else "name"
+    by_form.setdefault(form, []).append(e["status"] == "succeeded")
+shutil_target = ART / f"{NAME}.jsonl"
+shutil_target.write_text(log.read_text())
+import shutil
+videos = sorted(log.parent.glob(f"{log.stem}_ep*.mp4"))
+if videos:
+    (ART / f"{NAME}_videos").mkdir(exist_ok=True)
+    for v in videos:
+        shutil.copy(v, ART / f"{NAME}_videos" / v.name)
+diags = [e["diagnostics"] for e in done if e.get("diagnostics")]
+def _count(key, n):
+    return sum(1 for d in diags if d[key] == n)
+metrics_diag = {
+    "blocks_in_box_at_end_histogram": {n: _count("blocks_in_box_at_end", n) for n in range(4)},
+    "blocks_lifted_5cm_histogram": {n: _count("blocks_lifted_5cm", n) for n in range(4)},
+    "per_block_ever_in_box": {b: sum(1 for d in diags if d["blocks"][b]["first_in_box_s"] is not None)
+                              for b in (diags[0]["blocks"] if diags else {})},
+    "per_block_lifted_5cm": {b: sum(1 for d in diags if d["blocks"][b]["max_lift_m"] >= 0.05)
+                             for b in (diags[0]["blocks"] if diags else {})},
+    "median_still_at_end_s": float(np.median([d["still_at_end_s"] for d in diags])) if diags else None,
+} if diags else {}
+metrics = {
+    "tag": TAG, "seed": SEED, "eval_rounds": EVAL_ROUNDS, "action_horizon": HORIZON, "episodes_graded": len(done),
+    "successes": len(succ), "success_rate": round(len(succ) / max(1, len(done)), 3),
+    "success_rate_by_reference_form": {k: f"{sum(v)}/{len(v)}" for k, v in by_form.items()},
+    "wall_seconds": round(dt), "wall_seconds_per_episode": round(dt / max(1, len(done)), 1), "exit_code": rc,
+    "peak_vram_mib": mon.peak_vram_mib, "peak_host_ram_gib": round(mon.peak_ram_gib, 1),
+    "rollout_log": shutil_target.name, "videos": len(videos), "diagnostics": metrics_diag,
+}
+save_metrics(NAME, metrics)
+for e in eps:
+    print(e["episode"], e["status"], "|", e.get("instruction", "")[:60], "|", json.dumps(e.get("diagnostics", {}).get("blocks", {}))[:300])'''),
+    code(r'''# @title compare rollout with the dataset coverage
+SPECS = " ".join(f"experiments/groot_toy_blocks/specs/{a}.ttl" for a in ("object_pose", "image_augmentation", "object_property"))
+sh(f"COLUMNS=140 MPLBACKEND=Agg .venv-dv/bin/python scripts/store.py compare --store stores/{DATASET} --spec {SPECS} "
+   f"--rollout-log {log}", log=f"05_compare_{TAG}.log", check=False)'''),
+]
+
+# ---------------------------------------------------------------------------
+NOTEBOOKS["06_benchmark"] = [
+    md("""
+# 06 Benchmark: offline inference metrics and the summary of all stages
+
+Runs `experiments/groot_toy_blocks/bench_offline.py` on the trained checkpoint (inference latency and
+VRAM on the T4, open-loop action error on the held-out episodes), then gathers the metrics JSON files
+written by the other stages into one table, and plots the training loss.
+
+Parameters: `TAG` (training run, default main), `HOLDOUT` (default 3, as in 04).
+"""),
+    code(HELPERS),
+    code(r'''# @title offline benchmark (latency, VRAM, open-loop error on held-out episodes)
+TAG = os.environ.get("TAG", "main")
+HOLDOUT = int(os.environ.get("HOLDOUT", "3"))
+CKPT = REPO / f"outputs/train/groot_toyblocks_t4_{TAG}/checkpoints/last/pretrained_model"
+if not CKPT.exists():  # a new VM: the checkpoint pulled after training was pushed back here
+    CKPT = REPO / f"checkpoints/groot_toyblocks_t4_{TAG}/pretrained_model"
+sh(SIM + T4 + f"python experiments/groot_toy_blocks/bench_offline.py --checkpoint {CKPT} "
+   f"--dataset-root datasets/{HF_USER}/{DATASET} --repo-id {HF_USER}/{DATASET} --episodes {HOLDOUT} "
+   f"--out {ART}/offline_{TAG}.json", log=f"06_offline_{TAG}.log",
+   show=["{", "}", "\"", "groot-t4"])'''),
+    code(r'''# @title training loss
+import matplotlib.pyplot as plt
+loss_file = ART / f"train_{TAG}_loss.json"
+if not loss_file.exists():   # e.g. the training run died before its summary cell (the log has the losses)
+    print(f"no {loss_file.name}: loss curve skipped")
+else:
+    rows = json.loads(loss_file.read_text())
+    fig, ax = plt.subplots(figsize=(7, 3.2), dpi=120)
+    ax.plot([r["step"] for r in rows], [r["loss"] for r in rows], color="#257de0", lw=2)
+    ax.set_title(f"GR00T N1.5 fine-tune on T4: training loss ({TAG})", loc="left", fontsize=11, color="#191919")
+    ax.set_xlabel("step", color="#666666"); ax.set_ylabel("flow-matching loss", color="#666666")
+    ax.grid(axis="y", color="#e6e6e6", lw=0.8); ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color("#cccccc")
+    ax.tick_params(colors="#666666")
+    fig.tight_layout()
+    fig.savefig(ART / f"train_{TAG}_loss.png")
+    plt.show()'''),
+    code(r'''# @title summary of all stages
+def load(name):
+    p = ART / f"{name}.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+d, t, o = load(f"dataset_{DATASET}"), load(f"train_{TAG}"), load(f"offline_{TAG}")
+rollouts = [json.loads(p.read_text()) for p in sorted(ART.glob(f"rollout_{TAG}*.json"))]
+graded = sum(x.get("episodes_graded", 0) for x in rollouts)
+succ = sum(x.get("successes", 0) for x in rollouts)
+summary = {
+    "GPU": o.get("gpu", "Tesla T4"),
+    "dataset": f'{d.get("hf_dataset")}@{str(d.get("hf_revision"))[:7]}',
+    "dataset episodes / frames": f'{d.get("episodes")} / {d.get("frames")}',
+    "trainable / total params": f'{t.get("learnable_params")} / {t.get("total_params")}',
+    "train steps x batch": f'{t.get("steps")} x {t.get("batch_size")}',
+    "train s/step (median)": t.get("s_per_step_median"),
+    "train peak VRAM (MiB)": t.get("peak_vram_mib"),
+    "train wall time (min)": round(t.get("wall_seconds", 0) / 60, 1),
+    "loss first -> last": f'{t.get("loss_first")} -> {t.get("loss_last")}',
+    "inference latency median / p90 (ms)": f'{o.get("latency_ms_median")} / {o.get("latency_ms_p90")}',
+    "inference peak VRAM (GB)": o.get("peak_vram_gb"),
+    "open-loop joint L1 (rad), held-out": o.get("open_loop_joint_l1_rad_mean"),
+    "open-loop gripper agreement, held-out": o.get("open_loop_gripper_agreement"),
+    "rollout success (eval file, all seeds run)": f'{succ}/{graded}' if rollouts else None,
+    "rollout seeds": [x.get("seed") for x in rollouts],
+    "rollout wall s / episode": [x.get("wall_seconds_per_episode") for x in rollouts],
+}
+(ART / f"summary_{TAG}.json").write_text(json.dumps(summary, indent=2, default=str))
+w = max(map(len, summary))
+for k, v in summary.items():
+    print(f"{k:<{w}}  {v}")'''),
+]
+
+# ---------------------------------------------------------------------------
+NOTEBOOKS["07_probe"] = [
+    md("""
+# 07 Probe: what does the checkpoint condition on?
+
+`experiments/groot_toy_blocks/probe_policy.py` on dataset frames: action error 0, 7 and 15 steps into the chunk
+against a "hold the current joints" baseline, by time in the episode; how far the predicted chunk moves when the
+camera images are blanked or swapped, the instruction is swapped, or the state is swapped; and whether
+rollout.py's input path (`raw_observation_to_observation`) predicts the same as the dataset path.
+
+Parameters: `TAG` (training run), `DATASET`.
+"""),
+    code(HELPERS),
+    code(r'''# @title probe
+TAG = os.environ.get("TAG", "main")
+CKPT = REPO / f"outputs/train/groot_toyblocks_t4_{TAG}/checkpoints/last/pretrained_model"
+if not CKPT.exists():
+    CKPT = REPO / f"checkpoints/groot_toyblocks_t4_{TAG}/pretrained_model"
+sh(SIM + T4 + f"python experiments/groot_toy_blocks/probe_policy.py --checkpoint {CKPT} "
+   f"--dataset-root datasets/{HF_USER}/{DATASET} --repo-id {HF_USER}/{DATASET} --out {ART}/probe_{TAG}.json",
+   log=f"07_probe_{TAG}.log", show=["{", "}", "\"", "episode", "groot-t4"])'''),
+]
+
 
 def main() -> None:
     NB_DIR.mkdir(parents=True, exist_ok=True)
