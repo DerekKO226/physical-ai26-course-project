@@ -1632,3 +1632,5 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - 主模型 `act_cm_match_v1` 04:06:36 開始訓練 (commit `4bfcd35`)，約 8.7 步/秒，估 10:30 訓練完
 - **主模型 20k 存檔的 matcher，開發影像 (seed 7) seen / novel / same2 / same1 都是 60/60，信心 1.00** (`matcher_dev.py eval`，04:46)。§12.26 開頭預覽的棕 / 橘混淆沒有出現；和預覽差在資料 (180 集對 20 集)、步數和一起訓練的動作 loss，沒有分開驗證是哪個原因。訓練中 match_acc 第 2000 步起 1.000；l1 0.370 (1k) → 0.082 (13k)
   - 這只代表選箱正確，抓放和閉環表現要看 rollout
+- **act_cm_match_v1 訓練完成 (04:06-10:37，6 小時 31 分，一次跑完)**：200k 步 (4.12 epoch)，最終 loss 0.025，l1 0.0250，match_acc 1.000，τ 0.053。200k 的 matcher 在開發影像上 240/240
+- **cm_match_seen_s42 (10:37-11:12)：50/50 [92.9-100%]**，150/150 放對，matcher 50/50 集全讀對，成功集平均 35.2 s (`outputs/rollout/fix/cm_match_seen_s42.jsonl`，Windows `outputs/rollout/20261217-103842.jsonl`)。每集最長停頓中位數 0 s、最大 0.28 s：靜止門檻放寬到 40 幀沒有造成卡住。超過 proposal 的目標 (分布內 50%)
