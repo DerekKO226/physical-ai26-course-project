@@ -1647,3 +1647,7 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 沒有新示範，也沒有同色場景
 - **方法上的限制 (報告要寫)**：v2 是看到 seed 42 same2 失敗後才做的，所以 v2 的 seed 42 同色結果不是盲測；v1 的四項結果照實保留。開發檢查用 seed 7
 - 鏈 `chain_cm_v2.sh` (log `/c/pai/adv/chain_cm_v2.log`)：v1 same1 跑完 → v2 訓練 → same2 / same1 seed 7 各 12 集 → v2 四項 seed 42 → 對照 `act_cm_plain_v1` 訓練和四項測試
+- **v1 cm_match_same2_s42 (11:48-12:48)：1/50 [0.4-10.5%]** (`outputs/rollout/fix/cm_match_same2_s42.jsonl`，Windows `outputs/rollout/20261217-114907.jsonl`)。matcher 50/50 集全讀對；放置 149/150，放對 89/149 (60%)
+  - 放滿三塊的 49 集中 42 集分到三個不同的箱子；60 次放錯中 47 次放進「沒有積木該去的箱子」(`raw/advanced/one_per_box.py`)。支持「一箱一個」的說法
+  - 放對的比例：和別人同箱的積木 51/100 (bridge 23/33、cylinder 18/33、triangle 10/34)；自己一箱的積木 38/50 (bridge 15/17、cylinder 16/17、triangle 7/16)。越後面夾的越差，自己一箱的三角形也會被前面放錯的積木帶偏
+  - 第一個放錯的積木：triangle 23 集、cylinder 14、bridge 12。bridge 是第一個夾的，箱子都還空著也會錯，所以不只是「看到箱子裡有東西」，目標組合本身也有影響
