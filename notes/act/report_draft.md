@@ -74,6 +74,17 @@ Later changes came from policy failures (Section 4.2): an approach that ends at 
 
 Figure [TBD]: dataset visualizer screenshot.
 
+**Differences from our proposal.**
+
+| Proposal | What we did | Reason |
+|---|---|---|
+| 10% keyboard teleoperation | none | the script succeeded in every diagnostic episode |
+| two collection rounds (120 + 60), compared | all 180 episodes in one round, no comparison | time; coverage was complete after one round |
+| blocks 50-65 cm from the robot base | 56-66 cm | closer blocks made the hand hit the box rim |
+| (not specified) | each shape has a fixed slot inside the box | three blocks of one color must fit into one box |
+
+One data check was relaxed after recording: the longest allowed standstill of the arm was raised from 30 to 40 frames (0.67 s), because 9 of the 180 episodes had a pause of 32-39 frames above a block, and removing them would have broken the balance of colors and box positions. In the seen test the longest standstill of the policy was 0.28 s, so it did not copy a stop. <!-- EL 12.25, 12.26 -->
+
 ## 3. Policy Training
 
 ### 3.1 Entry Level: ACT
