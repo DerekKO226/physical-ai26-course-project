@@ -6,7 +6,7 @@
 
 | 編號 | 項目 | 類型 | 必要性 | 對應報告 |
 |---|---|---|---|---|
-| 1 | act_v6 訓練 loss 曲線 | 提供既有 log，不必重訓 | **必要**（規格要求 loss 曲線） | Figure 4 的佔位圖 |
+| 1 | act_v6 訓練 loss 曲線 | 提供既有 log，不必重訓 | ✅ **已完成** | Figure 4（`fig_loss_v0_v1_v6.png`） |
 | 2 | LeRobot dataset visualizer 截圖 | 只需要瀏覽器 | ✅ **已完成** | Figure 3（`wrist_front.png`、`actions_observations.png`） |
 | 3 | 修正後模擬器上的 act_v6 rollout 影片 | 需要模擬器 | ✅ **已完成** | Figure 10（`fig_rollout_frames.png` 已改用修正後影片） |
 | 4 | v2b 加上 temporal ensembling 的重評 | 需要模擬器 | ✅ **已完成**：假設成立 | §4.2 失敗分析、Figure 9b |
@@ -15,6 +15,10 @@
 ---
 
 ## 1. act_v6 訓練 loss 曲線（請 Eric 提供，不需重訓）
+
+> **✅ 已完成（2026-12-17，Eric）**：由原始 `outputs/train_act_v6.log` 擷取，放在
+> `report/data/eric/train/act_v6_loss.txt`（1000 行，每 200 步一行，最終 loss 0.027，訓練中途沒有續訓）。
+> `fig_loss()` 已加上 v6 曲線，佔位圖已刪除，Figure 4 與 §3 的說明已更新。以下內容保留作為紀錄。
 
 **目的**：Figure 4 目前只有 act_v0 和 act_v1 的完整 loss 曲線（`report/data/eric/train/act_v{0,1}_loss.txt`）。act_v6 只記錄了最終 loss 0.027。
 

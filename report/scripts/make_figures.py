@@ -215,14 +215,14 @@ def parse_loss(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 def fig_loss() -> None:
     fig, ax = plt.subplots(figsize=(4.4, 2.4))
-    for name, col in (("v0", "#b9b9b9"), ("v1", "#1f4e9c")):
+    for name, col in (("v0", "#b9b9b9"), ("v1", "#1f4e9c"), ("v6", "#e08a1e")):
         s, l = parse_loss(DATA / "eric" / "train" / f"act_{name}_loss.txt")
         ax.plot(s / 1000, l, color=col, lw=1, label=f"act_{name} (final {l[-1]:.3f})")
     ax.set_yscale("log")
     ax.set_xlabel("Training step (k)")
     ax.set_ylabel("Training loss (L1 + 10·KL)")
     ax.legend(frameon=False)
-    fig.savefig(FIG / "fig_loss_v0_v1.png")
+    fig.savefig(FIG / "fig_loss_v0_v1_v6.png")
     plt.close(fig)
 
 
@@ -302,16 +302,6 @@ def fig_coverage_panels() -> None:
             FIG / "fig_coverage_v6_strict.png", w=7.0)
 
 
-def fig_placeholder(name: str, text: str, size=(6.4, 2.2)) -> None:
-    fig, ax = plt.subplots(figsize=size)
-    ax.add_patch(Rectangle((0, 0), 1, 1, fc="0.93", ec="0.5", ls="--", transform=ax.transAxes))
-    ax.text(.5, .5, "PLACEHOLDER\n" + text, ha="center", va="center", fontsize=10, color="0.35",
-            transform=ax.transAxes)
-    ax.axis("off")
-    fig.savefig(FIG / name)
-    plt.close(fig)
-
-
 def print_stats() -> None:
     for kind in ("runs", "wide"):
         for m, label in MODELS:
@@ -333,8 +323,6 @@ if __name__ == "__main__":
     fig_loss()
     fig_frames()
     fig_coverage_panels()
-    fig_placeholder("placeholder_loss_v6.png",
-                    "act_v6 training-loss curve (200k steps)\nlog not archived; see REMOTE_TESTS.md item 1")
     # Figure 3 (wrist_front.png, actions_observations.png) is a screenshot of
     # the LeRobot dataset visualizer Space, added by hand; not generated here.
     print_stats()

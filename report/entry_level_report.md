@@ -110,10 +110,10 @@ We train from scratch on the merged v6 dataset with `lerobot-train`:
 | Seed | 1000 | |
 | Hardware / time | RTX 5070 Ti 16 GB, ≈ 7.2 h | |
 
-The final act_v6 loss is 0.027. Figure 4 shows the full curves for two earlier versions trained with the same recipe. Both converge smoothly to almost the same value, 0.026 for v0 and 0.029 for v1, but their success rates are 0% and 10% (Section 4.1). **The training loss therefore cannot tell a good dataset from a useless one; the coverage check can.**
+Figure 4 shows the full training curves of act_v6 (200k steps) and of two earlier versions trained with the same recipe for 100k steps. All three converge smoothly to almost the same value: 0.026 for v0, 0.029 for v1 and 0.027 for v6. Yet their success rates differ widely: with open-loop execution v0 succeeds in 0/50 episodes and v1 in 5/50 (Section 4.1), and with temporal ensembling v1 reaches 17/50 while act_v6 reaches 50/50 (same seed, Figure 7). **The training loss therefore cannot tell a good dataset from a useless one; the coverage check can.**
 
-![Figure 4](figures/fig_loss_v0_v1.png)
-*Figure 4. Training loss of act_v0 and act_v1 (100k steps, logged every 200 steps). The act_v6 curve (200k steps) is to be added: **[placeholder: `figures/placeholder_loss_v6.png`]**.*
+![Figure 4](figures/fig_loss_v0_v1_v6.png)
+*Figure 4. Training loss of act_v0, act_v1 (100k steps each) and act_v6 (200k steps), logged every 200 steps.*
 
 **(Optional) A complementary training path: checkpoint averaging.** Jackson re-recorded 200 episodes with the v6 recipe and retrained ACT from scratch (seed 42, 200k steps, same hyper-parameters). He then exported **avg003**, a weighted average of the 180k, 190k and 200k checkpoints (weights 0.2 / 0.3 / 0.5), with temporal-ensembling coefficient k = 0.003. The candidates were selected on a separate 20-episode development seed (73517). They were ranked by success first, then by the median completion time of successful episodes: 34.50 s for avg003 against 34.68 s for the single 200k checkpoint with k = 0.01. Weight averaging alone did not shorten the time; the speed-up appeared only with the lower k. In our paired evaluation on the corrected simulator (Section 4.2), avg003 and act_v6 cannot be separated, either by success or by completion time (median 36.98 s vs. 37.00 s).
 
@@ -257,8 +257,8 @@ With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher
 | ACT (v2b) | 175 state-machine eps | 60k steps, 100-step open loop | 188/250 on `60e3e6e` |
 | SmolVLA v7 | v6 (198 eps), name/colour instructions alternated | fine-tuned from `smolvla_base`, 30k steps, batch 32, frozen VLM, overlapping-chunk averaging (stride 10) | 83/100 on `60e3e6e` (name instructions 50/51, colour instructions 33/49) |
 | SmolVLA v5 (earlier) | 310 eps (IK + cuRobo state machines) | same recipe | 24/50 (pre-fix simulator) |
-| Diffusion Policy | **TODO** | **TODO** | **TODO** |
-| GR00T | **TODO** | **TODO** | **TODO** |
+| Diffusion Policy | 120 manual episodes (30 Approach per color, 30 shared Place) | Four policies, 5k training steps each, XYZ supervision for Approach, vision-based descent gates, scripted grasp and release | 0/5 per order (two orders, local evaluation) |
+| GR00T N1.5 | v6 (198 eps), odd episodes relabelled with colour instructions | fine-tuned from `nvidia/GR00T-N1.5-3B` on a Colab T4: only the action-head projector trained (518 M of 2.4 B), fp16, 2k steps, batch 8, 16-action chunks | 0/7 (pre-fix simulator `99327bf`) |
 
 ACT was selected: it is the only family that reached 100% on the corrected simulator, and its failures did not depend on instruction wording.
 
@@ -266,13 +266,27 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 
 | Member | Responsibilities | Contribution |
 |---|---|---|
-| **TODO** (GitHub `remww`, Eric) | ACT main line: state-machine diagnosis and fixes, v0–v6 datasets, act_v6 training, inference ablations, coverage verification | **TODO**% |
+| Eric (GitHub `remww`) | ACT main line: state-machine diagnosis and fixes, v0–v6 datasets, act_v6 training, inference ablations, coverage verification | **TODO**% |
 | **TODO** (GitHub `mumi5487`, Jackson) | ACT reproduction from scratch, checkpoint averaging (avg003), corner re-recording, stress tests | **TODO**% |
-| 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection | **TODO**% |
+| 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection; first-frame stale-observation diagnosis; green-bridge grasp/COM diagnosis; published v2b dataset and checkpoint | **TODO**% |
 | **TODO** (GitHub `daniel1688tw`) | SmolVLA pipeline (cuRobo data, v5, v7 on v6 data) | **TODO**% |
-| **TODO** | Diffusion Policy | **TODO**% |
-| **TODO** | GR00T | **TODO**% |
+| 陳昱綾 (GitHub `yulinglingling`) | Diffusion Policy: recorded 120 manual demonstrations, trained three color-specific Approach policies and a shared Place policy, and evaluated the integrated rollout | **TODO**% |
+| 黃銘宇 (GitHub `freddy645645`) | GR00T: T4 port of LeRobot's GR00T N1.5, Colab pipeline, fine-tuning on v6 data, closed-loop evaluation with rollout diagnostics, policy probe | **TODO**% |
 | **TODO** (GitHub `DerekKO226`) | Paired re-evaluation of all ACT checkpoints on `60e3e6e`, report | **TODO**% |
+
+**李安之 (ajcc3623): ACT v1–v3 and v2b.** Hardware: RTX 3060 12 GB. All numbers below were measured before course fix #4.
+- **Data.** v1 used the course defaults (52 eps): 0/30. v2 moved the centres onto the evaluation centres, used a ±5 cm range and the evaluation lighting (106 eps); 60k steps reached 84/90 on seeds 42/7/123. v2b added 69 episodes with the same recipe (175 eps) and reached 90/90. On the corrected simulator, the same v2b weights score 188/250 (Section 4.2).
+- **First-frame bug.** After a reset, the first camera frame still showed the previous scene. With 100-step open-loop chunks, the first 1.67 s of actions were planned from the wrong image. We added a `--rerender_on_reset` option that re-renders after the reset; course fix #4 later did the same.
+- **Green-bridge slips.** The mesh's centre of mass is offset about (−0.6, +1.55) cm from the body origin, so the default grasp held the block about 2.4 cm off its centre of mass, at its edge. Moving the grasp onto the centre of mass made the expert succeed 20/20 instead of 15/20. However, a policy trained from scratch on the new grasp (v3, 122 eps) dropped to 53/90, and fine-tuning v2 on it gave 0/16. Mixing two grasp points that are 2.5 cm apart confused the policy.
+- **Checkpoint variance.** Later checkpoints were often worse (v2b 60k/70k/80k: 30, 24, 18 of 30; v2 100k: 20/30), so every checkpoint has to be evaluated.
+- **Difficulties.** With a 12 GB GPU, 60k steps took about 4.8 h and 30 evaluation episodes took 1–1.5 h, which limited the number of ablations. Temporal ensembling measured 42/90 on the pre-fix simulator, the opposite of the post-fix result, which shows that the pre-fix numbers cannot be compared with the final ones.
+
+**黃銘宇 (freddy645645): GR00T N1.5.** Hardware: Google Colab Tesla T4 (15 GB VRAM, 12 GB host RAM). All numbers below were measured before course fix #4 (simulator `99327bf`). Full report: `experiments/groot_toy_blocks/RESULTS.md` on branch `groot-toy-blocks`.
+- **T4 port.** LeRobot's GR00T N1.5 (3 B) assumes bf16 and FlashAttention 2, which the T4 (sm_75) lacks. Patches in `scripts/colab/groot_t4/` switch attention to SDPA and run in fp16. Checkpoints store only the trainable parameters, because saving the full model with optimiser state ran out of host RAM. Even so, only the action-head projector (518 M of 2.4 B parameters) fits in training; training the diffusion transformer or the vision tower as well needs about 46 GB.
+- **Data and training.** A first run on 14 of our own coverage-checked demonstrations (step 500) scored 0/3. The final run used the v6 dataset (198 eps), with every odd episode relabelled with the colour form of the instruction, because GR00T is language-conditioned and the evaluation words the task both ways. Training: 2k steps × batch 8 (0.035 epoch), 84 min, loss 0.519 → 0.015.
+- **Result.** 0/7 in closed loop (seed 42: 0/5, seed 0: 0/2, then the Colab VM was reclaimed). Rollout diagnostics (per-block lift, in-box time, gripper changes, video per episode) show the same failure every time: within 4–15 s the arm moves to the box and stays there, whether or not a block is held. Slipped grasps are not recovered, and only the green bridge was ever placed (once).
+- **Probe.** The rollout input path is identical to the dataset path (0.000 rad), so the failure is not a preprocessing bug. Swapping the joint state moves the predicted chunk by 0.33 rad, swapping the images by 0.11–0.20 rad, and swapping the instruction by 0.002 rad: the policy is dominated by joint state and ignores the language. The offline first-action error (0.016 rad) does not beat a policy that holds the current joints (0.017 rad), so it is not a useful offline metric for absolute joint targets.
+- **Difficulties.** One 60 s episode took about 10.5 min on the T4, and Isaac Sim plus GR00T used 11.4 of 12 GB host RAM. Seeing as many samples as act_v6 would take about 100 T4-hours. We therefore stopped the GR00T line and recommend ACT.
 
 ## 7. Resources *(Entry Level)*
 
@@ -287,7 +301,8 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 - **Paired evaluation:** logs, evaluation files and analysis scripts are on branch `eval/act-toy-blocks-comparison`, under `evaluations/act_toy_blocks/`.
 - **Other policy families:**
   - SmolVLA v7: https://huggingface.co/daniel1688/smolvla-toyblocks-v7 (branch `smolVLA`).
-  - Diffusion Policy / GR00T: **TODO**.
+  - GR00T N1.5: https://huggingface.co/freddyhh/groot-n1.5-toyblocks (rev `a91e81b`), branch `groot-toy-blocks`, full report `experiments/groot_toy_blocks/RESULTS.md`.
+  - Diffusion Policy: [Toy Blocks checkpoints](https://huggingface.co/yulinglingling/diffusion-toyblocks-entry) (rev `a06f932`, three color-specific Approach policies, a shared Place policy, and a blue-block descent classifier).
 - **Repository:** https://github.com/DerekKO226/physical-ai26-course-project
 
 ## References
