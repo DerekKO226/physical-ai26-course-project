@@ -258,7 +258,7 @@ With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher
 | SmolVLA v7 | v6 (198 eps), name/colour instructions alternated | fine-tuned from `smolvla_base`, 30k steps, batch 32, frozen VLM, overlapping-chunk averaging (stride 10) | 83/100 on `60e3e6e` (name instructions 50/51, colour instructions 33/49) |
 | SmolVLA v5 (earlier) | 310 eps (IK + cuRobo state machines) | same recipe | 24/50 (pre-fix simulator) |
 | Diffusion Policy | **TODO** | **TODO** | **TODO** |
-| GR00T | **TODO** | **TODO** | **TODO** |
+| GR00T N1.5 | v6 (198 eps), odd episodes relabelled with colour instructions | fine-tuned from `nvidia/GR00T-N1.5-3B` on a Colab T4: only the action-head projector trained (518 M of 2.4 B), fp16, 2k steps, batch 8, 16-action chunks | 0/7 (pre-fix simulator `99327bf`) |
 
 ACT was selected: it is the only family that reached 100% on the corrected simulator, and its failures did not depend on instruction wording.
 
@@ -271,7 +271,7 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 | 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection; first-frame stale-observation diagnosis; green-bridge grasp/COM diagnosis; published v2b dataset and checkpoint | **TODO**% |
 | **TODO** (GitHub `daniel1688tw`) | SmolVLA pipeline (cuRobo data, v5, v7 on v6 data) | **TODO**% |
 | **TODO** | Diffusion Policy | **TODO**% |
-| **TODO** | GR00T | **TODO**% |
+| 黃銘宇 (GitHub `freddy645645`) | GR00T: T4 port of LeRobot's GR00T N1.5, Colab pipeline, fine-tuning on v6 data, closed-loop evaluation with rollout diagnostics, policy probe | **TODO**% |
 | **TODO** (GitHub `DerekKO226`) | Paired re-evaluation of all ACT checkpoints on `60e3e6e`, report | **TODO**% |
 
 **李安之 (ajcc3623): ACT v1–v3 and v2b.** Hardware: RTX 3060 12 GB. All numbers below were measured before course fix #4.
@@ -280,6 +280,13 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 - **Green-bridge slips.** The mesh's centre of mass is offset about (−0.6, +1.55) cm from the body origin, so the default grasp held the block about 2.4 cm off its centre of mass, at its edge. Moving the grasp onto the centre of mass made the expert succeed 20/20 instead of 15/20. However, a policy trained from scratch on the new grasp (v3, 122 eps) dropped to 53/90, and fine-tuning v2 on it gave 0/16. Mixing two grasp points that are 2.5 cm apart confused the policy.
 - **Checkpoint variance.** Later checkpoints were often worse (v2b 60k/70k/80k: 30, 24, 18 of 30; v2 100k: 20/30), so every checkpoint has to be evaluated.
 - **Difficulties.** With a 12 GB GPU, 60k steps took about 4.8 h and 30 evaluation episodes took 1–1.5 h, which limited the number of ablations. Temporal ensembling measured 42/90 on the pre-fix simulator, the opposite of the post-fix result, which shows that the pre-fix numbers cannot be compared with the final ones.
+
+**黃銘宇 (freddy645645): GR00T N1.5.** Hardware: Google Colab Tesla T4 (15 GB VRAM, 12 GB host RAM). All numbers below were measured before course fix #4 (simulator `99327bf`). Full report: `experiments/groot_toy_blocks/RESULTS.md` on branch `groot-toy-blocks`.
+- **T4 port.** LeRobot's GR00T N1.5 (3 B) assumes bf16 and FlashAttention 2, which the T4 (sm_75) lacks. Patches in `scripts/colab/groot_t4/` switch attention to SDPA and run in fp16. Checkpoints store only the trainable parameters, because saving the full model with optimiser state ran out of host RAM. Even so, only the action-head projector (518 M of 2.4 B parameters) fits in training; training the diffusion transformer or the vision tower as well needs about 46 GB.
+- **Data and training.** A first run on 14 of our own coverage-checked demonstrations (step 500) scored 0/3. The final run used the v6 dataset (198 eps), with every odd episode relabelled with the colour form of the instruction, because GR00T is language-conditioned and the evaluation words the task both ways. Training: 2k steps × batch 8 (0.035 epoch), 84 min, loss 0.519 → 0.015.
+- **Result.** 0/7 in closed loop (seed 42: 0/5, seed 0: 0/2, then the Colab VM was reclaimed). Rollout diagnostics (per-block lift, in-box time, gripper changes, video per episode) show the same failure every time: within 4–15 s the arm moves to the box and stays there, whether or not a block is held. Slipped grasps are not recovered, and only the green bridge was ever placed (once).
+- **Probe.** The rollout input path is identical to the dataset path (0.000 rad), so the failure is not a preprocessing bug. Swapping the joint state moves the predicted chunk by 0.33 rad, swapping the images by 0.11–0.20 rad, and swapping the instruction by 0.002 rad: the policy is dominated by joint state and ignores the language. The offline first-action error (0.016 rad) does not beat a policy that holds the current joints (0.017 rad), so it is not a useful offline metric for absolute joint targets.
+- **Difficulties.** One 60 s episode took about 10.5 min on the T4, and Isaac Sim plus GR00T used 11.4 of 12 GB host RAM. Seeing as many samples as act_v6 would take about 100 T4-hours. We therefore stopped the GR00T line and recommend ACT.
 
 ## 7. Resources *(Entry Level)*
 
@@ -294,7 +301,8 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 - **Paired evaluation:** logs, evaluation files and analysis scripts are on branch `eval/act-toy-blocks-comparison`, under `evaluations/act_toy_blocks/`.
 - **Other policy families:**
   - SmolVLA v7: https://huggingface.co/daniel1688/smolvla-toyblocks-v7 (branch `smolVLA`).
-  - Diffusion Policy / GR00T: **TODO**.
+  - GR00T N1.5: https://huggingface.co/freddyhh/groot-n1.5-toyblocks (rev `a91e81b`), branch `groot-toy-blocks`, full report `experiments/groot_toy_blocks/RESULTS.md`.
+  - Diffusion Policy: **TODO**.
 - **Repository:** https://github.com/DerekKO226/physical-ai26-course-project
 
 ## References
