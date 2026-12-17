@@ -257,7 +257,7 @@ With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher
 | ACT (v2b) | 175 state-machine eps | 60k steps, 100-step open loop | 188/250 on `60e3e6e` |
 | SmolVLA v7 | v6 (198 eps), name/colour instructions alternated | fine-tuned from `smolvla_base`, 30k steps, batch 32, frozen VLM, overlapping-chunk averaging (stride 10) | 83/100 on `60e3e6e` (name instructions 50/51, colour instructions 33/49) |
 | SmolVLA v5 (earlier) | 310 eps (IK + cuRobo state machines) | same recipe | 24/50 (pre-fix simulator) |
-| Diffusion Policy | **TODO** | **TODO** | **TODO** |
+| Diffusion Policy | 120 manual episodes (30 Approach per color, 30 shared Place) | Four policies, 5k training steps each, XYZ supervision for Approach, vision-based descent gates, scripted grasp and release | 0/5 per order (two orders, local evaluation) |
 | GR00T N1.5 | v6 (198 eps), odd episodes relabelled with colour instructions | fine-tuned from `nvidia/GR00T-N1.5-3B` on a Colab T4: only the action-head projector trained (518 M of 2.4 B), fp16, 2k steps, batch 8, 16-action chunks | 0/7 (pre-fix simulator `99327bf`) |
 
 ACT was selected: it is the only family that reached 100% on the corrected simulator, and its failures did not depend on instruction wording.
@@ -270,7 +270,7 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 | **TODO** (GitHub `mumi5487`, Jackson) | ACT reproduction from scratch, checkpoint averaging (avg003), corner re-recording, stress tests | **TODO**% |
 | 李安之 (GitHub `ajcc3623`) | ACT v1–v3 and v2b datasets and training, checkpoint selection; first-frame stale-observation diagnosis; green-bridge grasp/COM diagnosis; published v2b dataset and checkpoint | **TODO**% |
 | **TODO** (GitHub `daniel1688tw`) | SmolVLA pipeline (cuRobo data, v5, v7 on v6 data) | **TODO**% |
-| **TODO** | Diffusion Policy | **TODO**% |
+| 陳昱綾 (GitHub `yulinglingling`) | Diffusion Policy: recorded 120 manual demonstrations, trained three color-specific Approach policies and a shared Place policy, and evaluated the integrated rollout | **TODO**% |
 | 黃銘宇 (GitHub `freddy645645`) | GR00T: T4 port of LeRobot's GR00T N1.5, Colab pipeline, fine-tuning on v6 data, closed-loop evaluation with rollout diagnostics, policy probe | **TODO**% |
 | **TODO** (GitHub `DerekKO226`) | Paired re-evaluation of all ACT checkpoints on `60e3e6e`, report | **TODO**% |
 
@@ -302,7 +302,7 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 - **Other policy families:**
   - SmolVLA v7: https://huggingface.co/daniel1688/smolvla-toyblocks-v7 (branch `smolVLA`).
   - GR00T N1.5: https://huggingface.co/freddyhh/groot-n1.5-toyblocks (rev `a91e81b`), branch `groot-toy-blocks`, full report `experiments/groot_toy_blocks/RESULTS.md`.
-  - Diffusion Policy: **TODO**.
+  - Diffusion Policy: [Toy Blocks checkpoints](https://huggingface.co/yulinglingling/diffusion-toyblocks-entry) (rev `a06f932`, three color-specific Approach policies, a shared Place policy, and a blue-block descent classifier).
 - **Repository:** https://github.com/DerekKO226/physical-ai26-course-project
 
 ## References
