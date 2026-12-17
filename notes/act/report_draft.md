@@ -68,7 +68,11 @@ Later changes came from policy failures (Section 4.2): an approach that ends at 
 - **Placement slots.** The fingers close along the long side of the box, and each shape has its own slot along this side. Three blocks of one color therefore fit into one box (4/4 scripted episodes).
 - **Start area.** With blocks centered 3 cm closer to the boxes, the script succeeded in 13/16: in all 3 failures the hand hit the 8 cm high rim while descending. After moving the area outward: 16/16. <!-- EL 12.25 -->
 
-Figure [TBD]: dataset visualizer screenshots and an example episode (pick, carry, place).
+![One matching_v1 episode](figures/matching_episode.jpg)
+
+*Figure: one demonstration of matching_v1 (episode 0), front and wrist camera: bridge, cylinder and triangle are placed in turn into the box of the same color.*
+
+Figure [TBD]: dataset visualizer screenshot.
 
 ## 3. Policy Training
 
@@ -175,6 +179,10 @@ Figure [TBD]: loss curves; rollout screenshots.
 | novel | 3 of the 5 new colors | is it a relation or a list of known colors? |
 | same2 | 2 blocks share a training color | does each block decide by its own color? |
 | same1 | all 3 blocks have one training color | extreme case: one box, three blocks |
+
+![Test scenes](figures/test_scenes.jpg)
+
+*Figure: one scene of each test (development seed 7). Blocks are listed as bridge, cylinder, triangle.*
 
 50 episodes per test, seed 42, 4 parallel environments, 60 s limit. Colors are balanced inside each test. Positions and light stay in the training range, so a difference between tests is an effect of color. Both models face the same scenes, which allows paired comparison (exact McNemar test). There are always three boxes of different colors; boxes without a block are distractors. The four conditions were fixed before training, and the first model was developed with seed 7 only, so its seed 42 results are blind. The second version (`act_cm_match_v2`) was designed after we saw the first model fail on same2 with seed 42. Its same2 and same1 results on seed 42 are therefore not blind, and we report both versions. <!-- EL 12.27 -->
 
