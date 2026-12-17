@@ -1651,3 +1651,7 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 放滿三塊的 49 集中 42 集分到三個不同的箱子；60 次放錯中 47 次放進「沒有積木該去的箱子」(`raw/advanced/one_per_box.py`)。支持「一箱一個」的說法
   - 放對的比例：和別人同箱的積木 51/100 (bridge 23/33、cylinder 18/33、triangle 10/34)；自己一箱的積木 38/50 (bridge 15/17、cylinder 16/17、triangle 7/16)。越後面夾的越差，自己一箱的三角形也會被前面放錯的積木帶偏
   - 第一個放錯的積木：triangle 23 集、cylinder 14、bridge 12。bridge 是第一個夾的，箱子都還空著也會錯，所以不只是「看到箱子裡有東西」，目標組合本身也有影響
+- **v1 cm_match_same1_s42 (12:48-13:46)：0/50 [0-7.1%]** (`outputs/rollout/fix/cm_match_same1_s42.jsonl`，Windows `outputs/rollout/20261217-124912.jsonl`)。matcher 50/50 集全讀對；放置 141/150，放對 68/141 (48%)：bridge 31/50、cylinder 28/50、triangle 9/50；9 塊夾起後沒進箱 (cylinder 6、triangle 3)，same2 只有 1 塊
+  - **「一箱一個」要修正**：放滿三塊的 41 集只有 15 集分到三個不同的箱子 (same2 是 42/49)。放法主要跟著目標組合走：222 的 18 集全部先把 bridge 放 2 號箱，triangle 沒有一集放對；111 的 16 集 bridge 沒有一集放 1 號箱；333 的 16 集 cylinder 沒有一集放 3 號箱。比較準確的說法：示範裡沒出現過的目標組合，ACT 沒有照每個積木自己的目標走；same2 時結果大多剛好是一箱一個
+- v1 四項小結：seen 50、novel 49、same2 1、same1 0 (各 50 集)。matcher 四項全對的集數 50 / 48 / 50 / 50，所以同色失敗都在動作部分
+- v2 訓練 13:46:43 開始，約 8.5 步/秒，估 15:05-15:10 結束

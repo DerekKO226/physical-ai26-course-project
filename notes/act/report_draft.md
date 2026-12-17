@@ -208,8 +208,8 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 | Model | seen | novel | same2 | same1 |
 |---|---|---|---|---|
-| act_cm_match_v1: success | 50/50 [92.9-100%] | 49/50 [89.5-99.6%] | 1/50 [0.4-10.5%] | [TBD] |
-| act_cm_match_v1: matching / placement | 150/150 / 150/150 | 148/150 / 150/150 | 89/149 / 149/150 | [TBD] |
+| act_cm_match_v1: success | 50/50 [92.9-100%] | 49/50 [89.5-99.6%] | 1/50 [0.4-10.5%] | 0/50 [0-7.1%] |
+| act_cm_match_v1: matching / placement | 150/150 / 150/150 | 148/150 / 150/150 | 89/149 / 149/150 | 68/141 / 141/150 |
 | act_cm_match_v2: success | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_match_v2: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_plain_v1: success | [TBD] | [TBD] | [TBD] | [TBD] |
@@ -221,7 +221,9 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 **Failure analysis.** [TBD: grasp, drop, wrong box, misplacement, timeout; per test.] On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 -->
 
-On same2, v1 succeeded in 1 of 50 episodes although the matcher read all 50 scenes correctly and 149 of 150 blocks were placed in a box. The error is in the action part: in 42 of the 49 episodes with three placed blocks, the blocks ended in three different boxes, and 47 of the 60 wrong placements went to the box that no block belonged to. Separating matching from placement, and the matcher's decision from the final box, is what located this failure. The first error was the bridge in 12 episodes, when all boxes were still empty, so blocks already lying in a box cannot be the only cause. <!-- EL 12.27 -->
+On same2, v1 succeeded in 1 of 50 episodes although the matcher read all 50 scenes correctly and 149 of 150 blocks were placed in a box. The error is in the action part: in 42 of the 49 episodes with three placed blocks, the blocks ended in three different boxes, and 47 of the 60 wrong placements went to the box that no block belonged to. Separating matching from placement, and the matcher's decision from the final box, is what located this failure. The first error was the bridge in 12 episodes, when all boxes were still empty, so blocks already lying in a box cannot be the only cause.
+
+On same1, v1 failed in all 50 episodes, again with every scene read correctly (68 of 141 placed blocks in the right box, 9 blocks lifted but not placed). Here the blocks were spread over three boxes in only 15 of the 41 episodes with three placed blocks, so "one block per box" does not fully describe the behavior. The result depended mostly on the target combination: with all targets in the middle box, the triangle was never placed correctly (0/18); with all targets in the first box, the bridge never was (0/16). The more accurate description is that for target combinations that no demonstration contains, the policy does not follow each block's own target. <!-- EL 12.27 -->
 
 **Use of the verification tools on the custom task.** We added a Color Assignment axis to the ontology, SHACL shapes and queries: palette membership, box colors that contain every block color, minimum episodes per object color, per color set and per assignment, and zero episodes for held-out sets. `compare` groups rollouts by whether their colors are covered by the dataset. [TBD: comparison with the rollouts.] What the axis can and cannot tell: on the basic level, all coverage requirements were met and ACT still chose boxes near chance. Coverage was necessary, but the failure was in the model, and only rollouts with separate matching and placement metrics showed it.
 
