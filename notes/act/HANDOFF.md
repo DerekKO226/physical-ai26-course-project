@@ -4,32 +4,34 @@
 實驗結果寫進 [experiment_log.md](experiment_log.md) (只增不改，advanced 在 §12)；環境、指令、陷阱在 [runbook.md](runbook.md)。
 時間一律用臺灣時間報給使用者 (WSL 的 `date` 就是臺灣時間)。回覆用繁體中文，不用 em dash。
 
-## 最新 (2026-12-17 05:15，第 24 次對話)
+## 最新 (2026-12-17 12:10，第 24 次對話結束)
 
-**狀態**：proposal 設定 (color matching) 的資料錄完並通過驗證，主模型訓練中。使用者 03:09 睡覺，授權自動做下去 (push 除外)。細節 experiment_log §12.26。
+**狀態**：使用者 03:09 去睡，原話「我要睡覺了，請你自動做下去」(push 除外)。proposal 設定的主模型 v1 訓練完，測試跑到一半；發現同色會失敗，改進版 v2 已排進鏈。細節 experiment_log §12.26-12.27。
 
 **這次做的**：
-- `matching_v1` 180/180 集錄完 (commit `30bc5a8`，04:05)；ontology 三軸都 met (`outputs/verify_matching_v1.log`)
-- 資料檢查的靜止門檻 30 → 40 幀 (9 集在懸停結尾靜止 32-39 幀；我判斷不影響，要跟使用者說)
-- 主模型 20k 存檔的 matcher 在開發影像上 4 種情況都 60/60，不用改
-- 報告英文初稿 `notes/act/report_draft.md` (未完成處標 `[TBD]`)；新工具 `scripts/advanced/matcher_dev.py`、`raw/advanced/proposal_metrics.py` (報告表格：成功率、配對、放置、第一個失敗)
+- `matching_v1` 180/180 集錄完 (commit `30bc5a8`)，ontology 三軸都 met；靜止門檻 30 → 40 幀 (9 集懸停結尾停 32-39 幀，我決定的，seen 測試最長停 0.28 s，沒有卡住)
+- v1 (`act_cm_match_v1`，200k) 測試：**seen 50/50、novel 49/50**；same2 前 12 集 0/12 (還在跑)
+- 同色失敗的原因：已看的 4 集 matcher 全讀對，是 ACT 不照目標走，照「一箱一個」放
+- v2 = v1 + 40k 步，`--decouple 0.8 --counterfactual 0.5` (訓練時隨機換持有積木的目標，並換上真的走去那箱的示範動作)；單元測試和 CPU 3 步試跑通過，**效果還沒驗證**
+- 報告英文初稿 `notes/act/report_draft.md` (未完成處標 `[TBD]`)
 
-**正在跑**：`chain_cm_train.sh` (04:06 重啟；log `/c/pai/adv/chain_cm_train.log`，完成 = `chain_cm_train finished`)
-1. `act_cm_match_v1` 200k，約 8.6 步/秒，估 10:40 完 (log `outputs/train_act_cm_match_v1.log`)
-2. 4 種測試 `cm_match_{seen,novel,same2,same1}_s42`，估 13:40-15:00 完
-3. `act_cm_plain_v1` 200k，估 20:00-21:30 完，再 4 種測試，整條 12-17 23:00 - 12-18 02:00 結束
+**正在跑** (setsid，不要停；看 `pgrep -af '^/bin/bash /c/pai/adv/chain_cm'`)：
+1. `chain_cm_train.sh` (log `/c/pai/adv/chain_cm_train.log`)：v1 same2 (估 12:55)、same1 (估 14:00)。same1 一結束，下面的鏈會自動把它停掉，這是預期的
+2. `chain_cm_v2.sh` (log `/c/pai/adv/chain_cm_v2.log`，完成 = `chain_cm_v2 finished`)：v2 訓練 (估 14:00-15:30，log `outputs/train_act_cm_match_v2.log`) → `cm_match2_{same2,same1}_s7` 各 12 集 → `cm_match2_{seen,novel,same2,same1}_s42` (估 18:30) → 對照 `act_cm_plain_v1` 200k (估 12-18 01:00) → `cm_plain_*_s42` (估 04:00-05:30)
 
 **接下來**：
-1. 每組測試完：`notes/act/raw/advanced/collect_result.sh cm_match_seen_s42 ...` → `proposal_metrics.py outputs/rollout/fix/cm_*.jsonl`；看失敗類型和 `idle_fraction`；數字寫進 experiment_log 和報告 §4.4
-2. `store.py compare` (rollout 和 matching_v1 的覆蓋)
-3. 對照組完成後做逐集配對比較 (`paired_stats.py`)
-4. 報告：圖 (loss 曲線、架構圖、覆蓋圖、rollout 截圖)、補 `[TBD]`
+1. 重新接上背景監測 (舊 session 的等待不會通知新的)：`until grep -q 'end <名>' <鏈 log> || 鏈不在; do sleep 20; done`，用 run_in_background
+2. 每組測試完：`notes/act/raw/advanced/collect_result.sh <名>` → `proposal_metrics.py` (報告表格) → `episodes_brief.py` (每集 目標 / matcher / 放置)；寫進 experiment_log §12.27 和報告 §4.4
+3. v2 有 10k / 20k 存檔時，用 CPU 跑 `target_obedience.py <存檔>/pretrained_model 8` (約 4 分鐘)，看「held block shares its box」照目標走的比例有沒有從 64 / 53 / 36% 明顯上升；開發場景 seed 7 再確認一次
+4. v2 同色仍失敗：先看是哪個積木、走去哪裡，再決定加長訓練或調高比例；seen / novel 若退步也要記錄
+5. 對照組完成後逐集配對比較 (`paired_stats.py`)；`store.py compare`；報告補 v2、圖和 `[TBD]`
 
-**要使用者決定的**：要不要 push。
+**要使用者決定的**：要不要 push。另外要告訴使用者：門檻放寬、加做 v2 讓整體晚約 4-5 小時 (仍早於 12-19 中午)。
 
 **馬上會踩到的陷阱**：
-- 訓練時不要開 sim；離線工具前加 `CUDA_VISIBLE_DEVICES=""`
-- 測試用的新顏色和 seed 42 不拿來調模型；開發用 seed 7
+- 訓練或 rollout 時不要另外開 sim；離線工具前加 `CUDA_VISIBLE_DEVICES=""`，CPU 用 `OMP_NUM_THREADS=4 nice`
+- 正在跑的 .sh 不要改；`train_act_match.py` 之後還會被 v2 和對照組讀到，改動要保持相容
+- v2 是看到 seed 42 same2 失敗才做的，v2 的 seed 42 同色成績不是盲測，報告要寫明；v1 結果照實保留
 
 ## 計畫全貌
 
@@ -46,15 +48,17 @@
 
 | 組 | 在測什麼 | 狀態 |
 |---|---|---|
-| act_cm_match_v1 | 結構化端到端 ACT：BlockMatcher 逐積木選箱 + ACT，從頭訓練，動作 + 配對 loss | 訓練中 |
-| act_cm_plain_v1 | 一般 ACT，同資料、同增強、同步數；差別只有配對結構 | 排在主模型後 |
+| act_cm_match_v1 | 結構化端到端 ACT：BlockMatcher 逐積木選箱 + ACT，從頭訓練，動作 + 配對 loss | 訓練完；seen 50、novel 49 (各 50 集)；same2 / same1 測試中 |
+| act_cm_match_v2 | v1 + 40k 步，訓練方法加反事實目標；差別 = ACT 有沒有學會只聽持有積木自己的目標 | 排在 v1 same1 後 |
+| act_cm_plain_v1 | 一般 ACT，同資料、同增強、同步數；差別只有配對結構 | 排在 v2 測試後 |
 
-- 兩組都用 `random_recolor` (80% 樣本，整張影像同一個色相旋轉)。報告要寫：新顏色 = 示範沒出現過，不是像素上沒看過類似色相；BlockMatcher 有固定視窗的空間先驗
+- 三組都用 `random_recolor` (80% 樣本，整張影像同一個色相旋轉)。報告要寫：新顏色 = 示範沒出現過，不是像素上沒看過類似色相；BlockMatcher 有固定視窗的空間先驗
 
 ### 流程 (← 現在位置)
 1. 環境、腳本示範、驗證 ✔
 2. 錄 180 集 ✔
-3. 資料檢查 + ontology 驗證 ✔ → 主模型訓練 ← 進行中 → 4 種測試
+3. 資料檢查 + ontology 驗證 ✔ → v1 訓練 ✔ → 4 種測試 ← 進行中 (same2)
+3b. v2 訓練 (同色失敗的改進) → seed 7 小測 → 4 種測試
 4. 對照組訓練 → 4 種測試
 5. 有餘裕才做：120 集和 180 集比較 (proposal 的資料迭代)；失敗分類 (抓取 / 掉落 / 選錯箱 / 偏差 / 逾時)
 6. 報告 (訓練時同步寫)
