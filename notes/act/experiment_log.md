@@ -1661,3 +1661,5 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **v2 開發檢查，seed 7 (閉環，各 12 集)：same2 12/12、same1 12/12 [各 75.7-100%]** (`outputs/rollout/fix/cm_match2_{same2,same1}_s7.jsonl`，Windows `20261217-150822.jsonl`、`20261217-151634.jsonl`)。72 塊全部放對，matcher 全讀對，成功集平均 35.3 s (和 v1 seen 的 35.2 s 一樣)。v1 沒有跑 seed 7 的同色測試，配對比較用 seed 42
 - 因果的範圍：v2 和 v1 的差別是 decouple、counterfactual，以及多 40k 步。沒有「只多練 40k 步」的對照，也沒有把兩個改動分開測，所以只能說這一套訓練方法有效。要分開的話：同樣從 v1 續練 40k 步、兩個比例都設 0 (約 80 分鐘訓練 + same2 / same1 測試)，排在對照組之後，有餘裕才做
 - **push (12-17 15:30)**：使用者同意 push，並說 12-19 中午前要大致完成並 push，讓組員開始寫報告。本機 `act` (9f8bf4c) 先推到 `origin/ACT-Eric` (原本 a45a885，直接往前推)；使用者接著提出 advanced 另開分支，所以同一個 commit 也推到新分支 `origin/ACT-Eric-Advanced`。之後 advanced 只推 `act:ACT-Eric-Advanced`。`ACT-Eric` 要不要退回 a45a885 等使用者決定 (要 force push)
+- 使用者 12-17 15:35：`ACT-Eric` 維持現狀，不退回。120 集和 180 集的比較不做 (時程；報告寫明和 proposal 不同)
+- **加排對照 `act_cm_match_v1x`** (`chain_cm_v1x.sh`，log `/c/pai/adv/chain_cm_v1x.log`，等 `chain_cm_v2 finished`)：v1 續練同樣 40k 步，選項和 v2 相同，只拿掉 decouple 和 counterfactual → same2 / same1 seed 42 各 50 集。回答 v2 的改善是不是只因為多練

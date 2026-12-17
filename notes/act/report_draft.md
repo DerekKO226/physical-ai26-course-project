@@ -109,9 +109,10 @@ Every block chooses on its own. Our first version scored the 6 one-to-one assign
 |---|---|---|
 | `act_cm_match_v1` | BlockMatcher + ACT | matching_v1, 80%, 200k |
 | `act_cm_match_v2` | the same | v1 + 40k steps with counterfactual targets |
+| `act_cm_match_v1x` (control for the extra steps) | the same | v1 + 40k steps, no counterfactual targets |
 | `act_cm_plain_v1` (control) | ACT | matching_v1, 80%, 200k |
 
-**Counterfactual targets (v2).** On same-color scenes, v1 failed although the matcher was right in the failed episodes we inspected: the action part did not follow the target. In every demonstration the three blocks go to three different boxes, so "take the box that is still free" explains the data as well as "follow the target of the held block". We confirmed this offline by feeding recorded frames with all 27 target combinations. With the true targets the predicted motion went to the right box in 27/27 cases, but when the held block shared its box with another block it followed its own target in only 64% (bridge), 53% (cylinder) and 36% (triangle) of the cases. v2 changes only the training: (a) the targets of the blocks that are not held are often replaced by random boxes; (b) during the carry, the target of the held block is replaced by a random box in half of the samples, and the action labels are replaced by those of another demonstration with the most similar arm pose that really goes to that box. No demonstration and no same-color scene was added. <!-- EL 12.27 -->
+**Counterfactual targets (v2).** On same-color scenes, v1 failed although the matcher was right in the failed episodes we inspected: the action part did not follow the target. In every demonstration the three blocks go to three different boxes, so "take the box that is still free" explains the data as well as "follow the target of the held block". We confirmed this offline by feeding recorded frames with all 27 target combinations. With the true targets the predicted motion went to the right box in 27/27 cases, but when the held block shared its box with another block it followed its own target in only 64% (bridge), 53% (cylinder) and 36% (triangle) of the cases. v2 changes only the training: (a) the targets of the blocks that are not held are often replaced by random boxes; (b) during the carry, the target of the held block is replaced by a random box in half of the samples, and the action labels are replaced by those of another demonstration with the most similar arm pose that really goes to that box. No demonstration and no same-color scene was added. v2 differs from v1 in both changes and in 40k more steps. To check the role of the extra steps, `act_cm_match_v1x` continues v1 for the same 40k steps without (a) and (b) [TBD]; the separate effects of (a) and (b) are not measured. <!-- EL 12.27 -->
 
 Assumptions we make explicit: the windows are a spatial prior given by us; the matcher uses color labels in training (not at test time); and "new colors" means colors that no demonstration contains, although the augmentation does produce other hues.
 
@@ -219,7 +220,17 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 <!-- EL 12.26 -->
 
-**Failure analysis.** [TBD: grasp, drop, wrong box, misplacement, timeout; per test.] On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 -->
+**Failure analysis.** Cause of the first error in every failed episode of `act_cm_match_v1`, in the order the blocks are handled:
+
+| Test | Failed | Wrong box | Lifted, but not in a box | Not lifted |
+|---|---|---|---|---|
+| seen | 0 | 0 | 0 | 0 |
+| novel | 1 | 1 | 0 | 0 |
+| same2 | 49 | 49 (bridge 12, cylinder 14, triangle 23) | 0 | 0 |
+| same1 | 50 | 48 (bridge 19, cylinder 12, triangle 17) | 2 (cylinder) | 0 |
+<!-- proposal_metrics.py on outputs/rollout/fix/cm_match_*_s42.jsonl -->
+
+[TBD: the same for v2 and the control.] Every block was grasped and lifted; almost every failure is a wrong box. On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 -->
 
 On same2, v1 succeeded in 1 of 50 episodes although the matcher read all 50 scenes correctly and 149 of 150 blocks were placed in a box. The error is in the action part: in 42 of the 49 episodes with three placed blocks, the blocks ended in three different boxes, and 47 of the 60 wrong placements went to the box that no block belonged to. Separating matching from placement, and the matcher's decision from the final box, is what located this failure. The first error was the bridge in 12 episodes, when all boxes were still empty, so blocks already lying in a box cannot be the only cause.
 
