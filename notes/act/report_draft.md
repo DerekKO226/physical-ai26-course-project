@@ -222,8 +222,9 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 |---|---|---|---|---|
 | act_cm_match_v1: success | 50/50 [92.9-100%] | 49/50 [89.5-99.6%] | 1/50 [0.4-10.5%] | 0/50 [0-7.1%] |
 | act_cm_match_v1: matching / placement | 150/150 / 150/150 | 148/150 / 150/150 | 89/149 / 149/150 | 68/141 / 141/150 |
-| act_cm_match_v2: success | 50/50 [92.9-100%] | 48/50 [86.5-98.9%] | [TBD] | [TBD] |
-| act_cm_match_v2: matching / placement | 150/150 / 150/150 | 148/149 / 149/150 | [TBD] | [TBD] |
+| **act_cm_match_v2: success** | **50/50** [92.9-100%] | **48/50** [86.5-98.9%] | **50/50** [92.9-100%] | **50/50** [92.9-100%] |
+| act_cm_match_v2: matching / placement | 150/150 / 150/150 | 148/149 / 149/150 | 150/150 / 150/150 | 150/150 / 150/150 |
+| act_cm_match_v1x: success | not planned | not planned | [TBD] | [TBD] |
 | act_cm_plain_v1: success | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_plain_v1: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
 
@@ -241,11 +242,13 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 | same1 | 50 | 48 (bridge 19, cylinder 12, triangle 17) | 2 (cylinder) | 0 |
 <!-- proposal_metrics.py on outputs/rollout/fix/cm_match_*_s42.jsonl -->
 
-[TBD: the same for v2 and the control.] Every block was grasped and lifted; almost every failure is a wrong box. On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 --> v2 failed in exactly these two scenes, where the matcher made the same two errors. It put the white cylinder into the cyan box, as the matcher told it, and then placed the triangle correctly; in the other scene the bridge was lifted but did not end in a box. Because v2 follows the matcher, a misread color now becomes a failed episode, while v1 had placed one of them correctly against the matcher's answer. <!-- EL 12.27 -->
+`act_cm_match_v2` failed in 2 of 200 episodes, both on novel (bridge lifted but not in a box; cylinder in the wrong box). [TBD: the control.] Every block was grasped and lifted; almost every failure of v1 is a wrong box. On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 --> v2 failed in exactly these two scenes, where the matcher made the same two errors. It put the white cylinder into the cyan box, as the matcher told it, and then placed the triangle correctly; in the other scene the bridge was lifted but did not end in a box. Because v2 follows the matcher, a misread color now becomes a failed episode, while v1 had placed one of them correctly against the matcher's answer. <!-- EL 12.27 -->
 
 On same2, v1 succeeded in 1 of 50 episodes although the matcher read all 50 scenes correctly and 149 of 150 blocks were placed in a box. The error is in the action part: in 42 of the 49 episodes with three placed blocks, the blocks ended in three different boxes, and 47 of the 60 wrong placements went to the box that no block belonged to. Separating matching from placement, and the matcher's decision from the final box, is what located this failure. The first error was the bridge in 12 episodes, when all boxes were still empty, so blocks already lying in a box cannot be the only cause.
 
 On same1, v1 failed in all 50 episodes, again with every scene read correctly (68 of 141 placed blocks in the right box, 9 blocks lifted but not placed). Here the blocks were spread over three boxes in only 15 of the 41 episodes with three placed blocks, so "one block per box" does not fully describe the behavior. The result depended mostly on the target combination: with all targets in the middle box, the triangle was never placed correctly (0/18); with all targets in the first box, the bridge never was (0/16). The more accurate description is that for target combinations that no demonstration contains, the policy does not follow each block's own target. <!-- EL 12.27 -->
+
+**Effect of the counterfactual targets.** v2 solved both same-color tests completely: 50/50 on same2 and 50/50 on same1, with all 300 blocks in the right box. On the same scenes v1 had solved 1 and 0 (exact McNemar, 49 to 0 and 50 to 0 discordant episodes, p < 0.001). Seen stayed at 50/50 and novel changed by one episode (49 to 48). Successful episodes took as long as before (35.2 s). An earlier check on development scenes (seed 7) gave 12/12 and 12/12. No demonstration shows two blocks in one box, so v2 combined two things it had only seen separately: a correct matching and a motion to each box. Two reservations: v2 was designed after seeing v1 fail on these same-color scenes, and its training was also 40k steps longer ([TBD: v1x]). <!-- EL 12.27 -->
 
 **Use of the verification tools on the custom task.** We added a Color Assignment axis to the ontology, SHACL shapes and queries: palette membership, box colors that contain every block color, minimum episodes per object color, per color set and per assignment, and zero episodes for held-out sets. `compare` groups rollouts by whether their colors are covered by the dataset. [TBD: comparison with the rollouts.] What the axis can and cannot tell: on the basic level, all coverage requirements were met and ACT still chose boxes near chance. Coverage was necessary, but the failure was in the model, and only rollouts with separate matching and placement metrics showed it.
 
@@ -257,6 +260,7 @@ On same1, v1 failed in all 50 episodes, again with every scene read correctly (6
 - **Millimeters matter.** Moving a grasp target by 0.6 cm changed 40/50 into 50/50.
 - **Structure beat data and backbones for a relational decision.** The comparison "same color" generalized only when the network compared objects with a shared function.
 - **Test the shortcut, not only the success rate.** A matcher with 100% accuracy had learned elimination for one block; only a counterfactual recoloring revealed it.
+- **A policy can ignore a correct input when the demonstrations never need it.** The matcher was right in every same-color scene, but the three targets had always been different in the data, so ACT had no reason to learn that each block depends only on its own target. Breaking this correlation during training, without new demonstrations, changed 1/50 and 0/50 into 50/50 and 50/50.
 - **Platform effects can look like policy failures.** After a reset, rendered images mixed the colors of two episodes for up to 18 steps, which explained every error of our hand-written color reader. We read colors from step 20 on.
 
 **Limitations.** Fixed windows assume a fixed camera and fixed box positions. Object rotation is fixed. One training seed per model. All demonstrations come from one script. Simulation only.
@@ -280,10 +284,10 @@ On same1, v1 failed in all 50 episodes, again with every scene read correctly (6
 ## Appendix A. Reproducibility checklist (Advanced)
 
 - [ ] Software: Isaac Sim 5.1.0, Isaac Lab, LeRobot 0.4.4; Windows 11 for simulation, WSL2 for training; RTX 5070 Ti 16 GB
-- [ ] Commit hash for every dataset and checkpoint [TBD]
+- [ ] Commits: dataset matching_v1 `30bc5a8`; `act_cm_match_v1` `4bfcd35`; `act_cm_match_v2` `0306945` (training code); controls [TBD]
 - [ ] Recording: commit 30bc5a8, seed 11, 4 environments, 180 episodes; command in `notes/act/raw/advanced/chain_cm_record.sh`
 - [ ] Verification: `store.py ingest` and `verify` with `my_specs/color_matching/*.ttl`
-- [ ] Training: `scripts/advanced/train_act_match.py` with the options in `notes/act/raw/advanced/chain_cm_train.sh`
+- [ ] Training: `scripts/advanced/train_act_match.py` with the options in `notes/act/raw/advanced/chain_cm_train.sh` (v1) and `chain_cm_v2.sh` (v2, plain control)
 - [ ] Evaluation: `eval/toy_blocks_color_matching_{seen,novel,same2,same1}_eval.py`, seed 42, 50 episodes, 4 environments, temporal ensembling 0.01
 - [ ] Splits: demonstrations only from the 5 training colors with 3 different block colors; development scenes seed 7; test scenes seed 42
-- [ ] Rollout logs (jsonl) of every reported number in the repository
+- [ ] Rollout logs of the color-matching tests: `notes/act/raw/advanced/rollouts/*.jsonl`; tables from `proposal_metrics.py`

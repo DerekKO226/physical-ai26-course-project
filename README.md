@@ -3,6 +3,23 @@
 This branch shows what I did for the **ACT** track of our group project. It is for reference only and will not be merged into `main`.
 The original course README is [COURSE_README.md](COURSE_README.md). Last updated 2026-12-10.
 
+## Advanced Level: color matching (status 2026-12-17)
+
+Three blocks, three boxes of different colors, one fixed instruction: put each block into the box of its own color. Demonstrations use 5 colors and always 3 different block colors (180 scripted episodes). 50 episodes per test, seed 42, same scenes for every model:
+
+| Model | seen colors | 5 new colors | 2 blocks share a color | all 3 blocks one color |
+|---|---|---|---|---|
+| `act_cm_match_v1`: color matcher + ACT | 50/50 | 49/50 | 1/50 | 0/50 |
+| **`act_cm_match_v2`: v1 + counterfactual targets in training** | **50/50** | **48/50** | **50/50** | **50/50** |
+| `act_cm_plain_v1`: plain ACT (control) | running | running | running | running |
+
+- v2 was designed after v1 failed on the same-color test, so its same-color results are not a blind test. A control for its 40k extra training steps (`act_cm_match_v1x`) is queued.
+- Report draft in English (methods, results, failures, limitations; open items are marked `[TBD]`): [notes/act/report_draft.md](notes/act/report_draft.md)
+- Per-episode logs: `notes/act/raw/advanced/rollouts/`; table: `python3 notes/act/raw/advanced/proposal_metrics.py notes/act/raw/advanced/rollouts/*_s42.jsonl`
+- Code: task `packages/simulator/src/simulator/tasks/toy_blocks_color_matching/`, tests `eval/toy_blocks_color_matching_*_eval.py`, training `scripts/advanced/train_act_match.py`
+
+The rest of this page is the Entry Level.
+
 ## 0. TL;DR
 
 > **Note (2026-12-15):** the TA fixed the evaluation pipeline on 2026-12-14 (joint damping, per-episode seeding, re-render on reset; upstream PR #4). The final model act_v6 with temporal ensembling was re-measured with the fixed pipeline and still scores **200/200** on seeds 42 / 0 / 123 / 2026 (section 5.2). All other rollout numbers on this page (section 5.1, act_v4, replanning comparisons) were measured before the fixes and were not re-measured. Model weights: https://huggingface.co/Eric-Hong/act-toyblocks-entry
