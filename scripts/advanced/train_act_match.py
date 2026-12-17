@@ -21,6 +21,17 @@ loss and reading without the one-block-per-box constraint) and trains everything
 ``--recolor P`` recolors the start images and the policy images of a share P of the samples (``random_recolor``: one
 hue rotation, saturation and brightness per sample). ``--matcher none`` is plain ACT with the same recoloring.
 
+Obeying the target (exp log 12.27): the demonstrations always send the three blocks to three different boxes, so ACT can
+also find the box of the held block from the other blocks' targets, from the boxes that are still empty (wrist camera)
+and from the arm configuration, and it ignores a target box that already holds a block. Two augmentations make the held
+block's own target the only reliable cue (``Counterfactual``):
+- ``--decouple P``: in a share P of the samples the targets of the blocks that are not being handled are random boxes;
+- ``--counterfactual P``: in a share P of the samples from the carry window (after the lift, before the arm has reached a
+  box) the held block's target becomes a random box and the action chunk becomes that of the demonstration that carries
+  this block to that box with the closest arm pose at the same frame, its offset to the current arm command fading out
+  over the chunk. Images and joints stay those of the sample.
+They use only the recorded distinct-color demonstrations; no scene with equal block colors is ever shown.
+
 Usage (WSL, repo root; fine-tune act_cst_v1 with a pretrained matcher):
     uv run python scripts/advanced/train_act_match.py --matcher_init outputs/matcher/matcher_v1.pt --match_weight 1 \
         --dataset.repo_id=local/sorting_v1_tgt --dataset.root=datasets/local/sorting_v1_tgt \
@@ -96,6 +107,67 @@ def build_bank(repo_id: str, root: str, frames: list[int], variants: int, seed: 
     return torch.stack(bank), torch.tensor(perm)
 
 
+class Counterfactual:
+    """``--decouple`` / ``--counterfactual`` (see the module docstring). Needs demonstrations with one fixed gripper
+    schedule (the state machine's), read from the recorded actions."""
+
+    WINDOW = (60, 200)  # frames after the gripper closed on the block
+
+    def __init__(self, root: str, perm_bins: torch.Tensor, decouple: float, share: float, action_stats: dict):
+        import pyarrow.parquet as pq
+
+        self.decouple, self.share = decouple, share
+        files = sorted(Path(root).glob("data/*/*.parquet"))
+        cols = [pq.read_table(f, columns=["episode_index", "frame_index", "observation.state", "action"]).to_pandas()
+                for f in files]
+        ep = np.concatenate([c["episode_index"].to_numpy() for c in cols])
+        n = len(perm_bins)
+        length = len(ep) // n
+        if not (np.array_equal(ep, np.repeat(np.arange(n), length))):
+            raise RuntimeError("--counterfactual / --decouple need episodes of equal length in order")
+        state = np.concatenate([np.stack(c["observation.state"]) for c in cols]).reshape(n, length, -1)[..., :7]
+        action = np.concatenate([np.stack(c["action"]) for c in cols]).reshape(n, length, -1)
+        switches = [np.flatnonzero(np.abs(np.diff(a[:, 7])) > 0.5) for a in action]
+        if any(len(x) != 6 or not np.array_equal(x, switches[0]) for x in switches):
+            raise RuntimeError("--counterfactual / --decouple need the same gripper schedule in every episode")
+        self.close, self.release = switches[0][0::2].tolist(), switches[0][1::2].tolist()
+        self.state = torch.tensor(state, dtype=torch.float32)
+        self.action = torch.tensor(action, dtype=torch.float32)
+        self.bins = perm_bins  # (episodes, 3) box of every block
+        self.length = length
+        self.mean = torch.tensor(np.asarray(action_stats["mean"]), dtype=torch.float32)
+        self.std = torch.tensor(np.asarray(action_stats["std"]), dtype=torch.float32) + 1e-8
+        self.counts = [0, 0]
+
+    def __call__(self, index: torch.Tensor, rows: torch.Tensor, action: torch.Tensor):
+        """``rows`` (B, 3, 3) targets, ``action`` (B, chunk, 8) normalized; returns changed copies."""
+        rows, action = rows.clone(), action.clone()
+        h = action.shape[1]
+        for i, g in enumerate(index.view(-1).tolist()):
+            e, f = divmod(int(g), self.length)
+            held = next((b for b in range(3) if f < self.release[b]), 2)
+            if torch.rand(()) < self.decouple:
+                for b in range(3):
+                    if b != held:
+                        rows[i, b] = torch.nn.functional.one_hot(torch.randint(3, ()), 3).to(rows)
+            t = f - self.close[held]
+            if self.WINDOW[0] <= t <= self.WINDOW[1]:
+                self.counts[1] += 1
+                if torch.rand(()) < self.share:
+                    self.counts[0] += 1
+                    box = int(torch.randint(3, ()))
+                    rows[i, held] = torch.nn.functional.one_hot(torch.tensor(box), 3).to(rows)
+                    if box != int(self.bins[e, held]):
+                        dist = (self.state[:, f] - self.state[e, f]).abs().amax(-1)
+                        dist[self.bins[:, held] != box] = torch.inf
+                        j = int(dist.argmin())
+                        x = self.action[j, f : f + h].clone()
+                        fade = torch.linspace(1, 0, h)[:, None]
+                        x[:, :7] += fade * (self.action[e, f, :7] - self.action[j, f, :7])
+                        action[i] = ((x - self.mean) / self.std).to(action)
+        return rows, action
+
+
 IMAGE_KEYS = ("observation.images.front", "observation.images.wrist")
 
 
@@ -124,7 +196,7 @@ def patch_plain(prob: float, image_stats: dict) -> None:
 
 
 def patch_act(bank, perm_by_ep, mean, std, matcher_init, match_weight, matcher_lr, log_every=1000, matcher="perm",
-              recolor=0.0, image_stats=None):
+              recolor=0.0, image_stats=None, counterfactual=None):
     from lerobot.policies.act import modeling_act as M
     from lerobot.utils.constants import OBS_STATE
 
@@ -163,6 +235,9 @@ def patch_act(bank, perm_by_ep, mean, std, matcher_init, match_weight, matcher_l
         logits = self.model.matcher(imgs)
         soft = self.model.matcher.soft_target(logits)
         batch = dict(batch)
+        if counterfactual is not None and self.training:
+            rows, batch["action"] = counterfactual(batch["index"], soft.view(-1, 3, 3), batch["action"])
+            soft = rows.flatten(1)
         batch[OBS_STATE] = torch.cat([state[:, :N_JOINTS], (soft - mean.to(soft)) / std.to(soft)], -1)
         loss, loss_dict = orig_forward(self, batch)
         target = perm_by_ep[ep].to(state.device)
@@ -200,6 +275,8 @@ def main():
     ap.add_argument("--init_frames", default="10,20,30,40,50")
     ap.add_argument("--init_variants", type=int, default=4, help="original + recolored copies of every start image")
     ap.add_argument("--matcher", choices=["perm", "block", "none"], default="perm")
+    ap.add_argument("--decouple", type=float, default=0.0, help="share of samples with random targets for the other blocks")
+    ap.add_argument("--counterfactual", type=float, default=0.0, help="share of carry-window samples sent to a random box")
     ap.add_argument("--recolor", type=float, default=0.0, help="share of the samples recolored by random_recolor")
     own, rest = ap.parse_known_args(sys.argv[1:])
     logging.basicConfig(level=logging.INFO)
@@ -229,8 +306,13 @@ def main():
     bank, perm = build_bank(repos[0], roots[0], [int(f) for f in own.init_frames.split(",")], own.init_variants)
     logging.info("start-image bank %s (%.2f GB), permutation counts %s", tuple(bank.shape), bank.numel() / 1e9,
                  np.bincount(perm.numpy(), minlength=6).tolist())
+    counterfactual = None
+    if own.decouple > 0 or own.counterfactual > 0:
+        perms = torch.tensor(_load("color_matcher").PERMS)
+        counterfactual = Counterfactual(roots[0], perms[perm], own.decouple, own.counterfactual, stats["action"])
+        logging.info("counterfactual: gripper closes %s, releases %s", counterfactual.close, counterfactual.release)
     patch_act(bank, perm, mean, std, own.matcher_init, own.match_weight, own.matcher_lr, matcher=own.matcher,
-              recolor=own.recolor, image_stats=image_stats)
+              recolor=own.recolor, image_stats=image_stats, counterfactual=counterfactual)
 
     from lerobot.scripts import lerobot_train
 

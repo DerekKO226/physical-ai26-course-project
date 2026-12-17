@@ -1634,3 +1634,16 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
   - 這只代表選箱正確，抓放和閉環表現要看 rollout
 - **act_cm_match_v1 訓練完成 (04:06-10:37，6 小時 31 分，一次跑完)**：200k 步 (4.12 epoch)，最終 loss 0.025，l1 0.0250，match_acc 1.000，τ 0.053。200k 的 matcher 在開發影像上 240/240
 - **cm_match_seen_s42 (10:37-11:12)：50/50 [92.9-100%]**，150/150 放對，matcher 50/50 集全讀對，成功集平均 35.2 s (`outputs/rollout/fix/cm_match_seen_s42.jsonl`，Windows `outputs/rollout/20261217-103842.jsonl`)。每集最長停頓中位數 0 s、最大 0.28 s：靜止門檻放寬到 40 幀沒有造成卡住。超過 proposal 的目標 (分布內 50%)
+- **cm_match_novel_s42 (11:13-11:48)：49/50 [89.5-99.6%]**，放對 148/150，放置 150/150，平均 35.2 s (`outputs/rollout/fix/cm_match_novel_s42.jsonl`)。matcher 48/50 集全讀對，信心不足或讀錯都和白色有關：ep 8 白色橋形讀成橘箱，ACT 仍放對；ep 16 白色圓柱讀成青箱 (橋形的箱子)，ACT 放到第三個箱子，三角形也跟著錯 (唯一失敗)
+
+### 12.27 同色測試失敗的原因與 act_cm_match_v2 (12-17 11:50 起；使用者離開，授權自動)
+
+- same2 前 12 集 0/12。前 4 集 matcher 全讀對，但 ACT 把一個同色積木放到別的箱子 (目標 211 放成 213、121 → 321、313 → 312、113 → 313)。**選箱判斷正確，是 ACT 不照目標走**；proposal 第 5 節預先寫的「一個箱子只放一個積木」假設成立，但原因在動作部分，不在配對
+- 離線測法 `raw/advanced/target_obedience.py` (錄製畫面，夾起後 150 幀，餵 27 種目標組合，看預測動作走向哪個箱子；取樣時間點：姿勢看不出箱子 34-50%，99 幀後的示範動作分得開 98-100%)，v1：真實目標 27/27；持有的積木和別人同箱時照目標走：bridge 64%、cylinder 53%、triangle 36% (triangle 87% 走到畫面裡原本的箱子)
+  - 捷徑：其他積木的目標 (示範裡永遠三個不同)、腕部相機看得到鄰箱裡的積木、關節角留有前面放哪一箱的痕跡 (triangle 夾起後 60 幀，只看關節 47%，亂猜 33%)
+- **v2 = v1 + 40k 步，只改訓練方法** (`train_act_match.py --decouple 0.8 --counterfactual 0.5`，測試 `tests/test_counterfactual_target.py`)：
+  - decouple：非持有積木的目標換成隨機箱子
+  - counterfactual：夾起後 60-200 幀的樣本，一半把持有積木的目標換成隨機箱子，動作換成另一集 (同一幀、手臂姿勢最接近、真的走去那個箱子) 的動作，起點差距在 chunk 內淡出。換上同一箱的動作誤差 0.008 rad，不同箱差 0.07-0.10 rad
+  - 沒有新示範，也沒有同色場景
+- **方法上的限制 (報告要寫)**：v2 是看到 seed 42 same2 失敗後才做的，所以 v2 的 seed 42 同色結果不是盲測；v1 的四項結果照實保留。開發檢查用 seed 7
+- 鏈 `chain_cm_v2.sh` (log `/c/pai/adv/chain_cm_v2.log`)：v1 same1 跑完 → v2 訓練 → same2 / same1 seed 7 各 12 集 → v2 四項 seed 42 → 對照 `act_cm_plain_v1` 訓練和四項測試
