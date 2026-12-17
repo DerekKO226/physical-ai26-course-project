@@ -104,7 +104,10 @@ Every block chooses on its own. Our first version scored the 6 one-to-one assign
 | Model | Structure | Data, recoloring, steps |
 |---|---|---|
 | `act_cm_match_v1` | BlockMatcher + ACT | matching_v1, 80%, 200k |
-| `act_cm_plain_v1` (control) | ACT | the same |
+| `act_cm_match_v2` | the same | v1 + 40k steps with counterfactual targets |
+| `act_cm_plain_v1` (control) | ACT | matching_v1, 80%, 200k |
+
+**Counterfactual targets (v2).** On same-color scenes, v1 failed although the matcher was right in the failed episodes we inspected: the action part did not follow the target. In every demonstration the three blocks go to three different boxes, so "take the box that is still free" explains the data as well as "follow the target of the held block". We confirmed this offline by feeding recorded frames with all 27 target combinations. With the true targets the predicted motion went to the right box in 27/27 cases, but when the held block shared its box with another block it followed its own target in only 64% (bridge), 53% (cylinder) and 36% (triangle) of the cases. v2 changes only the training: (a) the targets of the blocks that are not held are often replaced by random boxes; (b) during the carry, the target of the held block is replaced by a random box in half of the samples, and the action labels are replaced by those of another demonstration with the most similar arm pose that really goes to that box. No demonstration and no same-color scene was added. <!-- EL 12.27 -->
 
 Assumptions we make explicit: the windows are a spatial prior given by us; the matcher uses color labels in training (not at test time); and "new colors" means colors that no demonstration contains, although the augmentation does produce other hues.
 
@@ -173,7 +176,7 @@ Figure [TBD]: loss curves; rollout screenshots.
 | same2 | 2 blocks share a training color | does each block decide by its own color? |
 | same1 | all 3 blocks have one training color | extreme case: one box, three blocks |
 
-50 episodes per test, seed 42, 4 parallel environments, 60 s limit. Colors are balanced inside each test. Positions and light stay in the training range, so a difference between tests is an effect of color. Both models face the same scenes, which allows paired comparison (exact McNemar test). There are always three boxes of different colors; boxes without a block are distractors. Conditions were fixed before training, and seed 42 was not used for any design decision on this task; development used seed 7.
+50 episodes per test, seed 42, 4 parallel environments, 60 s limit. Colors are balanced inside each test. Positions and light stay in the training range, so a difference between tests is an effect of color. Both models face the same scenes, which allows paired comparison (exact McNemar test). There are always three boxes of different colors; boxes without a block are distractors. The four conditions were fixed before training, and the first model was developed with seed 7 only, so its seed 42 results are blind. The second version (`act_cm_match_v2`) was designed after we saw the first model fail on same2 with seed 42. Its same2 and same1 results on seed 42 are therefore not blind, and we report both versions. <!-- EL 12.27 -->
 
 Metrics: success rate with Wilson 95% CI; **matching accuracy** (correct box among blocks placed in a box; chance is about 33%) and **placement rate** (blocks placed in any box), which separate wrong decisions from failed manipulation; generalization gap; time of successful episodes.
 
@@ -197,14 +200,18 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 
 | Model | seen | novel | same2 | same1 |
 |---|---|---|---|---|
-| act_cm_match_v1: success | [TBD] | [TBD] | [TBD] | [TBD] |
-| act_cm_match_v1: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
+| act_cm_match_v1: success | 50/50 [92.9-100%] | 49/50 [89.5-99.6%] | [TBD] | [TBD] |
+| act_cm_match_v1: matching / placement | 150/150 / 150/150 | 148/150 / 150/150 | [TBD] | [TBD] |
+| act_cm_match_v2: success | [TBD] | [TBD] | [TBD] | [TBD] |
+| act_cm_match_v2: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_plain_v1: success | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_plain_v1: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
 
 **Offline check of the matcher.** On 240 development images (seed 7, 60 per case), the matcher inside `act_cm_match_v1` read all three blocks correctly in every scene after only 20k of the 200k steps. A preview trained alone on the first 20 episodes had already reached 60/60 for seen, same2 and same1, but 56/60 for novel: in all four errors a brown block chose the orange box, two colors that share a hue and differ in brightness. Because the test uses the same new colors, we deliberately did not tune the augmentation for this pair; with all 180 episodes the confusion did not appear. <!-- EL 12.26 -->
 
-**Failure analysis.** [TBD: grasp, drop, wrong box, misplacement, timeout; per test.]
+<!-- EL 12.26 -->
+
+**Failure analysis.** [TBD: grasp, drop, wrong box, misplacement, timeout; per test.] On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 -->
 
 **Use of the verification tools on the custom task.** We added a Color Assignment axis to the ontology, SHACL shapes and queries: palette membership, box colors that contain every block color, minimum episodes per object color, per color set and per assignment, and zero episodes for held-out sets. `compare` groups rollouts by whether their colors are covered by the dataset. [TBD: comparison with the rollouts.] What the axis can and cannot tell: on the basic level, all coverage requirements were met and ACT still chose boxes near chance. Coverage was necessary, but the failure was in the model, and only rollouts with separate matching and placement metrics showed it.
 
