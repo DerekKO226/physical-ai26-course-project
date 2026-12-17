@@ -1663,3 +1663,7 @@ log `raw/rollout/act_v1_nas50_rr3_x4_rollout_20261206-123506.jsonl` (4 env、see
 - **push (12-17 15:30)**：使用者同意 push，並說 12-19 中午前要大致完成並 push，讓組員開始寫報告。本機 `act` (9f8bf4c) 先推到 `origin/ACT-Eric` (原本 a45a885，直接往前推)；使用者接著提出 advanced 另開分支，所以同一個 commit 也推到新分支 `origin/ACT-Eric-Advanced`。之後 advanced 只推 `act:ACT-Eric-Advanced`。`ACT-Eric` 要不要退回 a45a885 等使用者決定 (要 force push)
 - 使用者 12-17 15:35：`ACT-Eric` 維持現狀，不退回。120 集和 180 集的比較不做 (時程；報告寫明和 proposal 不同)
 - **加排對照 `act_cm_match_v1x`** (`chain_cm_v1x.sh`，log `/c/pai/adv/chain_cm_v1x.log`，等 `chain_cm_v2 finished`)：v1 續練同樣 40k 步，選項和 v2 相同，只拿掉 decouple 和 counterfactual → same2 / same1 seed 42 各 50 集。回答 v2 的改善是不是只因為多練
+- **v2 cm_match2_seen_s42 (15:24-16:05 前後)：50/50 [92.9-100%]**，放對 150/150，matcher 50/50，平均 35.1 s (Windows `20261217-152448.jsonl`)。和 v1 一樣，沒有退步
+- **v2 cm_match2_novel_s42 (16:05-16:43)：48/50 [86.5-98.9%]**，放對 148/149，放置 149/150，matcher 48/50 (Windows `20261217-160601.jsonl`)。v1 是 49/50，差 1 集 (ep 8)，其餘結果相同 (McNemar 只有 1 個不一致的場景，p = 1)
+  - 失敗的 ep 8、ep 16 就是 matcher 讀錯白色積木的兩集，和 v1 讀錯的相同。ep 8：白色橋形讀成橘箱，v1 沒照目標走、碰巧放對，v2 橋形夾起後沒進箱。ep 16：白色圓柱讀成青箱，v2 照讀到的放進青箱，三角形放對 (v1 圓柱和三角形都錯)
+  - 解讀：v2 較聽 matcher 的話，所以 matcher 讀錯會直接變成失敗；剩下的問題在白色的辨識

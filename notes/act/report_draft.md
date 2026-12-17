@@ -222,8 +222,8 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 |---|---|---|---|---|
 | act_cm_match_v1: success | 50/50 [92.9-100%] | 49/50 [89.5-99.6%] | 1/50 [0.4-10.5%] | 0/50 [0-7.1%] |
 | act_cm_match_v1: matching / placement | 150/150 / 150/150 | 148/150 / 150/150 | 89/149 / 149/150 | 68/141 / 141/150 |
-| act_cm_match_v2: success | [TBD] | [TBD] | [TBD] | [TBD] |
-| act_cm_match_v2: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
+| act_cm_match_v2: success | 50/50 [92.9-100%] | 48/50 [86.5-98.9%] | [TBD] | [TBD] |
+| act_cm_match_v2: matching / placement | 150/150 / 150/150 | 148/149 / 149/150 | [TBD] | [TBD] |
 | act_cm_plain_v1: success | [TBD] | [TBD] | [TBD] | [TBD] |
 | act_cm_plain_v1: matching / placement | [TBD] | [TBD] | [TBD] | [TBD] |
 
@@ -241,7 +241,7 @@ On seed 123, which was not used in development, the matcher solved the 33 scenes
 | same1 | 50 | 48 (bridge 19, cylinder 12, triangle 17) | 2 (cylinder) | 0 |
 <!-- proposal_metrics.py on outputs/rollout/fix/cm_match_*_s42.jsonl -->
 
-[TBD: the same for v2 and the control.] Every block was grasped and lifted; almost every failure is a wrong box. On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 -->
+[TBD: the same for v2 and the control.] Every block was grasped and lifted; almost every failure is a wrong box. On novel, the matcher read 48 of 50 scenes completely right, and both misreadings involve the white block. In one scene the policy still placed all three blocks correctly. In the other the white cylinder was matched to the cyan box, the policy put it into the orange box instead, and the orange triangle then went to the white box; this is the only failure of the test. <!-- EL 12.26, cm_match_novel_s42.jsonl ep 8, 16 --> v2 failed in exactly these two scenes, where the matcher made the same two errors. It put the white cylinder into the cyan box, as the matcher told it, and then placed the triangle correctly; in the other scene the bridge was lifted but did not end in a box. Because v2 follows the matcher, a misread color now becomes a failed episode, while v1 had placed one of them correctly against the matcher's answer. <!-- EL 12.27 -->
 
 On same2, v1 succeeded in 1 of 50 episodes although the matcher read all 50 scenes correctly and 149 of 150 blocks were placed in a box. The error is in the action part: in 42 of the 49 episodes with three placed blocks, the blocks ended in three different boxes, and 47 of the 60 wrong placements went to the box that no block belonged to. Separating matching from placement, and the matcher's decision from the final box, is what located this failure. The first error was the bridge in 12 episodes, when all boxes were still empty, so blocks already lying in a box cannot be the only cause.
 
