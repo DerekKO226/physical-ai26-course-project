@@ -2,7 +2,7 @@
 
 任務為 `HCIS-ToyBlocksCollection-SingleArm-v0`。機械臂按綠色橋形、藍色圓柱、紅色三角形的順序收集積木。每筆示範從桌面初始狀態連續錄到三塊都入箱。評估使用[課程公開判定](../../eval/toy_blocks_collection_eval.py)，60 秒內三塊同時在箱內才算成功。
 
-**建議提交 avg003**。課程公開環境 200/200，與本機重訓基準同為滿分，完成時間較短。若要研究擺放範圍，建議比較 edges。兩個模型都是單一 ACT，推論時不依場景、seed 或模擬器真值切換模型。
+**本頁記錄加速前的 avg003 基準**。最新版本見 [m1360 方法、對照和泛化測試](speed/README.md)。課程公開環境 200/200，與本機重訓基準同為滿分，完成時間較短。若要研究擺放範圍，建議比較 edges。兩個模型都是單一 ACT，推論時不依場景、seed 或模擬器真值切換模型。
 
 [下載 avg003 模型](https://huggingface.co/Mumi5487/toy-blocks-act-avg003) · [課程說明](../../README.md) · [早期實驗](results/early.csv) · [v6 逐回合表](results/episodes.csv) · [配對與失敗細節](results/audit-1213.json) · [重現指令](RUN.md)
 

@@ -1,0 +1,9 @@
+/runs/
+/*/checkpoints/
+/*/pretrained_model/
+/*/mid/
+/*/speed.json
+/recovery19/*/
+*.safetensors
+*.json
+__pycache__/
