@@ -229,6 +229,56 @@ With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher
 ![Figure 10](figures/fig_rollout_frames.png)
 *Figure 10. act_v6 with temporal ensembling on the corrected simulator (course fix #4), official evaluation, seed 42, `--num_envs 1`, episode 1 (front and wrist cameras). Recorded with the `--video_dir` option of the `ACT-Eric` rollout script; the clips and log are in `report/incoming/3/`.*
 
+### 4.3 Faster Execution: Time-Compressed Action Targets (m1360)
+
+m1360 shortens episodes without new demonstrations and without changes to the model, the inference mode or the simulator. Only the action targets used during fine-tuning differ from avg003 and edges (Table 6). Code, per-episode results and a verification script are in `experiments/act/speed/` on branch `ACT-Jackson-m1360`.
+
+*Table 6. Differences between the uncompressed models and m1360.*
+
+| Item | avg003 / edges | m1360 |
+|---|---|---|
+| Action target k (k = 0…99) for an observation at frame t | expert action at t + k | expert action at t + ⌊1.36·k + 0.5⌋ (span 135 frames) |
+| Training | from scratch, 200k steps (edges: resumed to 220k on 229 eps) | resumed from the same v6 200k state, +8k steps on the 229 eps |
+| Export | weighted average (avg003: 180k/190k/200k; edges: 30% avg003 + 70% 220k) | equal average of 206k, 207k, 208k |
+| Inference | temporal ensembling, k = 0.003, one action per step | unchanged |
+
+**How the targets are compressed.** `train_speed.py` replaces LeRobot's dataset index query for the action key only. For the k-th predicted position it returns the expert action at t + ⌊1.36·k + 0.5⌋, so positions 0, 25, 50 and 99 correspond to demonstration offsets 0, 34, 68 and 135. Indices beyond the end of an episode are clamped to the last frame and marked as padding. Before training, the script verifies inside the DataLoader workers that the observation indices are unchanged and that the action indices follow the formula. After training, it verifies that the normalization statistics equal those of the 200k checkpoint.
+
+**Results.** All local tests use paired scenes: for each seed, every model faces the same block positions, lighting and instructions. Counts are reproduced from `episodes.csv` with `verify.py`; times are median simulated completion times of successful episodes, (steps + 1) / 60.
+
+1. **Compression rate: 1.36 is selected.** Table 7 compares the rates on the blind test (25 new seeds × 4 episodes; ±3 cm, ±5 cm, dim light, ±6.5 cm, and ±5 cm with dim light, 20 scenes each).
+
+*Table 7. Selection of the compression rate (blind test unless noted).*
+
+| Rate | Model | Four conditions within ±5 cm | ±6.5 cm | Median time | Shorter than edges |
+|---|---|---:|---:|---:|---:|
+| 1.00 | edges | 80/80 | 20/20 | 34.50 s | – |
+| 1.20 | mean678 | 80/80 | 19/20 | 29.53 s | 1.17× |
+| **1.36** | **m1360** | **80/80** | **19/20** | **26.52 s** | **1.30×** |
+| 1.55 | (exploratory) | 8/8 (two ordinary batches) | 3/4 | – | – |
+
+- Rate 1.55 lost success at ±6.5 cm in screening and was not pursued.
+- m1360 and mean678 each fail one, different, ±6.5 cm scene (McNemar p = 1), so the higher rate does not reduce success.
+- m1360 is faster than mean678 in all 98 scenes where both succeed, by a median of 3.00 s (range 2.48–5.52 s; sign test p = 6 × 10⁻³⁰), and faster than edges in all 99 paired successes, by a median of 8.00 s.
+- The episode shortens less than the rate: 1.30× at rate 1.36 and 1.17× at rate 1.20.
+
+2. **Targeted data: m1360 is kept rather than fix19.** The five m1360 failures found during development had the green block far toward −y. fix19 added 36 demonstrations around them (265 in total) and was trained with the same recipe (Table 8).
+
+*Table 8. m1360 vs. fix19.*
+
+| Test | Scenes | m1360 | fix19 |
+|---|---:|---:|---:|
+| Replay of the batches containing the known failures | 20 | 15/20 | **20/20** |
+| Fresh: five blind conditions (30 new seeds) | 100 | 100/100 | 100/100 |
+| Fresh: green block at −6.5 to −4.3 cm in y | 20 | **19/20** | 17/20 |
+| **Fresh, total** | **120** | **119/120** | 117/120 |
+| Median time (fresh) | | 26.53 s | 26.55 s |
+
+fix19 fixed every known failure, but on new scenes it was not better (3 vs. 1 discordant scenes, McNemar p = 0.62), and in the targeted condition it lost two scenes that m1360 solved. The replay scenes were used to choose the extra data, so only the fresh scenes measure generalisation. m1360 was therefore kept.
+
+3. **Public evaluation.** Each model was submitted once to the course's public evaluation (50 episodes). avg003, mean678 and m1360 all succeeded in 50/50, with reported total runtimes of 1 h 39 min, 1 h 36 min and 1 h 14 min; m1360 is 22.9% faster than mean678.
+ <!-- The local tests used the simulator code of the pinned `ACT-Eric` revision `94cb8b1`, before course fix #4 (as in Appendix A.5). -->
+
 ## 5. Discussion *(Entry Level)*
 
 **Lessons learned.**
@@ -249,7 +299,7 @@ With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher
 
 **Strategy.** We split the group by policy family. Each line collected its own demonstrations, trained its models, and reported its success rate on the official evaluation. The data-collection pipelines were largely the same: all used the provided state machine with the recording area moved onto the evaluation area, and with similar lighting ranges. The differences in the results therefore come mostly from the model and its inference mode. SmolVLA v7 was even trained on the same v6 demonstrations as act_v6.
 
-*Table 6. Comparison of policy families (official evaluation unless noted).*
+*Table 9. Comparison of policy families (official evaluation unless noted).*
 
 | Family | Data | Key settings | Success |
 |---|---|---|---|
@@ -263,7 +313,7 @@ With ensembling, the far-green effect disappears (3/29 vs. 9/71 failures, Fisher
 
 ACT was selected: it is the only family that reached 100% on the corrected simulator, and its failures did not depend on instruction wording.
 
-*Table 7. Member roles and contributions (summary; details of individual contributions in Appendix A). Percentages must sum to 100%.*
+*Table 10. Member roles and contributions (summary; details of individual contributions in Appendix A). Percentages must sum to 100%.*
 
 | Member | Role | Responsibilities | Contribution |
 |---|---|---|---|
@@ -286,6 +336,7 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 | v2b (李安之) | https://huggingface.co/datasets/ashleeeeeyyyyy/toy-blocks-v2 | https://huggingface.co/ashleeeeeyyyyy/toy-act-v2b (rev `a111eef`) | https://github.com/DerekKO226/physical-ai26-course-project/tree/toy-blocks-v2 |
 
 - **Paired evaluation:** logs, evaluation files and analysis scripts are on branch `eval/act-toy-blocks-comparison`, under `evaluations/act_toy_blocks/`.
+- **ACT m1360 (speed-up, Section 4.3):** training, averaging and evaluation scripts, per-episode results (`episodes.csv`) and `verify.py` are on branch `ACT-Jackson-m1360`, under `experiments/act/speed/`;
 - **Other policy families:**
   - SmolVLA v7: https://huggingface.co/daniel1688/smolvla-toyblocks-v7 (branch `smolVLA`).
   - GR00T N1.5: https://huggingface.co/freddyhh/groot-n1.5-toyblocks (rev `a91e81b`), branch `groot-toy-blocks`, full report `experiments/groot_toy_blocks/RESULTS.md`.
@@ -303,7 +354,7 @@ ACT was selected: it is the only family that reached 100% on the corrected simul
 
 ## Appendix A. Individual Contributions
 
-This appendix expands the summary in Table 7 (Section 6) for members whose lines are not covered in the main text.
+This appendix expands the summary in Table 10 (Section 6) for members whose lines are not covered in the main text.
 
 ### A.1 李安之 (ajcc3623): ACT v1–v3 and v2b
 
