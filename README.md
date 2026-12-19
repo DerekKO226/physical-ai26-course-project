@@ -1,5 +1,7 @@
 # Group 4 · Toy Blocks Collection · ACT m1360
 
+**[下載 m1360 模型權重與前後處理器（Hugging Face）](https://huggingface.co/Mumi5487/toy-blocks-act-m1360)** · [#43 版本檔案](https://huggingface.co/Mumi5487/toy-blocks-act-m1360/tree/0bba18aff952e3b4afdcf676dc7e5c36ec70a15e) · [下載指令](experiments/act/speed/RUN.md)
+
 **Public #43 · 50/50 · 1 h 14 min**（2026/12/19）。和同樣滿分的 #40 相比，官方顯示總耗時從 96 分鐘降至 74 分鐘，減少約 22.9%。這是兩次 Public 的觀測差距，Private 尚未驗證。
 
 **[英文報告摘要與完整方法](experiments/act/speed/README.md#report-summary)** · [泛化比較](experiments/act/speed/README.md#generalization) · [重現指令](experiments/act/speed/RUN.md) · [逐場數據](experiments/act/speed/episodes.csv) · [早期 ACT 紀錄](experiments/act/README.md)

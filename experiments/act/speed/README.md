@@ -1,5 +1,7 @@
 # ACT m1360｜Toy Blocks Collection 加速與泛化
 
+**[下載 m1360 模型權重與前後處理器（Hugging Face）](https://huggingface.co/Mumi5487/toy-blocks-act-m1360)** · [#43 版本檔案](https://huggingface.co/Mumi5487/toy-blocks-act-m1360/tree/0bba18aff952e3b4afdcf676dc7e5c36ec70a15e)
+
 [可直接引用的英文摘要](#report-summary) · [訓練與加速](#method) · [泛化測試](#generalization) · [重現步驟](RUN.md) · [逐場 CSV](episodes.csv) · [舊版 ACT 實驗](../README.md)
 
 **結論**　m1360 在 2026/12/19 的 Public 提交 #43 完成 50/50，耗時 74 分鐘。相較前一版 mean678 的 96 分鐘，兩次官方評測相差 22 分鐘。兩版在本機 100 個相同場景各成功 99 場。後續補錄版 fix19 救回五個舊失敗，卻在全新偏移測試多失敗兩場，因此這個分支保留 m1360 作為加速版。

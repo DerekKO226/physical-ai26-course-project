@@ -1,5 +1,17 @@
 # 核對與重跑 m1360
 
+## 只下載模型進行推論
+
+**[下載 m1360 模型權重與前後處理器（Hugging Face）](https://huggingface.co/Mumi5487/toy-blocks-act-m1360)** · [#43 版本檔案](https://huggingface.co/Mumi5487/toy-blocks-act-m1360/tree/0bba18aff952e3b4afdcf676dc7e5c36ec70a15e)
+
+使用 Hugging Face CLI 下載與 Public #43 提交包一致的六個推論檔。請保留兩個處理器的設定與正規化資料，將整個目錄作為 LeRobot ACT checkpoint。這是 229 筆示範的 m1360，沒有包含 optimizer 或訓練資料。
+
+```bash
+hf download Mumi5487/toy-blocks-act-m1360 --revision 0bba18aff952e3b4afdcf676dc7e5c36ec70a15e --local-dir experiments/act/speed/m1360/pretrained_model --include "*.json" "*.safetensors"
+```
+
+若已下載到此路徑，請跳過同名模型的訓練與匯出，直接依下方本機評測步驟執行。要從頭重現時請使用另一個乾淨工作目錄。
+
 ## 直接核對報告數字
 
 在 repo 根目錄執行，僅需 Python 3.10+ 標準函式庫。
